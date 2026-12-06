@@ -1,0 +1,21 @@
+---
+import AuthLayout from '../layouts/AuthLayout.astro';
+import { currentUser } from '../lib/auth';
+import { jumlahPengguna } from '../lib/db';
+if (currentUser(Astro.request)) return Astro.redirect('/');
+// Belum ada akun sama sekali: satu-satunya jalan masuk adalah portal setup.
+if (jumlahPengguna() === 0) return Astro.redirect('/setup');
+const error = Astro.url.searchParams.get('error');
+const success = Astro.url.searchParams.get('success');
+---
+<AuthLayout title="Masuk">
+  <h1>Masuk ke workspace</h1>
+  <p>Kelola penagihan, pembayaran, dan relasi pelanggan dalam satu tempat.</p>
+  {error && <div class="error">{error}</div>}
+  {success && <div class="error" style="background:#e8f8f1;color:#078d63">{success}</div>}
+  <form method="post" action="/api/auth/login">
+    <label class="field">Email<input name="email" type="email" required placeholder="admin@contoh.test" autocomplete="username"></label>
+    <label class="field">Kata sandi<input name="password" type="password" required placeholder="••••••••" autocomplete="current-password"></label>
+    <button class="primary">Masuk</button>
+  </form>
+</AuthLayout>

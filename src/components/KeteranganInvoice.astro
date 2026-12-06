@@ -1,0 +1,46 @@
+---
+/**
+ * Isian blok "Keterangan" di bawah invoice: email & nomor WA/SMS konfirmasi pembayaran.
+ * Bawaannya nilai yang terakhir dipakai perusahaan; nilai yang pernah dipakai muncul sebagai
+ * pilihan (datalist) supaya tidak perlu diketik ulang. Kosongkan untuk tidak mencetak baris 3.
+ */
+import { keteranganTerakhir, riwayatKeterangan } from '../lib/db';
+interface Props { org: string; email?: string | null; wa?: string | null; baru?: boolean }
+const { org, baru = true } = Astro.props;
+const terakhir = keteranganTerakhir(org);
+const email = baru ? terakhir.email : Astro.props.email || '';
+const wa = baru ? terakhir.wa : Astro.props.wa || '';
+const riwayat = riwayatKeterangan(org);
+---
+<div class="field full ket-inv" data-keterangan-invoice>
+  <span>Keterangan di bawah invoice</span>
+  <ol class="ket-pratinjau">
+    <li>Lakukan pembayaran sebelum tanggal jatuh tempo setiap bulannya.</li>
+    <li>Masukan no invoice <b>(nomor invoice ini)</b> ketika melakukan pembayaran.</li>
+    <li>Mohon konfirmasi pembayaran melalui Email: <b data-pratinjau-email>{email || '…'}</b> atau SMS/WA: <b data-pratinjau-wa>{wa || '…'}</b></li>
+  </ol>
+  <div class="ket-isian">
+    <label class="field">Email konfirmasi<input name="keteranganEmail" type="email" maxlength="120" value={email} list="riwayat-ket-email" placeholder="mis. keuangan@contoh.test" autocomplete="off"></label>
+    <label class="field">SMS / WA konfirmasi<input name="keteranganWa" maxlength="40" value={wa} list="riwayat-ket-wa" inputmode="tel" placeholder="mis. 081200000000" autocomplete="off"></label>
+  </div>
+  <small class="bantu">Terisi otomatis dari invoice terakhir; pilihan lama muncul saat kolom diklik. Kosongkan keduanya bila baris 3 tidak ingin dicetak.</small>
+  <datalist id="riwayat-ket-email">{riwayat.email.map((v) => <option value={v} />)}</datalist>
+  <datalist id="riwayat-ket-wa">{riwayat.wa.map((v) => <option value={v} />)}</datalist>
+</div>
+<style>
+  .ket-inv{display:grid;gap:8px}
+  .ket-pratinjau{margin:0;padding:10px 12px 10px 30px;border-radius:10px;background:var(--surface-2);border:1px dashed var(--line);font-weight:400;font-size:12px;line-height:1.6;color:var(--ink-2)}
+  .ket-isian{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .bantu{font-weight:400;font-size:11px;line-height:1.45;color:var(--muted)}
+  @media(max-width:700px){.ket-isian{grid-template-columns:1fr}}
+</style>
+<script is:inline>
+  document.querySelectorAll('[data-keterangan-invoice]').forEach(function (b) {
+    var pasang = function (nama, sasaran) {
+      var el = b.querySelector('[name=' + nama + ']'), p = b.querySelector(sasaran);
+      if (el && p) el.addEventListener('input', function () { p.textContent = el.value.trim() || '…'; });
+    };
+    pasang('keteranganEmail', '[data-pratinjau-email]');
+    pasang('keteranganWa', '[data-pratinjau-wa]');
+  });
+</script>

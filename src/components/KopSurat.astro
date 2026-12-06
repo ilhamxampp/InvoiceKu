@@ -1,0 +1,43 @@
+---
+/**
+ * Kop surat bersama untuk invoice dan kwitansi.
+ *
+ * Isinya diambil dari identitas bisnis yang sedang aktif, bukan dari nama aplikasi:
+ * satu akun bisa mengelola beberapa bisnis, dan dokumen harus terbaca sebagai milik
+ * bisnis penerbitnya. Logo, alamat, dan kontak diatur sekali di /pengaturan lalu ikut
+ * ke semua dokumen — tidak ada yang perlu diketik ulang per dokumen.
+ */
+interface Props { org: any; variant?: 'surat' | 'dokumen' }
+const { org, variant = 'surat' } = Astro.props;
+const kontak = [org?.phone && `Telp ${org.phone}`, org?.email && `Email ${org.email}`].filter(Boolean).join('  ·  ');
+// NIB dan NPWP dicetak terpisah dari kontak: keduanya identitas legal, dan pada dokumen
+// resmi barisnya dibaca sebagai satu kesatuan, bukan diselipkan di antara nomor telepon.
+const legal = [org?.nib && `NIB ${org.nib}`, org?.npwp && `NPWP ${org.npwp}`].filter(Boolean).join('  ·  ');
+---
+<header class:list={['kop', variant]}>
+  <div class="identitas">
+    {org?.logo && <img class="logo" src={org.logo} alt={`Logo ${org.name}`} />}
+    <div class="teks">
+      <div class="nama">{org?.name}</div>
+      {org?.address && <div class="baris">{org.address}</div>}
+      {kontak && <div class="baris">{kontak}</div>}
+      {legal && <div class="baris legal">{legal}</div>}
+    </div>
+  </div>
+</header>
+
+<style>
+  .kop{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding-bottom:10px;flex-wrap:wrap}
+  .identitas{display:flex;align-items:flex-start;gap:13px;min-width:0;flex:1 1 60mm}
+  .logo{width:auto;height:19mm;max-width:40mm;object-fit:contain;flex:none}
+  .nama{font-size:17px;font-weight:700;letter-spacing:-.2px;line-height:1.25}
+  .baris{color:var(--samar,#5d6675);font-size:11px;line-height:1.5;white-space:pre-line;margin-top:2px;overflow-wrap:anywhere}
+  .legal{font-variant-numeric:tabular-nums}
+
+  /* Surat resmi: garis tebal tipis di bawah kop, seperti kop surat cetak.
+     Lembar dokumen: garis tunggal yang lebih ringan supaya tidak menyaingi tabel. */
+  .kop.surat{border-bottom:2.5px solid var(--ink,#14181f);padding-bottom:9px;margin-bottom:2px}
+  .kop.surat:after{content:'';display:block}
+  .kop.dokumen{border-bottom:1px solid var(--garis,#c9ced8);padding-bottom:14px;margin-bottom:18px}
+  .kop.surat .nama{font-size:19px}
+</style>

@@ -1,0 +1,42 @@
+---
+import AppLayout from '../../layouts/AppLayout.astro';
+import { currentUser } from '../../lib/auth';
+import { listCustomers } from '../../lib/db';
+import { money } from '../../lib/format';
+const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
+const cari = (Astro.url.searchParams.get('cari') || '').trim();
+const customers = listCustomers(user.organization_id, cari || undefined);
+import TabHalaman from '../../components/TabHalaman.astro';
+---
+<AppLayout title="Pelanggan" user={user} current="customers">
+  <div class="heading"><div><h1>Pelanggan</h1></div><a href="/customers/new" class="primary">Tambah pelanggan</a></div>
+  <TabHalaman tabs={[
+    { label: 'Pelanggan', href: '/customers', aktif: true },
+    { label: 'Credit', href: '/credits', aktif: false },
+  ]} />
+
+  <form class="cari-bar" method="get" action="/customers">
+    <input name="cari" value={cari} placeholder="Cari nama, email, atau telepon pelanggan…" autocomplete="off" aria-label="Cari pelanggan">
+    <button class="primary">Cari</button>
+    {cari && <a class="secondary" href="/customers">Bersihkan</a>}
+  </form>
+  <div class="card"><div class="table-wrap"><table class="table">
+    <thead><tr><th>Pelanggan</th><th>Kontak</th><th>Invoice</th><th>Piutang</th><th>Portal</th></tr></thead>
+    <tbody>{customers.length ? customers.map((c) => (
+      <tr>
+        <td><a class="link" href={`/customers/${c.id}`} style="font-size:14px">{c.name}</a><div class="muted" style="font-size:11px;margin-top:3px">{c.email || 'Belum ada email'}</div></td>
+        <td>{c.phone || '—'}</td>
+        <td>{c.invoice_count}</td>
+        <td><b>{money(c.outstanding)}</b></td>
+        <td><a class="link" href={`/portal/${c.portal_token}`} target="_blank" rel="noopener">Buka portal</a></td>
+      </tr>
+    )) : <tr><td colspan="5" class="empty">{cari ? `Tidak ada pelanggan yang cocok dengan "${cari}".` : 'Belum ada pelanggan.'}</td></tr>}</tbody>
+  </table></div></div>
+</AppLayout>
+
+<style>
+  .cari-bar{display:flex;gap:9px;margin:-5px 0 16px;flex-wrap:wrap}
+  .cari-bar input{flex:1;min-width:0;min-height:42px;border:1px solid var(--line);border-radius:10px;padding:0 13px;background:var(--surface);outline:0}
+  .cari-bar input:focus{border-color:#aaa5f5;box-shadow:0 0 0 4px #5548e810}
+  @media(max-width:640px){.cari-bar button,.cari-bar .secondary{flex:1}}
+</style>

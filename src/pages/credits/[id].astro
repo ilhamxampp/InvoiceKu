@@ -1,0 +1,84 @@
+---
+import AppLayout from '../../layouts/AppLayout.astro';
+import { currentUser } from '../../lib/auth';
+import { getCredit, listCreditApplications, listInvoices } from '../../lib/db';
+import { money, dateId } from '../../lib/format';
+const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
+const credit = getCredit(Astro.params.id!);
+if (!credit || credit.organization_id !== user.organization_id) return Astro.redirect('/credits');
+const riwayat = listCreditApplications(credit.id);
+// Hanya invoice milik pelanggan yang sama dan masih punya sisa tagihan.
+const kandidat = listInvoices(user.organization_id).filter(
+  (i) => i.customer_id === credit.customer_id && i.balance > 0 && i.status !== 'cancelled'
+);
+const sumberText: Record<string, string> = { overpayment: 'Kelebihan bayar', manual: 'Diterbitkan manual' };
+---
+<AppLayout title={`Credit ${credit.number}`} user={user} current="customers">
+  <div class="heading">
+    <div>
+      <h1>{credit.number}</h1>
+      <p>{credit.customer_name} · {sumberText[credit.source] || credit.source} · terbit {dateId(credit.created_at)}</p>
+    </div>
+    <a class="secondary" href="/credits">Semua credit</a>
+  </div>
+
+  {credit.notes && <div class="notice" style="margin-bottom:18px">{credit.notes}</div>}
+
+  <section class="ringkas">
+    <article><span>Nilai credit</span><b>{money(credit.amount)}</b></article>
+    <article><span>Sudah dipakai</span><b>{money(credit.amount - credit.balance)}</b></article>
+    <article><span>Sisa saldo</span><b>{money(credit.balance)}</b></article>
+  </section>
+
+  <div class="two">
+    <div class="card form-card">
+      <div class="card-title" style="margin-bottom:4px">Pakai untuk invoice</div>
+      
+      {credit.balance <= 0 ? (
+        <p class="muted">Saldo credit ini sudah habis terpakai.</p>
+      ) : kandidat.length === 0 ? (
+        <p class="muted">{credit.customer_name} tidak punya invoice dengan sisa tagihan.</p>
+      ) : (
+        <form method="post" action={`/api/credits/${credit.id}/apply`}>
+          <input type="hidden" name="back" value={`/credits/${credit.id}`}>
+          <div class="form-grid">
+            <label class="field full">Invoice
+              <select name="invoiceId" required>
+                {kandidat.map((i) => <option value={i.id}>{i.number} — sisa {money(i.balance)}</option>)}
+              </select>
+            </label>
+            <label class="field full">Jumlah dipakai (Rp)
+              <input name="amount" type="number" min="1" step="any" required value={credit.balance} inputmode="decimal">
+            </label>
+          </div>
+          
+          <div class="actions"><button class="primary">Pakai credit</button></div>
+        </form>
+      )}
+    </div>
+
+    <div class="card">
+      <div class="card-head"><div><div class="card-title">Riwayat pemakaian</div></div></div>
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>Invoice</th><th>Jumlah</th><th>Waktu</th></tr></thead>
+        <tbody>{riwayat.length ? riwayat.map((a) => (
+          <tr>
+            <td><a class="link" href={`/invoices/${a.invoice_id}`}>{a.invoice_number}</a></td>
+            <td><b>{money(a.amount)}</b></td>
+            <td class="muted">{dateId(a.created_at)}</td>
+          </tr>
+        )) : <tr><td colspan="3" class="empty">Credit ini belum pernah dipakai.</td></tr>}</tbody>
+      </table></div>
+    </div>
+  </div>
+</AppLayout>
+<style>
+  .ringkas{display:grid;grid-template-columns:repeat(3,1fr);gap:15px}
+  .ringkas article{padding:18px;background:var(--surface);border-radius:15px;box-shadow:var(--shadow);border-top:3px solid var(--brand)}
+  .ringkas article:nth-child(3){border-top-color:var(--green)}
+  .ringkas span{display:block;color:var(--muted);font-size:12px}
+  .ringkas b{display:block;margin:14px 0 0;font:800 21px 'Plus Jakarta Sans';letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:18px;align-items:start}
+  .two .form-card{max-width:none}
+  @media(max-width:1000px){.two{grid-template-columns:1fr}.ringkas{grid-template-columns:1fr}}
+</style>

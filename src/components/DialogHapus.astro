@@ -1,0 +1,54 @@
+---
+/**
+ * Dialog konfirmasi hapus dokumen (invoice / kwitansi). Tombol pemicu:
+ *   <button data-hapus-dokumen data-jenis="quote" data-id="…" data-nomor data-pelanggan
+ *           data-tanggal data-total [data-peringatan] [data-tombol]>Hapus</button>
+ * Dialog menampilkan nomor, pelanggan, tanggal terbit, dan total supaya tidak salah pilih;
+ * peringatan tambahan (mis. invoice yang sisa tagihannya kembali)
+ * ditampilkan bila ada. Mengirim action=hapus ke /api/dokumen/<jenis>/<id>.
+ */
+---
+<dialog class="dlg-hapus" data-dialog-hapus aria-labelledby="judul-hapus">
+  <form method="post" data-form-hapus>
+    <input type="hidden" name="action" value="hapus">
+    <h2 id="judul-hapus">Hapus <span data-h-jenis></span>?</h2>
+    <dl class="dh-rinci">
+      <div><dt>Nomor</dt><dd data-h-nomor></dd></div>
+      <div><dt>Pelanggan</dt><dd data-h-pelanggan></dd></div>
+      <div><dt>Tanggal terbit</dt><dd data-h-tanggal></dd></div>
+      <div><dt>Total</dt><dd data-h-total></dd></div>
+    </dl>
+    <p class="dh-peringatan" data-h-peringatan hidden></p>
+    <p class="muted kecil" style="margin:0">Dihapus secara lunak: hilang dari daftar dan laporan, bisa dipulihkan lewat "Tampilkan yang dihapus". Nomornya tidak akan dipakai ulang.</p>
+    <div class="dh-aksi"><button type="button" class="secondary" data-h-batal>Batal</button><button class="danger" data-h-hapus>Hapus</button></div>
+  </form>
+</dialog>
+<script is:inline>
+  (function () {
+    var d = document.querySelector('[data-dialog-hapus]'); if (!d || d.__ok) return; d.__ok = true;
+    var f = d.querySelector('[data-form-hapus]'), isi = function (k, v) { d.querySelector('[data-h-' + k + ']').textContent = v || '—'; };
+    document.querySelectorAll('[data-hapus-dokumen]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var x = b.dataset;
+        f.action = '/api/dokumen/' + x.jenis + '/' + x.id;
+        isi('jenis', x.label || 'dokumen'); isi('nomor', x.nomor); isi('pelanggan', x.pelanggan); isi('tanggal', x.tanggal); isi('total', x.total);
+        var p = d.querySelector('[data-h-peringatan]'); p.textContent = x.peringatan || ''; p.hidden = !x.peringatan;
+        d.querySelector('[data-h-hapus]').textContent = x.tombol || 'Hapus';
+        d.showModal();
+      });
+    });
+    d.querySelector('[data-h-batal]').addEventListener('click', function () { d.close(); });
+    d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+    f.addEventListener('submit', function () { var t = d.querySelector('[data-h-hapus]'); t.disabled = true; t.textContent = 'Menghapus…'; });
+  })();
+</script>
+<style>
+  .dlg-hapus{width:min(460px,calc(100vw - 32px));border:1px solid var(--line);border-radius:16px;padding:20px;background:var(--surface);color:var(--ink)}
+  .dlg-hapus::backdrop{background:#0008}
+  .dlg-hapus h2{margin:0 0 12px;font-size:17px}
+  .dh-rinci{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 12px}
+  .dh-rinci dt{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:var(--muted)}
+  .dh-rinci dd{margin:2px 0 0;font-weight:700;color:var(--ink);overflow-wrap:anywhere}
+  .dh-peringatan{margin:0 0 10px;padding:10px 12px;border-radius:10px;background:var(--orange-soft, #fff4e4);color:var(--orange, #c56b0b);font-weight:700;font-size:13px}
+  .dh-aksi{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+</style>

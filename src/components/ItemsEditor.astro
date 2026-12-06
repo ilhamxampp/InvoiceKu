@@ -1,0 +1,356 @@
+---
+/**
+ * Editor baris tagihan: uraian, kategori, jumlah, harga, lalu rekap nominalnya.
+ *
+ * Pajak TIDAK lagi diisi per baris. Satu dokumen memakai satu tarif PPN untuk seluruh
+ * isinya, jadi kolom pajak per baris hanya mengulang angka yang sama berkali-kali dan
+ * membuka peluang salah ketik pada satu baris tanpa ketahuan. Sakelar dan tarifnya ada
+ * sekali di bawah tabel.
+ *
+ * GRUP (opsional). Baris judul grup bisa disisipkan di antara item; setiap item menjadi
+ * anggota judul grup terdekat di atasnya, dan judul itu dikirim lewat field tersembunyi
+ * `grup` pada baris item (lihat lib/grup.ts). Item di atas judul grup pertama tidak
+ * berkelompok. Urutan item dan grup diatur dengan tombol naik/turun; urutan di layar
+ * itulah urutan yang tersimpan. Item jasa boleh ditaruh di grup mana pun; di dokumen
+ * akhir semua jasa dikumpulkan ke bagian "Jasa" paling bawah, jadi Sub Total grup di sini
+ * hanya menjumlahkan barangnya.
+ *
+ * 2 SET (opsional, hanya invoice). Centang "2 set" menggandakan seluruh item: baris tetap
+ * bernilai satu set, lalu di atas Subtotal tampil "Harga 1 set" dan "Harga 2 set (x2)".
+ * Subtotal, PPN, dan Grand Total mengikuti nilai dua set.
+ */
+import { SATUAN, SATUAN_BAWAAN } from '../lib/satuan';
+/** Isi awal untuk form ubah: item tersimpan (urut), dan status 2 set. */
+type IsiItem = { description: string; quantity: number; unitPrice: number | null; category?: string | null; unit?: string | null; grup?: string | null };
+interface Props { ppnDefault?: number; ppnAktif?: boolean; ppnTersedia?: boolean; setTersedia?: boolean; isi?: { items: IsiItem[]; jumlahSet?: number }; terbilang?: boolean }
+const { ppnDefault = 11, ppnAktif = false, ppnTersedia = true, setTersedia = false, isi, terbilang: tampilTerbilang = false } = Astro.props;
+// Susunan baris di layar: judul grup disisipkan setiap kali grup item berganti.
+const awal: IsiItem[] = isi?.items?.length ? isi.items : [{ description: '', quantity: 1, unitPrice: null, category: 'barang', unit: SATUAN_BAWAAN }];
+const susunan: Array<{ grup: string } | { item: IsiItem }> = [];
+let grupSebelum = '';
+for (const item of awal) {
+  const grup = (item.grup || '').trim();
+  if (grup && grup !== grupSebelum) susunan.push({ grup });
+  grupSebelum = grup;
+  susunan.push({ item });
+}
+const satuanDari = (u?: string | null): readonly string[] => (u && !SATUAN.includes(u as any) ? [...SATUAN, u] : SATUAN);
+const barisUraian = (t: string) => Math.max(2, t.split(String.fromCharCode(10)).length);
+// Uraian boleh beberapa baris: baris pertama judul, sisanya detail spesifikasi.
+const CONTOH_URAIAN = ['Hosting unlimited', '- 2 core CPU'].join(String.fromCharCode(10));
+---
+<div class="items" data-items>
+  <div class="items-head">
+    <span>Deskripsi</span><span>Kategori</span><span>Qty</span><span>Satuan</span><span>Harga satuan</span><span style="text-align:right">Jumlah</span><span></span>
+  </div>
+  <div data-rows>
+    {susunan.map((b) => 'grup' in b ? (
+      <div class="grup-row" data-grup-row>
+        <input class="grup-judul" value={b.grup} placeholder="Judul grup, mis. Accessories" maxlength="200" aria-label="Judul grup" data-judul-grup>
+        <span class="grup-sub" title="Jasa dikumpulkan terpisah di bagian Jasa paling bawah">Sub Total barang <b data-grup-subtotal>Rp 0</b></span>
+        <div class="row-aksi">
+          <button type="button" data-naik aria-label="Naikkan grup">↑</button>
+          <button type="button" data-turun aria-label="Turunkan grup">↓</button>
+          <button type="button" class="row-drop" data-hapus-grup aria-label="Hapus judul grup">×</button>
+        </div>
+      </div>
+    ) : (
+    <div class="item-row" data-row>
+      <input type="hidden" name="grup" value={b.item.grup || ''} data-grup>
+      <label class="sel uraian"><span>Deskripsi</span>
+        <textarea name="description" required rows={barisUraian(b.item.description)} placeholder={CONTOH_URAIAN} autocomplete="off" data-uraian>{b.item.description}</textarea>
+      </label>
+      <label class="sel"><span>Kategori</span>
+        <select name="category">
+          <option value="barang" selected={b.item.category !== 'jasa'}>Barang</option>
+          <option value="jasa" selected={b.item.category === 'jasa'}>Jasa</option>
+        </select>
+      </label>
+      <label class="sel"><span>Qty</span>
+        <input name="quantity" type="number" min="0.01" step="any" value={b.item.quantity} required inputmode="decimal">
+      </label>
+      <label class="sel"><span>Satuan</span>
+        <select name="unit">
+          {satuanDari(b.item.unit).map((u) => <option value={u} selected={u === (b.item.unit || SATUAN_BAWAAN)}>{u}</option>)}
+        </select>
+      </label>
+      <label class="sel"><span>Harga satuan</span>
+        <input name="unitPrice" type="number" min="0" step="any" required placeholder="0" inputmode="decimal" value={b.item.unitPrice ?? ''}>
+      </label>
+      <span class="line-total" data-line>Rp 0</span>
+      <div class="row-aksi">
+        <button type="button" data-naik aria-label="Naikkan item">↑</button>
+        <button type="button" data-turun aria-label="Turunkan item">↓</button>
+        <button type="button" class="row-drop" data-remove aria-label="Hapus baris">×</button>
+      </div>
+    </div>
+    ))}
+  </div>
+  <template data-templat-grup>
+    <div class="grup-row" data-grup-row>
+      <input class="grup-judul" placeholder="Judul grup, mis. Accessories" maxlength="200" aria-label="Judul grup" data-judul-grup>
+      <span class="grup-sub" title="Jasa dikumpulkan terpisah di bagian Jasa paling bawah">Sub Total barang <b data-grup-subtotal>Rp 0</b></span>
+      <div class="row-aksi">
+        <button type="button" data-naik aria-label="Naikkan grup">↑</button>
+        <button type="button" data-turun aria-label="Turunkan grup">↓</button>
+        <button type="button" class="row-drop" data-hapus-grup aria-label="Hapus judul grup">×</button>
+      </div>
+    </div>
+  </template>
+
+  <div class="items-foot">
+    <div class="kiri">
+      <button type="button" class="add-row" data-add>Tambah item</button>
+      <button type="button" class="add-row" data-add-grup>Tambah grup</button>
+      {setTersedia && (
+        <label class="ppn-switch jumlah-set" title="Hanya barang yang dikali jumlah set; jasa dihitung satu kali">
+          <span>Jumlah set</span>
+          <input type="number" name="jumlahSet" min="1" max="1000" step="1" inputmode="numeric" required value={Math.max(1, Number(isi?.jumlahSet) || 1)} aria-label="Jumlah set" data-jumlah-set>
+        </label>
+      )}
+{ppnTersedia ? (
+        <>
+          <label class="ppn-switch">
+            <input type="checkbox" name="ppnEnabled" value="yes" checked={ppnAktif} data-ppn>
+            <span>PPN</span>
+          </label>
+          <label class="ppn-rate" data-ppn-rate hidden={!ppnAktif}>
+            <input name="ppnRate" type="number" min="0" max="100" step="any" value={ppnDefault} aria-label="Tarif PPN persen" inputmode="decimal">
+            <span>%</span>
+          </label>
+        </>
+      ) : (
+        <span class="ppn-mati">Non-PKP — tidak memungut PPN</span>
+      )}
+    </div>
+    <div class="sum">
+      <div data-rekap-kategori><span>Total Barang</span><b data-barang>Rp 0</b></div>
+      <div data-baris-set hidden><span data-label-set>Barang x 2 set</span><b data-barang-set>Rp 0</b></div>
+      <div data-rekap-kategori data-baris-jasa><span>Total Jasa<small class="ket-set" data-ket-jasa hidden>tidak dikali jumlah set</small></span><b data-jasa>Rp 0</b></div>
+      <div class="pisah"><span>Subtotal</span><b data-subtotal>Rp 0</b></div>
+      <div data-baris-ppn hidden><span data-label-ppn>PPN</span><b data-ppn-nilai>Rp 0</b></div>
+      <div class="grand"><span>Grand Total</span><b data-total>Rp 0</b></div>
+      {tampilTerbilang && <div class="terbilang-editor" data-terbilang-editor># Nol Rupiah</div>}
+    </div>
+  </div>
+</div>
+
+<script>
+  import { terbilang } from '../lib/terbilang';
+  const rupiah = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
+
+  document.querySelectorAll<HTMLElement>('[data-items]').forEach((editor) => {
+    const rows = editor.querySelector<HTMLElement>('[data-rows]')!;
+    const templatGrup = editor.querySelector<HTMLTemplateElement>('[data-templat-grup]')!;
+    const ppn = editor.querySelector<HTMLInputElement>('[data-ppn]');
+    const kotakTarif = editor.querySelector<HTMLElement>('[data-ppn-rate]');
+    const tarif = editor.querySelector<HTMLInputElement>('[name="ppnRate"]');
+    const barisPpn = editor.querySelector<HTMLElement>('[data-baris-ppn]');
+    const isianSet = editor.querySelector<HTMLInputElement>('[data-jumlah-set]');
+
+    const anak = () => Array.from(rows.children) as HTMLElement[];
+    const adalahGrup = (el: Element | null) => Boolean(el?.matches('[data-grup-row]'));
+
+    const recalc = () => {
+      let barang = 0;
+      let jasa = 0;
+      let judul = '';
+      let kepala: HTMLElement | null = null;
+      let subGrup = 0;
+      const tutupGrup = () => { if (kepala) kepala.querySelector('[data-grup-subtotal]')!.textContent = rupiah.format(subGrup); };
+
+      // Satu lintasan dari atas ke bawah: item ikut judul grup terdekat di atasnya, dan
+      // Sub Total tiap grup dijumlahkan dari item-itemnya.
+      for (const el of anak()) {
+        if (adalahGrup(el)) {
+          tutupGrup();
+          kepala = el;
+          subGrup = 0;
+          judul = (el.querySelector<HTMLInputElement>('[data-judul-grup]')!.value || '').trim();
+          continue;
+        }
+        const angka = (name: string) => Number((el.querySelector(`[name="${name}"]`) as HTMLInputElement)?.value) || 0;
+        const kategori = (el.querySelector('[name="category"]') as HTMLSelectElement)?.value;
+        // Dibulatkan per baris, sama persis seperti yang dikerjakan server — supaya angka
+        // di layar tidak pernah berbeda satu rupiah dari yang akhirnya tersimpan.
+        const line = Math.round(angka('quantity') * angka('unitPrice'));
+        if (kategori === 'jasa') jasa += line; else { barang += line; subGrup += line; }
+        el.querySelector('[data-line]')!.textContent = rupiah.format(line);
+        el.querySelector<HTMLInputElement>('[data-grup]')!.value = judul;
+      }
+      tutupGrup();
+
+      // Sama dengan server (totals di lib/db.ts): hanya barang yang dikali jumlah set.
+      const nSet = Math.max(1, Math.floor(Number(isianSet?.value) || 1));
+      const banyakSet = nSet > 1;
+      const subtotal = barang * nSet + jasa;
+      const aktif = Boolean(ppn?.checked);
+      const persen = aktif ? Number(tarif?.value) || 0 : 0;
+      const pajak = aktif ? Math.round((subtotal * persen) / 100) : 0;
+
+      editor.querySelector('[data-barang]')!.textContent = rupiah.format(barang);
+      editor.querySelector('[data-jasa]')!.textContent = rupiah.format(jasa);
+      editor.querySelector('[data-barang-set]')!.textContent = rupiah.format(barang * nSet);
+      editor.querySelector('[data-label-set]')!.textContent = `Barang x ${nSet} set`;
+      editor.querySelector<HTMLElement>('[data-baris-set]')!.hidden = !banyakSet;
+      editor.querySelector<HTMLElement>('[data-ket-jasa]')!.hidden = !banyakSet;
+      // Satu set: tampilan seperti biasa. Banyak set tanpa jasa: baris Total Jasa tidak perlu.
+      editor.querySelector<HTMLElement>('[data-baris-jasa]')!.hidden = banyakSet && jasa === 0;
+      editor.querySelector('[data-subtotal]')!.textContent = rupiah.format(subtotal);
+      editor.querySelector('[data-ppn-nilai]')!.textContent = rupiah.format(pajak);
+      editor.querySelector('[data-label-ppn]')!.textContent = `PPN (${persen}%)`;
+      editor.querySelector('[data-total]')!.textContent = rupiah.format(subtotal + pajak);
+      const huruf = editor.querySelector('[data-terbilang-editor]');
+      if (huruf) huruf.textContent = terbilang(subtotal + pajak);
+
+
+      if (barisPpn) barisPpn.hidden = !aktif;
+      if (kotakTarif) kotakTarif.hidden = !aktif;
+
+      // Baris tunggal tidak boleh dihapus supaya form tidak pernah dikirim tanpa item.
+      const single = rows.querySelectorAll('[data-row]').length === 1;
+      rows.querySelectorAll<HTMLButtonElement>('[data-remove]').forEach((button) => { button.disabled = single; button.style.opacity = single ? '.35' : '1'; });
+    };
+
+    const itemBaru = () => {
+      const asal = rows.querySelector<HTMLElement>('[data-row]')!;
+      const clone = asal.cloneNode(true) as HTMLElement;
+      clone.querySelectorAll<HTMLTextAreaElement>('textarea').forEach((isian) => { isian.value = ''; isian.style.height = ''; });
+      clone.querySelectorAll<HTMLInputElement>('input').forEach((input) => {
+        if (input.name === 'description' || input.name === 'unitPrice') input.value = '';
+        if (input.name === 'quantity') input.value = '1';
+      });
+      // Kategori baris baru mengikuti baris terakhir: daftar biasanya berkelompok, dan
+      // menyetel ulang ke "Barang" setiap kali membuat orang mengubahnya berulang-ulang.
+      const terakhir = rows.querySelectorAll<HTMLSelectElement>('[name="category"]');
+      const pilihan = terakhir[terakhir.length - 1]?.value || 'barang';
+      clone.querySelector<HTMLSelectElement>('[name="category"]')!.value = pilihan;
+      // Satuan juga mengikuti baris terakhir, dengan alasan yang sama.
+      const satuan = rows.querySelectorAll<HTMLSelectElement>('[name="unit"]');
+      const satuanTerakhir = satuan[satuan.length - 1]?.value;
+      if (satuanTerakhir) clone.querySelector<HTMLSelectElement>('[name="unit"]')!.value = satuanTerakhir;
+      return clone;
+    };
+
+    editor.querySelector('[data-add]')!.addEventListener('click', () => {
+      const clone = itemBaru();
+      rows.appendChild(clone);
+      clone.querySelector<HTMLTextAreaElement>('[name="description"]')!.focus();
+      recalc();
+    });
+
+    // Grup baru: judul di bawah, langsung disertai satu item kosong sebagai anggotanya.
+    editor.querySelector('[data-add-grup]')!.addEventListener('click', () => {
+      const kepala = templatGrup.content.firstElementChild!.cloneNode(true) as HTMLElement;
+      rows.appendChild(kepala);
+      rows.appendChild(itemBaru());
+      kepala.querySelector<HTMLInputElement>('[data-judul-grup]')!.focus();
+      recalc();
+    });
+
+    /** Judul grup beserta item-itemnya, sampai sebelum judul grup berikutnya. */
+    const blokGrup = (kepala: HTMLElement) => {
+      const blok = [kepala];
+      let el = kepala.nextElementSibling as HTMLElement | null;
+      while (el && !adalahGrup(el)) { blok.push(el); el = el.nextElementSibling as HTMLElement | null; }
+      return blok;
+    };
+    /** Awal blok sebelumnya: judul grup terdekat di atas, atau baris paling atas. */
+    const awalBlokSebelum = (kepala: HTMLElement) => {
+      let el = kepala.previousElementSibling as HTMLElement | null;
+      if (!el) return null;
+      while (el.previousElementSibling && !adalahGrup(el)) el = el.previousElementSibling as HTMLElement;
+      return el;
+    };
+
+    const geser = (baris: HTMLElement, arah: 'naik' | 'turun') => {
+      if (!adalahGrup(baris)) {
+        // Item bergeser satu langkah; melewati judul grup berarti pindah ke grup sebelah.
+        if (arah === 'naik' && baris.previousElementSibling) rows.insertBefore(baris, baris.previousElementSibling);
+        if (arah === 'turun' && baris.nextElementSibling) rows.insertBefore(baris.nextElementSibling, baris);
+        return;
+      }
+      // Grup bergeser utuh bersama item-itemnya.
+      const blok = blokGrup(baris);
+      if (arah === 'naik') {
+        const tujuan = awalBlokSebelum(baris);
+        if (tujuan) blok.forEach((el) => rows.insertBefore(el, tujuan));
+      } else {
+        const setelah = blok[blok.length - 1]!.nextElementSibling as HTMLElement | null;
+        if (!setelah) return;
+        const blokBerikut = adalahGrup(setelah) ? blokGrup(setelah) : [setelah];
+        const sisip = blokBerikut[blokBerikut.length - 1]!.nextElementSibling;
+        blok.forEach((el) => rows.insertBefore(el, sisip));
+      }
+    };
+
+    editor.addEventListener('click', (event) => {
+      const target = event.target as HTMLElement;
+      const baris = target.closest<HTMLElement>('[data-row],[data-grup-row]');
+      if (!baris) return;
+      if (target.closest('[data-naik]')) { geser(baris, 'naik'); recalc(); return; }
+      if (target.closest('[data-turun]')) { geser(baris, 'turun'); recalc(); return; }
+      // Menghapus judul grup tidak menghapus itemnya: item bergabung ke grup di atasnya.
+      if (target.closest('[data-hapus-grup]')) { baris.remove(); recalc(); return; }
+      if (target.closest('[data-remove]') && rows.querySelectorAll('[data-row]').length > 1) { baris.remove(); recalc(); }
+    });
+
+    // Kotak uraian memanjang mengikuti isinya, supaya semua baris detail terlihat.
+    const pasHeight = (isian: HTMLTextAreaElement) => { isian.style.height = 'auto'; isian.style.height = `${isian.scrollHeight + 2}px`; };
+    editor.addEventListener('input', (event) => {
+      const isian = event.target as HTMLElement;
+      if (isian.matches?.('[data-uraian]')) pasHeight(isian as HTMLTextAreaElement);
+    });
+    editor.addEventListener('input', recalc);
+    editor.addEventListener('change', recalc);
+    // Pastikan field `grup` setiap item sesuai susunan terakhir tepat sebelum dikirim.
+    editor.closest('form')?.addEventListener('submit', recalc);
+    recalc();
+  });
+</script>
+
+<style>
+  /* Nama kolom di dalam baris: tersembunyi selama baris kepala tabel masih terlihat. */
+  .sel{display:block;min-width:0}
+  .sel textarea{display:block;width:100%;min-height:64px;resize:vertical;line-height:1.45;padding:9px 11px;border:1px solid var(--line);border-radius:9px;font:inherit;overflow:hidden}
+  .sel>span{display:none}
+  .row-aksi{display:flex;gap:3px;justify-content:flex-end}
+  .row-aksi button{width:22px;height:30px;padding:0;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--ink-2);font-size:12px;line-height:1;cursor:pointer}
+  .row-aksi button:hover{background:var(--surface-3);color:var(--brand)}
+  .row-aksi .row-drop{color:var(--red)}
+  .grup-row{display:flex;align-items:center;gap:10px;padding:10px 12px;border-top:1px solid var(--line);background:var(--brand-soft)}
+  .grup-judul{flex:1;min-width:0;min-height:38px;border:1px solid var(--line);border-radius:9px;padding:0 11px;font:inherit;font-weight:800;background:var(--surface)}
+  .grup-sub{font-size:12px;color:var(--ink-2);white-space:nowrap}
+  .grup-sub b{color:var(--ink)}
+  .ppn-switch{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:800;color:var(--ink-2);white-space:nowrap}
+  .ppn-switch input{width:16px;height:16px}
+  .jumlah-set input{width:64px;height:34px;padding:0 8px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink);font:inherit;font-weight:700;text-align:center}
+  .ket-set{display:block;font-size:10.5px;font-weight:500;color:var(--muted)}
+  .ppn-rate{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:800;color:var(--ink-2)}
+  .ppn-rate input{width:72px;min-height:38px;border:1px solid var(--line);border-radius:9px;padding:0 9px;font:inherit;text-align:right}
+  .ppn-rate[hidden]{display:none}
+  .items-foot .kiri{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .ppn-mati{font-size:11.5px;font-weight:700;color:var(--muted);line-height:1.4}
+  .sum{min-width:0}
+  .sum .pisah{border-top:1px solid var(--line);margin-top:4px;padding-top:6px}
+  .terbilang-editor{margin-top:6px;font-size:12px;font-style:italic;font-weight:700;color:var(--ink-2);text-align:right;line-height:1.4;overflow-wrap:anywhere}
+  .sum .grand{border-top:1px solid var(--line);margin-top:4px;padding-top:6px;color:var(--ink);font-weight:800;font-size:14px}
+  .sum div[hidden]{display:none}
+
+  /* Ponsel: baris kepala tabel hilang, jadi tiap kotak isian memakai namanya sendiri.
+     Deskripsi dan jumlah memanjang penuh, sisanya berbagi dua kolom. */
+  @media(max-width:640px){
+    .sel>span{display:block;font-size:10px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+    .sel.uraian{grid-column:1/-1}
+    .items-foot .kiri{width:100%;flex-wrap:wrap;gap:11px}
+    .items-foot .add-row{width:100%;min-height:42px}
+    .ppn-switch{flex:1}
+    .ppn-rate input{width:84px;min-height:42px}
+    /* Jumlah baris ikut diberi nama, dan tombol aksi dirapatkan ke kanan di bawahnya
+       supaya tidak ada kotak menggantung sendirian di kiri. */
+    .line-total::before{content:'Jumlah';display:block;font-size:10px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+    .row-aksi{justify-self:end}
+    .grup-row{flex-wrap:wrap}
+    .grup-judul{flex-basis:100%}
+  }
+</style>

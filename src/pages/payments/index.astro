@@ -1,0 +1,100 @@
+---
+import AppLayout from '../../layouts/AppLayout.astro';
+import { currentUser } from '../../lib/auth';
+import { listPayments, listInvoices, invoiceAdaJasa, jumlahMenungguInvoice, LABEL_STATUS_PEMBAYARAN } from '../../lib/db';
+import { boleh } from '../../lib/akses';
+import { money, dateId, metodeText } from '../../lib/format';
+import RincianPph from '../../components/RincianPph.astro';
+import DialogHapus from '../../components/DialogHapus.astro';
+import KirimSekali from '../../components/KirimSekali.astro';
+import { bolehHapusDokumen, daftarDihapus, alokasiKwitansi } from '../../lib/dokumenHapus';
+const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
+const semua = listPayments(user.organization_id);
+// Saring cepat: ?status=menunggu | terverifikasi | ditolak
+const saring = String(Astro.url.searchParams.get('status') || '');
+const payments = ['menunggu', 'terverifikasi', 'ditolak'].includes(saring) ? semua.filter((p) => p.status === saring) : semua;
+const jumlahStatus = (s: string) => semua.filter((p) => p.status === s).length;
+// Invoice yang masih bisa dibayar: sisa tagihan dikurangi pembayaran yang menunggu verifikasi.
+const open = listInvoices(user.organization_id, undefined, { bayar: 'belum' })
+  .map((i) => ({ ...i, sisa: Math.max(0, i.balance - jumlahMenungguInvoice(i.id)) }))
+  .filter((i) => i.sisa > 0);
+const total = semua.filter((p) => p.status === 'terverifikasi').reduce((sum, p) => sum + p.amount, 0);
+const bisaVerifikasi = boleh(user, 'pembayaran.verifikasi');
+const KELAS_BAYAR: Record<string, string> = { menunggu: 'partial', terverifikasi: 'paid', ditolak: 'overdue' };
+// Hapus kwitansi terverifikasi = membatalkan pembayarannya (sisa tagihan invoice kembali).
+// Master Admin dan Admin — dicek lagi di server.
+const bisaHapus = bolehHapusDokumen(user);
+const lihatDihapus = Astro.url.searchParams.get('dihapus') === '1';
+const terhapus = lihatDihapus ? daftarDihapus('payment', user.organization_id) : [];
+const peringatanKwitansi = (id: string) => {
+  const a = alokasiKwitansi(id);
+  return a.length
+    ? `Pembayaran ini akan DIBATALKAN: sisa tagihan ${a.map((x) => `${x.number} bertambah ${money(x.amount)}`).join(', ')}. Invoice-nya sendiri tidak dihapus.`
+    : 'Pembayaran ini akan dibatalkan.';
+};
+import TabHalaman from '../../components/TabHalaman.astro';
+---
+<AppLayout title="Pembayaran" user={user} current="invoices">
+  <div class="heading"><div><h1>Pembayaran</h1></div></div>
+  <TabHalaman tabs={[
+    { label: 'Invoice', href: '/invoices', aktif: false },
+    { label: 'Kwitansi', href: '/payments', aktif: true },
+  ]} />
+  <div class="payment-grid">
+    <form class="card form-card" method="post" action="/api/payments">
+      <KirimSekali />
+      <div class="card-title" style="margin-bottom:18px">Catat pembayaran manual</div>
+      {open.length === 0 && <div class="notice" style="margin-bottom:16px">Tidak ada invoice terbuka yang bisa dibayar saat ini.</div>}
+      <div class="form-grid">
+        <label class="field full">Invoice
+          <select name="invoiceId" required>
+            <option value="">Pilih invoice terbuka</option>
+            {open.map((i) => <option value={i.id} data-sisa={i.sisa} data-jasa={invoiceAdaJasa(i.id) ? '1' : '0'}>{i.number} · {i.customer_name} · sisa {money(i.sisa)}</option>)}
+          </select>
+        </label>
+        <label class="field full">Nomor kwitansi
+          <input name="number" maxlength="60" placeholder="Kosongkan — otomatis mengikuti nomor invoice" autocomplete="off" spellcheck="false">
+        </label>
+        <div class="full"><RincianPph adaJasa={false} ikutPilihan /></div>
+        <label class="field">Metode<select name="method"><option value="transfer">Transfer Bank</option><option value="cash">Tunai</option><option value="card">Kartu</option></select></label>
+        <label class="field">Referensi pembayaran<input name="reference" placeholder="Nomor transfer"></label>
+      </div>
+      <p class="muted" style="margin:14px 0 0;font-size:12px">Pembayaran tercatat berstatus <b>Menunggu Verifikasi</b>; sisa tagihan berkurang setelah diverifikasi.</p>
+      <div class="actions"><button class="primary">Simpan pembayaran</button></div>
+    </form>
+    <div class="card">
+      <div class="card-head">
+        <div><div class="card-title">Riwayat pembayaran</div><div class="muted" style="font-size:12px;margin-top:3px">{semua.length} transaksi · terverifikasi {money(total)}</div>
+          <div class="saring-bayar" data-saring-pembayaran>
+            <a href="/payments" class={saring ? '' : 'aktif'}>Semua</a>
+            <a href="/payments?status=menunggu" class={saring === 'menunggu' ? 'aktif' : ''}>Menunggu {jumlahStatus('menunggu')}</a>
+            <a href="/payments?status=terverifikasi" class={saring === 'terverifikasi' ? 'aktif' : ''}>Terverifikasi {jumlahStatus('terverifikasi')}</a>
+            <a href="/payments?status=ditolak" class={saring === 'ditolak' ? 'aktif' : ''}>Ditolak {jumlahStatus('ditolak')}</a>
+          </div></div>
+        <div style="font-size:12.5px">{lihatDihapus
+          ? <a class="link" href="/payments">← Kembali</a>
+          : <a class="link" href="/payments?dihapus=1" data-tampil-dihapus>Tampilkan yang dihapus</a>}</div>
+      </div>
+      {lihatDihapus && <div class="table-wrap" data-daftar-dihapus><table class="table">
+        <thead><tr><th>Tanggal</th><th>Nomor</th><th>Invoice</th><th>Pelanggan</th><th>Jumlah</th><th>Dihapus</th><th></th></tr></thead>
+        <tbody>{terhapus.length ? terhapus.map((x) => (
+          <tr data-kwitansi-dihapus={x.id}>
+            <td>{dateId(x.tanggal)}</td><td><b>{x.number}</b></td><td class="muted">{x.invoice || '—'}</td><td>{x.pelanggan}</td><td>{money(x.total)}</td>
+            <td>{dateId(x.deleted_at)}<div class="muted" style="font-size:11px">{x.dihapus_oleh || '—'}</div></td>
+            <td style="text-align:right">{bisaHapus && <form method="post" action={`/api/dokumen/payment/${x.id}`} style="margin:0"><input type="hidden" name="action" value="pulihkan"><button class="link" style="border:0;background:none;padding:0" data-pulihkan={x.id}>Pulihkan</button></form>}</td>
+          </tr>
+        )) : <tr><td colspan="7" class="empty">Tidak ada kwitansi yang dihapus.</td></tr>}</tbody>
+      </table></div>}
+      {!lihatDihapus && <div class="table-wrap"><table class="table">
+        <thead><tr><th>Tanggal</th><th>Nomor</th><th>Invoice</th><th>Pelanggan</th><th>Jumlah</th><th>Status</th><th></th></tr></thead>
+        <tbody>{payments.length ? payments.map((p) => (
+          <tr><td>{dateId(p.paid_at)}</td><td><b>{p.number}</b></td><td class="muted">{p.invoice_number || '—'}</td><td>{p.customer_name}</td><td><b>{money(p.amount)}</b><small class="muted" style="display:block">{metodeText(p.method)}</small></td><td><span class={`badge ${KELAS_BAYAR[p.status] || 'draft'}`}>{LABEL_STATUS_PEMBAYARAN[p.status as keyof typeof LABEL_STATUS_PEMBAYARAN] || p.status}</span></td><td style="text-align:right;white-space:nowrap">{p.status === 'menunggu' && bisaVerifikasi && <form method="post" action={`/api/payments/${p.id}/verifikasi`} style="display:inline"><input type="hidden" name="action" value="verifikasi"><input type="hidden" name="back" value="/payments"><button class="link" style="border:0;background:none;padding:0" data-verifikasi>Verifikasi</button></form>}{p.status === 'menunggu' && p.invoice_id && <a class="link" style="margin-left:12px" href={`/invoices/${p.invoice_id}`}>Tolak…</a>}{p.status === 'terverifikasi' && <a class="link" href={`/payments/${p.id}/cetak`}>Kwitansi</a>}{bisaHapus && <button type="button" class="link link-hapus" style="margin-left:12px" data-hapus-dokumen data-jenis="payment" data-label="kwitansi" data-id={p.id} data-nomor={p.number} data-pelanggan={p.customer_name} data-tanggal={dateId(p.paid_at)} data-total={money(p.amount)} data-peringatan={peringatanKwitansi(p.id)}>Hapus</button>}</td></tr>
+        )) : <tr><td colspan="7" class="empty">Belum ada pembayaran tercatat.</td></tr>}</tbody>
+      </table></div>}
+    </div>
+  </div>
+  {bisaHapus && <DialogHapus />}
+</AppLayout>
+<style>.link-hapus{border:0;background:none;padding:0;color:var(--red);cursor:pointer;font:inherit;font-weight:800;font-size:12px}</style>
+<style>.payment-grid{display:grid;grid-template-columns:minmax(0,390px) minmax(0,1fr);gap:18px}.payment-grid .form-card{max-width:none}@media(max-width:1000px){.payment-grid{grid-template-columns:minmax(0,1fr)}}</style>
+<style>.saring-bayar{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}.saring-bayar a{font-size:11px;font-weight:800;padding:5px 10px;border-radius:99px;background:var(--surface-3);color:var(--ink-2)}.saring-bayar a.aktif{background:var(--brand-soft);color:var(--brand)}</style>

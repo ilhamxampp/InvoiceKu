@@ -1,0 +1,81 @@
+---
+import AppLayout from '../../layouts/AppLayout.astro';
+import { currentUser } from '../../lib/auth';
+import { listCredits, listCustomers } from '../../lib/db';
+import { money, dateId } from '../../lib/format';
+const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
+const credits = listCredits(user.organization_id);
+const customers = listCustomers(user.organization_id);
+const tersisa = credits.reduce((s, c) => s + c.balance, 0);
+const terpakai = credits.reduce((s, c) => s + (c.amount - c.balance), 0);
+const sumberText: Record<string, string> = { overpayment: 'Kelebihan bayar', manual: 'Diterbitkan manual' };
+import TabHalaman from '../../components/TabHalaman.astro';
+---
+<AppLayout title="Credit" user={user} current="customers">
+  <div class="heading">
+    <div>
+      <h1>Credit</h1>
+      <p>Saldo milik pelanggan yang bisa dipakai membayar invoice. Terbit otomatis saat ada kelebihan bayar, atau Anda terbitkan sendiri.</p>
+    </div>
+  <TabHalaman tabs={[
+    { label: 'Pelanggan', href: '/customers', aktif: false },
+    { label: 'Credit', href: '/credits', aktif: true },
+  ]} />
+  </div>
+
+  <section class="ringkas">
+    <article><span>Saldo tersisa</span><b>{money(tersisa)}</b><small>Belum dipakai pelanggan</small></article>
+    <article><span>Sudah dipakai</span><b>{money(terpakai)}</b><small>Mengurangi tagihan</small></article>
+    <article><span>Jumlah credit</span><b>{credits.length}</b><small>Aktif di bisnis ini</small></article>
+  </section>
+
+  <div class="card" style="margin-top:18px">
+    <div class="card-head"><div><div class="card-title">Daftar credit</div></div></div>
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Nomor</th><th>Pelanggan</th><th>Sumber</th><th>Nilai</th><th>Sisa</th><th>Terbit</th><th></th></tr></thead>
+      <tbody>{credits.length ? credits.map((c) => (
+        <tr>
+          <td><a class="link" href={`/credits/${c.id}`}>{c.number}</a></td>
+          <td>{c.customer_name}</td>
+          <td class="muted">{sumberText[c.source] || c.source}</td>
+          <td>{money(c.amount)}</td>
+          <td><b>{money(c.balance)}</b></td>
+          <td class="muted">{dateId(c.created_at)}</td>
+          <td style="text-align:right">
+            {c.balance > 0
+              ? <a class="link" href={`/credits/${c.id}`}>Pakai</a>
+              : <span class="badge paid">Habis terpakai</span>}
+          </td>
+        </tr>
+      )) : <tr><td colspan="7" class="empty">Belum ada credit. Credit terbit otomatis ketika pelanggan membayar lebih dari tagihannya.</td></tr>}</tbody>
+    </table></div>
+  </div>
+
+  <div class="card form-card" style="margin-top:18px">
+    <div class="card-title" style="margin-bottom:4px">Terbitkan credit manual</div>
+    
+    <form method="post" action="/api/credits">
+      <div class="form-grid">
+        <label class="field">Pelanggan
+          <select name="customerId" required>
+            <option value="">Pilih pelanggan</option>
+            {customers.map((c) => <option value={c.id}>{c.name}</option>)}
+          </select>
+        </label>
+        <label class="field">Nilai (Rp)<input name="amount" type="number" min="1" step="any" required placeholder="250000" inputmode="decimal"></label>
+        <label class="field full">Catatan<input name="notes" placeholder="Contoh: potongan keterlambatan pengiriman"></label>
+      </div>
+      <div class="actions"><button class="primary">Terbitkan credit</button></div>
+    </form>
+  </div>
+</AppLayout>
+<style>
+  .ringkas{display:grid;grid-template-columns:repeat(3,1fr);gap:15px}
+  .ringkas article{padding:18px;background:var(--surface);border-radius:15px;box-shadow:var(--shadow);border-top:3px solid var(--green)}
+  .ringkas article:nth-child(2){border-top-color:var(--brand)}
+  .ringkas article:nth-child(3){border-top-color:var(--orange)}
+  .ringkas span,.ringkas small{display:block;color:var(--muted);font-size:12px}
+  .ringkas b{display:block;margin:14px 0 6px;font:800 21px 'Plus Jakarta Sans';letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+  .ringkas small{font-size:11px}
+  @media(max-width:900px){.ringkas{grid-template-columns:1fr}}
+</style>

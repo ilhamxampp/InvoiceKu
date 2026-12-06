@@ -1,0 +1,73 @@
+---
+import AppLayout from '../../../layouts/AppLayout.astro';
+import ItemsEditor from '../../../components/ItemsEditor.astro';
+import KeteranganInvoice from '../../../components/KeteranganInvoice.astro';
+import PenerimaBaru from '../../../components/PenerimaBaru.astro';
+import { currentUser } from '../../../lib/auth';
+import { getInvoice, getInvoiceItems, listCustomers, getOrganization, listBankAccounts, invoiceBisaDiubah } from '../../../lib/db';
+import { money, statusInvoice } from '../../../lib/format';
+const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
+const invoice = getInvoice(Astro.params.id!);
+if (!invoice || invoice.organization_id !== user.organization_id) return new Response('Invoice tidak ditemukan', { status: 404 });
+if (!invoiceBisaDiubah(invoice)) {
+  return Astro.redirect(`/invoices/${invoice.id}?error=${encodeURIComponent('Invoice yang sudah dihapus tidak bisa diubah')}`);
+}
+const dibayar = invoice.status === 'cancelled' ? 0 : Math.max(0, invoice.total - invoice.balance);
+const items = getInvoiceItems(invoice.id).map((i) => ({ description: i.description, quantity: i.quantity, unitPrice: i.unit_price, category: i.category, unit: i.unit, grup: i.grup }));
+const customers = listCustomers(user.organization_id);
+const bisnis = getOrganization(user.organization_id);
+const bolehPpn = bisnis?.tax_status !== 'non_pkp';
+// Rekening yang sedang dipakai invoice tetap ditawarkan walau sudah dinonaktifkan.
+const rekening = listBankAccounts(user.organization_id).filter((r: any) => r.active || r.id === invoice.bank_account_id);
+const terkirim = invoice.status !== 'draft';
+---
+<AppLayout title={`Ubah ${invoice.number}`} user={user} current="invoices">
+  <div class="heading">
+    <div><h1>Ubah invoice</h1><p>{invoice.number} · {invoice.customer_name}</p></div>
+    <a class="secondary" href={`/invoices/${invoice.id}`}>Kembali</a>
+  </div>
+  {invoice.status === 'cancelled' && (
+    <div class="card catatan-ubah" data-catatan-batal>Invoice ini sudah <b>dibatalkan</b>. Perubahan hanya memperbaiki isinya — statusnya tetap batal dan tidak ditagihkan.</div>
+  )}
+  {dibayar > 0 && (
+    <div class="card catatan-ubah" data-catatan-dibayar>Sudah dibayar <b>{money(dibayar)}</b> (status {statusInvoice(invoice).label}). Pembayaran tetap tercatat; sisa tagihan dihitung ulang dari total baru, dan total baru tidak boleh kurang dari {money(dibayar)}.</div>
+  )}
+  {terkirim && invoice.status !== 'cancelled' && (
+    <div class="card catatan-ubah">Invoice ini sudah dikirim ke pelanggan. Perubahan langsung berlaku di portal dan cetakan; gunakan <b>Kirim ulang</b> setelah menyimpan bila pelanggan perlu menerima versi barunya.</div>
+  )}
+  <form class="card form-card" method="post" action={`/api/invoices/${invoice.id}/edit`} data-form-ubah-invoice>
+    <div class="form-grid">
+      <label class="field">Tanggal invoice
+        <input name="issueDate" type="date" value={invoice.issue_date} required>
+      </label>
+      <label class="field">Lokasi <span class="muted">(opsional)</span>
+        <input name="lokasi" maxlength="60" value={invoice.lokasi || ''} placeholder="mis. Sleman" data-lokasi>
+      </label>
+      <label class="field">Jatuh tempo
+        <input name="dueDate" type="date" value={invoice.due_date} required>
+      </label>
+
+      <PenerimaBaru customers={customers} preselect={invoice.customer_id} label="Pelanggan" tampilkanEmail />
+      <label class="field">Nomor invoice
+        <input name="number" value={invoice.number} required maxlength="60" autocomplete="off" spellcheck="false">
+        <small class="bantu">Ubah hanya bila nomor ini memang salah — nomor yang sudah dipakai dokumen lain ditolak.</small>
+      </label>
+      <label class="field">Rekening tujuan
+        <select name="bankAccountId">
+          <option value="" selected={!invoice.bank_account_id}>— Tanpa rekening —</option>
+          {rekening.map((r: any) => <option value={r.id} selected={r.id === invoice.bank_account_id}>{r.bank_name} · {r.account_number} — a.n. {r.account_holder}</option>)}
+        </select>
+      </label>
+      <div class="field full">Item tagihan<ItemsEditor ppnDefault={Number(invoice.ppn_rate) || 11} ppnAktif={Boolean(invoice.ppn_enabled)} ppnTersedia={bolehPpn} setTersedia isi={{ items, jumlahSet: Number(invoice.jumlah_set) || 1 }} terbilang /></div>
+      <label class="field">Nama penanda tangan<input name="signerName" value={invoice.signer_name || ''} placeholder={bisnis?.name} maxlength="120"></label>
+      <label class="field">Jabatan penanda tangan<input name="signerTitle" value={invoice.signer_title || ''} placeholder="Direktur" maxlength="120"></label>
+      <label class="field full">Catatan untuk pelanggan<textarea name="notes" placeholder="Instruksi pembayaran atau ucapan terima kasih.">{invoice.notes || ''}</textarea></label>
+      <KeteranganInvoice org={user.organization_id} baru={false} email={invoice.keterangan_email} wa={invoice.keterangan_wa} />
+    </div>
+    <div class="actions"><a class="secondary" href={`/invoices/${invoice.id}`}>Batal</a><button class="primary">Simpan perubahan</button></div>
+  </form>
+</AppLayout>
+<style>
+  .bantu{font-weight:400;font-size:11px;line-height:1.45;color:var(--muted)}
+  .catatan-ubah{padding:13px 16px;margin-bottom:14px;font-size:12px;line-height:1.5;color:var(--ink-2);background:var(--surface-2)}
+</style>

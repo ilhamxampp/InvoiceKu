@@ -1,0 +1,258 @@
+---
+import AppLayout from '../../layouts/AppLayout.astro';
+import { currentUser } from '../../lib/auth';
+import { listInvoices, URUTAN_INVOICE, isoDay, invoiceBisaDiubah, invoiceBisaDibatalkan, type KolomUrutInvoice } from '../../lib/db';
+import { money, dateId, statusInvoice, STATUS_INVOICE, type StatusInvoice } from '../../lib/format';
+import { bacaPeriode, namaBulan } from '../../lib/periode';
+import InputTanggal from '../../components/InputTanggal.astro';
+import { pdfTersedia } from '../../lib/pdf';
+import DialogHapus from '../../components/DialogHapus.astro';
+import { bolehHapusDokumen, daftarDihapus, jumlahKwitansiInvoice } from '../../lib/dokumenHapus';
+
+const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
+// Hapus lunak dari daftar: Master Admin dan Admin (dicek lagi di server).
+const bisaHapus = bolehHapusDokumen(user);
+const lihatDihapus = Astro.url.searchParams.get('dihapus') === '1';
+const terhapus = lihatDihapus ? daftarDihapus('invoice', user.organization_id) : [];
+const peringatanInvoice = (id: string) => {
+  const n = jumlahKwitansiInvoice(id);
+  return n ? `Invoice ini punya ${n} kwitansi. Kwitansinya tidak ikut terhapus dan tetap tercatat.` : undefined;
+};
+// Tiga status yang dilihat pengguna (lihat statusInvoice di format.ts). Tautan lama
+// ?bayar=lunas|belum tetap dikenali supaya bookmark tidak putus.
+const diminta = Astro.url.searchParams.get('status') || Astro.url.searchParams.get('bayar') || '';
+const active = (STATUS_INVOICE.some((s) => s.kode === diminta) ? diminta : '') as StatusInvoice | '';
+const cari = (Astro.url.searchParams.get('cari') || '').trim();
+// Saring cepat jatuh tempo, sama dengan dua kartu di beranda.
+const tempoDiminta = Astro.url.searchParams.get('tempo') || '';
+const tempo = (tempoDiminta === 'terlambat' || tempoDiminta === 'segera' ? tempoDiminta : '') as 'terlambat' | 'segera' | '';
+// Urutan: kolom dari daftar putih URUTAN_INVOICE, arah asc/desc.
+const urutDiminta = Astro.url.searchParams.get('urut') || '';
+const urut = (Object.prototype.hasOwnProperty.call(URUTAN_INVOICE, urutDiminta) ? urutDiminta : '') as KolomUrutInvoice | '';
+const arah = Astro.url.searchParams.get('arah') === 'asc' ? 'asc' : 'desc';
+
+// Periode (tanggal terbit). Bawaan: bulan berjalan. Tautan "terlambat"/"<= 7 hari" dari
+// kartu beranda tidak menyebut periode, jadi untuk itu bawaannya semua periode — supaya
+// jumlah di daftar sama dengan angka di kartu yang diklik.
+const bulanIni = isoDay().slice(0, 7);
+const periode = bacaPeriode(Astro.url.searchParams, tempo ? 'semua' : bulanIni);
+const rentang = periode.jenis === 'semua' ? undefined : { dari: periode.dari, sampai: periode.sampai };
+
+// Setelah membatalkan dari daftar, pengguna kembali ke daftar yang sama (tanpa pesan lama).
+const urlKembali = new URL(Astro.url);
+urlKembali.searchParams.delete('success');
+urlKembali.searchParams.delete('error');
+const kembali = urlKembali.pathname + urlKembali.search;
+const invoices = listInvoices(user.organization_id, active === 'batal' ? 'cancelled' : undefined, {
+  bayar: active === 'lunas' || active === 'belum' ? active : undefined,
+  cari: cari || undefined,
+  jatuhTempo: tempo || undefined,
+  periode: rentang,
+  urut: urut ? { kolom: urut, arah } : undefined,
+});
+// Angka pada tombol penyaring dihitung dalam periode yang sama dengan daftar.
+const hitung = (status?: string, opts: Parameters<typeof listInvoices>[2] = {}) =>
+  listInvoices(user.organization_id, status, { ...opts, periode: rentang }).length;
+const jumlahTempo = { terlambat: hitung(undefined, { jatuhTempo: 'terlambat' }), segera: hitung(undefined, { jatuhTempo: 'segera' }) };
+const jumlahStatus: Record<StatusInvoice, number> = { lunas: hitung(undefined, { bayar: 'lunas' }), belum: hitung(undefined, { bayar: 'belum' }), batal: hitung('cancelled') };
+const filters = [['', 'Semua', hitung()] as const, ...STATUS_INVOICE.map((s) => [s.kode, s.label, jumlahStatus[s.kode]] as const)];
+
+/** Parameter URL periode yang sedang aktif, selalu ditulis eksplisit pada setiap tautan. */
+const paramPeriode: Record<string, string> = periode.jenis === 'bulan' ? { bulan: periode.bulan }
+  : periode.jenis === 'rentang' ? { dari: periode.dari || '', sampai: periode.sampai || '' }
+  : { periode: 'semua' };
+const KOSONG_PERIODE = { bulan: '', dari: '', sampai: '', periode: '' };
+
+/** Menyusun tautan penyaring tanpa menghapus penyaring lain yang sedang aktif. */
+const tautan = (ubah: Record<string, string>) => {
+  const q = new URLSearchParams();
+  const nilai = { status: active, tempo, cari, urut, arah: urut ? arah : '', ...paramPeriode, ...ubah };
+  for (const [k, v] of Object.entries(nilai)) if (v) q.set(k, v);
+  const s = q.toString();
+  return s ? `/invoices?${s}` : '/invoices';
+};
+const kePeriode = (p: Record<string, string>) => tautan({ ...KOSONG_PERIODE, ...p });
+const adaPenyaring = Boolean(active || cari || tempo || urut);
+const labelPeriode = periode.jenis === 'bulan' ? namaBulan(periode.bulan)
+  : periode.jenis === 'rentang' ? `${periode.dari ? dateId(periode.dari) : 'Awal'} – ${periode.sampai ? dateId(periode.sampai) : 'sekarang'}`
+  : 'Semua periode';
+const padaPeriode = periode.jenis === 'semua' ? 'semua periode' : labelPeriode;
+
+/** Judul kolom yang bisa diklik: sekali naik, klik lagi turun. Panah menandai urutan aktif. */
+const kepala = (kolom: KolomUrutInvoice) => {
+  const aktif = urut === kolom;
+  const arahBaru = aktif && arah === 'asc' ? 'desc' : 'asc';
+  return { href: tautan({ urut: kolom, arah: arahBaru }), tanda: aktif ? (arah === 'asc' ? ' ▲' : ' ▼') : '', aktif };
+};
+const kolomUrut: [KolomUrutInvoice, string][] = [['terbit', 'Terbit'], ['jatuh_tempo', 'Jatuh tempo'], ['total', 'Total'], ['sisa', 'Sisa']];
+import TabHalaman from '../../components/TabHalaman.astro';
+---
+<AppLayout title="Invoice" user={user} current="invoices">
+  <div class="heading"><div><h1>Invoice</h1></div><a class="primary" href="/invoices/new">Buat invoice</a></div>
+  <TabHalaman tabs={[
+    { label: 'Invoice', href: '/invoices', aktif: true },
+    { label: 'Kwitansi', href: '/payments', aktif: false },
+  ]} />
+
+  <form class="cari-bar" method="get" action="/invoices">
+    {active && <input type="hidden" name="status" value={active}>}
+    {tempo && <input type="hidden" name="tempo" value={tempo}>}
+    {urut && <input type="hidden" name="urut" value={urut}>}
+    {urut && <input type="hidden" name="arah" value={arah}>}
+    {Object.entries(paramPeriode).map(([k, v]) => <input type="hidden" name={k} value={v}>)}
+    <input name="cari" value={cari} placeholder="Cari nomor invoice atau nama pelanggan…" autocomplete="off" aria-label="Cari invoice">
+    <button class="primary">Cari</button>
+    {adaPenyaring && <a class="secondary" href="/invoices">Bersihkan</a>}
+  </form>
+
+  <div class="filters periode-bar" data-periode>
+    <span class="grup">Periode</span>
+    <div class="periode-cepat">
+      <a class:list={[periode.jenis === 'semua' && 'active']} href={kePeriode({ periode: 'semua' })}>Semua</a>
+    </div>
+    <form method="get" action="/invoices" class="periode-form" data-periode-form>
+      {active && <input type="hidden" name="status" value={active}>}
+      {tempo && <input type="hidden" name="tempo" value={tempo}>}
+      {cari && <input type="hidden" name="cari" value={cari}>}
+      {urut && <input type="hidden" name="urut" value={urut}>}
+      {urut && <input type="hidden" name="arah" value={arah}>}
+      <span class="tgl-kata">Tgl</span>
+      <InputTanggal name="dari" value={periode.jenis === 'semua' ? '' : periode.dari || ''} label="Dari tanggal" />
+      <span class="sd">s/d</span>
+      <InputTanggal name="sampai" value={periode.jenis === 'semua' ? '' : periode.sampai || ''} label="Sampai tanggal" />
+      <button class="secondary">Tampilkan</button>
+    </form>
+  </div>
+
+  <div class="filters">
+    <span class="grup">Status</span>
+    {filters.map(([value, label, count]) => (
+      <a class={active === value ? 'active' : ''} href={tautan({ status: value as string })}>{label} <b>{count}</b></a>
+    ))}
+  </div>
+
+  <div class="filters">
+    <span class="grup">Jatuh tempo</span>
+    <a class={!tempo ? 'active' : ''} href={tautan({ tempo: '' })}>Semua</a>
+    <a class={tempo === 'terlambat' ? 'active' : ''} href={tautan({ tempo: 'terlambat' })}>Terlambat <b>{jumlahTempo.terlambat}</b></a>
+    <a class={tempo === 'segera' ? 'active' : ''} href={tautan({ tempo: 'segera' })}>≤ 7 hari <b>{jumlahTempo.segera}</b></a>
+  </div>
+
+  <div class="saring-hapus">
+    {lihatDihapus
+      ? <a class="link" href="/invoices">← Kembali ke daftar invoice</a>
+      : <a class="link" href="/invoices?dihapus=1" data-tampil-dihapus>Tampilkan yang dihapus</a>}
+  </div>
+  {lihatDihapus && <div class="card" data-daftar-dihapus><div class="table-wrap"><table class="table">
+    <thead><tr><th>Nomor</th><th>Pelanggan</th><th>Terbit</th><th>Total</th><th>Dihapus</th><th></th></tr></thead>
+    <tbody>{terhapus.length ? terhapus.map((x) => (
+      <tr data-invoice-dihapus={x.id}>
+        <td><b>{x.number}</b></td><td>{x.pelanggan}</td><td>{dateId(x.tanggal)}</td><td>{money(x.total)}</td>
+        <td>{dateId(x.deleted_at)}<div class="muted" style="font-size:11px">{x.dihapus_oleh || '—'}</div></td>
+        <td style="text-align:right">{bisaHapus && <form method="post" action={`/api/dokumen/invoice/${x.id}`} style="margin:0"><input type="hidden" name="action" value="pulihkan"><button class="link" style="border:0;background:none;padding:0" data-pulihkan={x.id}>Pulihkan</button></form>}</td>
+      </tr>
+    )) : <tr><td colspan="6" class="empty">Tidak ada invoice yang dihapus.</td></tr>}</tbody>
+  </table></div></div>}
+  {!lihatDihapus && <div class="card"><div class="table-wrap"><table class="table">
+    <thead><tr>
+      <th>Nomor</th><th>Pelanggan</th>
+      {kolomUrut.map(([kolom, label]) => {
+        const k = kepala(kolom);
+        return <th aria-sort={k.aktif ? (arah === 'asc' ? 'ascending' : 'descending') : undefined}><a class:list={['urut', k.aktif && 'urut-aktif']} href={k.href} data-urut={kolom}>{label}{k.tanda}</a></th>;
+      })}
+      <th>Status</th><th></th>
+    </tr></thead>
+    <tbody>{invoices.length ? invoices.map((i) => (
+      <tr>
+        <td><a class="link" href={`/invoices/${i.id}`}>{i.number}</a></td>
+        <td>{i.customer_name}</td>
+        <td>{dateId(i.issue_date)}</td>
+        <td>{dateId(i.due_date)}</td>
+        <td>{money(i.total)}</td>
+        <td><b>{money(i.balance)}</b></td>
+        <td>
+          <span class={`badge ${statusInvoice(i).kelas}`}>{statusInvoice(i).label}</span>
+        </td>
+        <td style="text-align:right;white-space:nowrap">
+          <a class="link" href={`/invoices/${i.id}/cetak`}>Cetak</a>
+          {pdfTersedia() && <a class="link" href={`/invoices/${i.id}/pdf`} style="margin-left:12px">PDF</a>}
+          {invoiceBisaDiubah(i) && <a class="link" href={`/invoices/${i.id}/edit`} style="margin-left:12px" data-edit-invoice>Edit</a>}
+          {bisaHapus && <button type="button" class="link link-bahaya" style="margin-left:12px" data-hapus-dokumen data-jenis="invoice" data-label="invoice" data-id={i.id} data-nomor={i.number} data-pelanggan={i.customer_name} data-tanggal={dateId(i.issue_date)} data-total={money(i.total)} data-peringatan={peringatanInvoice(i.id)}>Hapus</button>}
+          {invoiceBisaDibatalkan(i) && (
+            <form method="post" action={`/api/invoices/${i.id}/cancel`} class="aksi-batal" data-batal-invoice={i.number}>
+              <input type="hidden" name="back" value={kembali}>
+              <button class="link link-bahaya">Batalkan</button>
+            </form>
+          )}
+        </td>
+      </tr>
+    )) : <tr><td colspan="8" class="empty">
+      {cari ? `Tidak ada invoice yang cocok dengan "${cari}" pada ${padaPeriode}.` : `Belum ada invoice pada ${padaPeriode} dengan filter ini.`}
+      {periode.jenis !== 'semua' && <> <a class="link" href={kePeriode({ periode: 'semua' })}>Lihat semua periode</a></>}
+    </td></tr>}</tbody>
+  </table></div></div>}
+  {bisaHapus && <DialogHapus />}
+</AppLayout>
+<style>
+  .saring-hapus{display:flex;justify-content:flex-end;margin:0 0 10px;font-size:12.5px}
+  .urut{color:inherit;text-decoration:none;white-space:nowrap}
+  .urut:hover{color:var(--brand)}
+  .urut-aktif{color:var(--brand)}
+  .cari-bar{display:flex;gap:9px;margin:-5px 0 14px;flex-wrap:wrap}
+  .cari-bar input{flex:1;min-width:0;min-height:42px;border:1px solid var(--line);border-radius:10px;padding:0 13px;background:var(--surface);outline:0}
+  .cari-bar input:focus{border-color:#aaa5f5;box-shadow:0 0 0 4px #5548e810}
+  .filters{display:flex;gap:7px;margin:0 0 12px;flex-wrap:wrap;align-items:center}
+  .filters .grup{font-size:10px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;color:var(--muted);margin-right:3px}
+  .filters a{padding:8px 11px;border-radius:9px;background:var(--surface);color:var(--muted);font-size:12px;font-weight:800}
+  .filters a.active,.filters a:hover{background:var(--brand-soft);color:var(--brand)}
+  .filters b{font-size:10px;opacity:.75}
+
+  .periode-bar{gap:8px}
+  .periode-cepat{display:flex;gap:7px}
+  .periode-form{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+  .periode-form input{min-height:36px;border:1px solid var(--line);border-radius:9px;padding:0 10px;background:var(--surface);outline:0;font-size:12px}
+  .periode-form input:focus{border-color:#aaa5f5;box-shadow:0 0 0 3px #5548e810}
+  .periode-form label{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:800;color:var(--muted)}
+  .periode-form .secondary{min-height:36px;padding:0 12px;font-size:12px}
+  .periode-form .sd,.periode-form .tgl-kata{font-size:12px;font-weight:800;color:var(--muted)}
+  .periode-form :global(.input-tgl){width:150px}
+  .periode-form :global(.input-tgl input[type=text]){min-height:36px;border:1px solid var(--line);border-radius:9px;padding-left:10px;background:var(--surface);color:var(--ink);outline:0;font-size:12px;font-weight:700}
+  .periode-form :global(.input-tgl input[type=text]:focus){border-color:#aaa5f5;box-shadow:0 0 0 3px #5548e810}
+
+  @media(max-width:640px){.cari-bar button,.cari-bar .secondary{flex:1}
+    /* Ponsel: judul baris di atas, lalu setiap kontrol satu baris penuh supaya tidak bertumpuk. */
+    .periode-bar{display:grid;grid-template-columns:1fr;gap:8px;padding:12px;background:var(--surface);border-radius:12px}
+    .periode-bar .grup{margin:0}
+    .periode-cepat a{flex:1;text-align:center;background:var(--surface-3)}
+    .periode-form{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center}
+    .periode-form label{display:block;min-width:0}
+    .periode-form label{font-size:0}
+    .periode-form input{width:100%;min-width:0;min-height:42px;font-size:14px}
+    .periode-form .tgl-kata{display:none}
+    .periode-form :global(.input-tgl){width:100%}
+    .periode-form :global(.input-tgl input[type=text]){min-height:42px;font-size:14px}
+    .periode-form .secondary{min-height:42px;grid-column:1/-1}
+    /* Baris Status dan Jatuh tempo tetap satu baris; tombolnya digeser ke samping, bukan turun bertumpuk. */
+    .filters:not(.periode-bar){flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-right:-15px;padding-right:15px}
+    .filters:not(.periode-bar)::-webkit-scrollbar{display:none}
+    .filters:not(.periode-bar) a,.filters .grup{flex:none;white-space:nowrap}
+    /* Tanggal dan nominal tidak dipatahkan; tabel sudah bisa digeser ke samping. */
+    .table td{white-space:nowrap}}
+  /* HP sangat sempit: dua kolom tanggal saja (tanpa "s/d") supaya angkanya tidak tertutup ikon. */
+  @media(max-width:380px){
+    .periode-form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+    .periode-form .sd{display:none}
+    .periode-form :global(.input-tgl input[type=text]){font-size:13px;padding-left:9px;padding-right:30px}
+    .periode-form :global(.input-tgl-kal){width:26px;right:2px}
+  }
+  .aksi-batal{display:inline;margin-left:12px}
+  .link-bahaya{border:0;background:none;padding:0;font:inherit;color:var(--red);cursor:pointer}
+</style>
+<script>
+  // Membatalkan tidak bisa diurungkan: minta konfirmasi dengan menyebut nomornya.
+  document.querySelectorAll<HTMLFormElement>("[data-batal-invoice]").forEach((form) => {
+    form.addEventListener("submit", (event) => {
+      if (!confirm(`Batalkan invoice ${form.dataset.batalInvoice}? Tindakan ini tidak bisa dibatalkan.`)) event.preventDefault();
+    });
+  });
+</script>

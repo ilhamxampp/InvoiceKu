@@ -1,0 +1,109 @@
+---
+/**
+ * Isian Nominal tagihan -> Potongan PPh (persen/nominal) -> Jumlah diterima.
+ *
+ * Jumlah diterima di sini hanya tampilan. Server menghitung ulang semuanya dari nominal
+ * dan isian potongan (lib/pph.ts) — angka yang dihitung peramban tidak pernah dikirim
+ * sebagai nilai yang dipercaya.
+ *
+ * Dipakai dua form: catat pembayaran di halaman invoice (nominal terisi sisa tagihan) dan
+ * halaman Kwitansi (nominal terisi saat invoice dipilih, dari data-sisa pada option).
+ *
+ * Opsi Potongan PPh hanya muncul bila invoice memuat item berkategori JASA (`adaJasa`; di
+ * halaman Kwitansi mengikuti data-jasa invoice yang dipilih — `ikutPilihan`). Pilihannya:
+ * Tidak dipotong (bawaan) / Persen / Nominal. Saat disembunyikan, isiannya dinonaktifkan
+ * sehingga tidak terkirim; server juga mengabaikan PPh untuk invoice tanpa jasa.
+ */
+import { PPH_TARIF_BAWAAN } from '../lib/pph';
+
+interface Props { nominal?: number | ''; adaJasa?: boolean; ikutPilihan?: boolean }
+const { nominal = '', adaJasa = true, ikutPilihan = false } = Astro.props;
+---
+<div class="pph" data-pph data-ikut-pilihan={ikutPilihan ? '1' : undefined}>
+  <label class="field">Nominal tagihan
+    <input name="nominal" type="number" min="1" step="1" required value={nominal} inputmode="numeric" data-nominal>
+  </label>
+
+  <div class="field pph-potongan" data-pph-potongan hidden={!adaJasa}>
+    <span>Potongan PPh</span>
+    <div class="pph-mode" role="radiogroup" aria-label="Cara isi potongan PPh">
+      <label><input type="radio" name="pphMode" value="tidak" checked data-mode disabled={!adaJasa}> Tidak dipotong</label>
+      <label><input type="radio" name="pphMode" value="persen" data-mode disabled={!adaJasa}> Persen</label>
+      <label><input type="radio" name="pphMode" value="nominal" data-mode disabled={!adaJasa}> Nominal</label>
+    </div>
+    <div class="pph-isi" data-isi-persen hidden>
+      <input name="pphRate" type="number" min="0" max="100" step="any" value={PPH_TARIF_BAWAAN} inputmode="decimal" aria-label="Tarif PPh persen" data-rate disabled={!adaJasa}>
+      <span>%</span>
+      <b data-potongan-persen>Rp 0</b>
+    </div>
+    <div class="pph-isi" data-isi-nominal hidden>
+      <span>Rp</span>
+      <input name="pphNominal" type="number" min="0" step="1" value="0" inputmode="numeric" aria-label="Potongan PPh rupiah" data-pph-nominal disabled={!adaJasa}>
+    </div>
+  </div>
+
+  <div class="field">Jumlah diterima
+    <output class="pph-diterima" data-diterima>Rp 0</output>
+  </div>
+</div>
+
+<script>
+  const rupiah = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
+
+  document.querySelectorAll<HTMLElement>('[data-pph]').forEach((blok) => {
+    const nominal = blok.querySelector<HTMLInputElement>('[data-nominal]')!;
+    const rate = blok.querySelector<HTMLInputElement>('[data-rate]')!;
+    const pphNominal = blok.querySelector<HTMLInputElement>('[data-pph-nominal]')!;
+    const isiPersen = blok.querySelector<HTMLElement>('[data-isi-persen]')!;
+    const isiNominal = blok.querySelector<HTMLElement>('[data-isi-nominal]')!;
+
+    const potonganBlok = blok.querySelector<HTMLElement>('[data-pph-potongan]')!;
+    const modes = blok.querySelectorAll<HTMLInputElement>('[data-mode]');
+    /** Tampilkan / sembunyikan opsi PPh; disembunyikan = kembali ke "Tidak dipotong" dan tidak dikirim. */
+    const aturJasa = (ada: boolean) => {
+      potonganBlok.hidden = !ada;
+      modes.forEach((m) => { m.disabled = !ada; if (!ada) m.checked = m.value === 'tidak'; });
+      rate.disabled = !ada; pphNominal.disabled = !ada;
+    };
+    const hitung = () => {
+      const tampil = !potonganBlok.hidden;
+      const mode = tampil ? blok.querySelector<HTMLInputElement>('[data-mode]:checked')?.value || 'tidak' : 'tidak';
+      const tagihan = Math.max(0, Math.round(Number(nominal.value) || 0));
+      // Pembulatan sama persis dengan server (lib/pph.ts), supaya angka di layar tidak
+      // pernah berbeda satu rupiah dari yang tersimpan.
+      const persen = Math.round((Number(rate.value) || 0) * 100) / 100;
+      const potongan = mode === 'persen' ? Math.round((tagihan * persen) / 100) : mode === 'nominal' ? Math.max(0, Math.round(Number(pphNominal.value) || 0)) : 0;
+      isiPersen.hidden = mode !== 'persen';
+      isiNominal.hidden = mode !== 'nominal';
+      blok.querySelector('[data-potongan-persen]')!.textContent = rupiah.format(potongan);
+      blok.querySelector('[data-diterima]')!.textContent = rupiah.format(tagihan - potongan);
+    };
+
+    blok.addEventListener('input', hitung);
+    blok.addEventListener('change', hitung);
+    // Form Kwitansi: memilih invoice mengisi nominal dengan sisa tagihannya.
+    blok.closest('form')?.querySelector<HTMLSelectElement>('select[name="invoiceId"]')?.addEventListener('change', (e) => {
+      const pilih = (e.target as HTMLSelectElement).selectedOptions[0];
+      if (pilih?.dataset.sisa) nominal.value = pilih.dataset.sisa;
+      if (blok.dataset.ikutPilihan) aturJasa(pilih?.dataset.jasa === '1');
+      hitung();
+    });
+    hitung();
+  });
+</script>
+
+<style>
+  .pph{display:grid;gap:12px}
+  .pph .field{margin:0}
+  .pph-potongan{display:grid;gap:7px}
+  .pph-potongan[hidden]{display:none}
+  .pph-mode{display:flex;gap:8px 14px;flex-wrap:wrap;font-weight:600}
+  .pph-mode label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+  .pph-mode input{width:15px;height:15px;min-height:0}
+  .pph-isi{display:flex;align-items:center;gap:8px}
+  .pph-isi[hidden]{display:none}
+  .pph-isi input{flex:1;min-width:0}
+  .pph-isi [data-rate]{flex:0 0 78px;text-align:right}
+  .pph-isi b{margin-left:auto;white-space:nowrap}
+  .pph-diterima{display:block;padding:10px 12px;border-radius:10px;background:var(--green-soft,#e8f8f1);color:var(--green,#078d63);font:800 17px 'Plus Jakarta Sans',sans-serif;font-variant-numeric:tabular-nums}
+</style>

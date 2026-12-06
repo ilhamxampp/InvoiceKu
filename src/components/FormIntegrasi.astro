@@ -1,0 +1,103 @@
+---
+/**
+ * Isian integrasi WhatsApp Gateway (Fonnte) beserta panduannya — hanya kolom, tanpa <form>.
+ * Token yang sudah tersimpan TIDAK pernah dikirim ke sini, hanya versi tersamarnya.
+ * Kolom yang dibiarkan kosong berarti "tidak diubah". Tanpa token, WhatsApp berjalan
+ * dalam mode simulasi (pesan dicatat di log, tidak dikirim).
+ */
+interface Ringkas { fonnte: { terpasang: boolean; samar: string; rusak: boolean } }
+interface Props {
+  ringkas?: Ringkas | null;
+  /** Endpoint POST JSON untuk tombol "Kirim pesan tes". */
+  tesUrl: string;
+  bisnis?: string;
+  orgId?: string;
+}
+const { ringkas = null, tesUrl, bisnis = '', orgId = '' } = Astro.props;
+---
+<div class="integrasi" data-integrasi data-tes-url={tesUrl} data-bisnis={bisnis} data-org={orgId}>
+  <section class="int-blok" data-blok-wa>
+      <div class="int-kepala">
+        <div><b>WhatsApp (Fonnte)</b><span class="int-sub">Pengirim invoice dan pengingat tagihan ke pelanggan.</span></div>
+        {ringkas?.fonnte.terpasang
+          ? <span class="int-status ok" data-status-wa>Terpasang {ringkas.fonnte.samar}</span>
+          : ringkas?.fonnte.rusak ? <span class="int-status salah">Token tidak bisa dibuka — isi ulang</span>
+          : <span class="int-status netral" data-status-wa>Belum diisi — mode simulasi</span>}
+      </div>
+      <ol class="int-langkah">
+        <li>Daftar / masuk di <a href="https://fonnte.com" target="_blank" rel="noopener">fonnte.com</a>.</li>
+        <li>Menu <b>Device</b> → <b>Add device</b>: isi nama dan <b>nomor WhatsApp perusahaan</b>.</li>
+        <li>Klik <b>Connect</b>, lalu scan QR dari WhatsApp di HP perusahaan (<i>Perangkat tertaut → Tautkan perangkat</i>). Tunggu status <b>connect</b>.</li>
+        <li>Di daftar device, salin <b>Token</b> device itu, lalu tempel di kolom di bawah.</li>
+        <li>Isi nomor Anda di kolom tes dan klik <b>Kirim pesan tes</b>. Bila pesan masuk, WhatsApp sudah tersambung.</li>
+      </ol>
+      <div class="int-grid">
+        <label class="field">Token Fonnte {ringkas?.fonnte.terpasang && <span class="int-catatan">(kosongkan bila tidak diganti)</span>}
+          <span class="int-sandi"><input name="fonnteToken" type="password" autocomplete="off" spellcheck="false" placeholder={ringkas?.fonnte.terpasang ? ringkas.fonnte.samar : 'tempel token device'} data-token-wa><button type="button" class="int-lihat" data-lihat aria-label="Tampilkan token">👁</button></span>
+        </label>
+        <label class="field">Nomor untuk tes
+          <span class="int-tes"><input name="tesNomor" inputmode="tel" placeholder="0812xxxxxxx" autocomplete="off" data-tes-nomor><button type="button" class="secondary" data-tes-wa>Kirim pesan tes</button></span>
+        </label>
+      </div>
+      <p class="int-hasil" data-hasil-wa hidden></p>
+      {ringkas?.fonnte.terpasang && <label class="int-hapus"><input type="checkbox" name="hapusFonnte" value="yes"> Hapus token ini (kembali ke mode simulasi)</label>}
+  </section>
+</div>
+<style is:global>
+  .integrasi{display:grid;gap:16px}
+  .int-blok{border:1px solid var(--line);border-radius:14px;padding:16px 18px;background:var(--surface)}
+  .int-kepala{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+  .int-kepala b{font:800 14px 'Plus Jakarta Sans';display:block}
+  .int-sub{display:block;font-size:12px;color:var(--muted);margin-top:3px}
+  .int-status{font-size:11px;font-weight:800;padding:5px 10px;border-radius:99px;white-space:nowrap}
+  .int-status.ok{background:var(--green-soft);color:var(--green)}
+  .int-status.tunggu{background:var(--orange-soft);color:var(--orange)}
+  .int-status.salah{background:var(--red-soft);color:var(--red)}
+  .int-status.netral{background:var(--surface-3);color:var(--muted)}
+  .int-langkah{margin:0 0 14px;padding-left:20px;font-size:12.5px;line-height:1.6;color:var(--ink-2)}
+  .int-langkah a{color:var(--brand);font-weight:800}
+  .int-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .int-grid .full{grid-column:1/-1}
+  .int-catatan{font-weight:600;color:var(--muted)}
+  .int-tes,.int-sandi{display:flex;gap:8px;min-width:0}
+  .int-tes input,.int-sandi input{flex:1;min-width:0}
+  .int-tes .secondary{flex:none;min-height:42px}
+  .int-lihat{flex:none;width:42px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--muted)}
+  .int-hasil{margin:10px 0 0;font-size:12px;font-weight:700;padding:9px 12px;border-radius:9px;background:var(--surface-3);color:var(--ink-2);word-break:break-word}
+  .int-hasil.ok{background:var(--green-soft);color:var(--green)}
+  .int-hasil.salah{background:var(--red-soft);color:var(--red)}
+  .int-hapus{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12px;color:var(--red);font-weight:700}
+  .int-hapus-grup{display:grid;gap:2px}
+  @media(max-width:700px){.int-grid{grid-template-columns:1fr}.int-tes{flex-wrap:wrap}.int-tes .secondary{width:100%}}
+</style>
+<script>
+  document.querySelectorAll<HTMLElement>('[data-integrasi]').forEach((akar) => {
+    const tesUrl = akar.dataset.tesUrl || '';
+    akar.querySelectorAll<HTMLButtonElement>('[data-lihat]').forEach((b) => b.addEventListener('click', () => {
+      const i = b.previousElementSibling as HTMLInputElement | null;
+      if (i) i.type = i.type === 'password' ? 'text' : 'password';
+    }));
+    akar.querySelectorAll<HTMLButtonElement>('[data-salin]').forEach((b) => b.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(b.dataset.salin || ''); b.textContent = 'Tersalin ✓'; }
+      catch { (b.previousElementSibling as HTMLInputElement | null)?.select(); }
+      setTimeout(() => { b.textContent = 'Salin'; }, 1800);
+    }));
+    akar.querySelector<HTMLButtonElement>('[data-tes-wa]')?.addEventListener('click', async (e) => {
+      const tombol = e.currentTarget as HTMLButtonElement;
+      const hasil = akar.querySelector<HTMLElement>('[data-hasil-wa]');
+      const token = akar.querySelector<HTMLInputElement>('[data-token-wa]')?.value || '';
+      const nomor = akar.querySelector<HTMLInputElement>('[data-tes-nomor]')?.value || '';
+      if (!hasil) return;
+      tombol.disabled = true;
+      hasil.hidden = false; hasil.className = 'int-hasil'; hasil.textContent = 'Mengirim…';
+      try {
+        const r = await fetch(tesUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, nomor, bisnis: akar.dataset.bisnis || '', orgId: akar.dataset.org || '' }) });
+        const j = await r.json().catch(() => ({ ok: false, pesan: `Gagal (${r.status})` }));
+        hasil.className = `int-hasil ${j.ok ? 'ok' : 'salah'}`;
+        hasil.textContent = j.pesan || (j.ok ? 'Terkirim' : 'Gagal');
+      } catch {
+        hasil.className = 'int-hasil salah'; hasil.textContent = 'Tidak bisa menghubungi server';
+      } finally { tombol.disabled = false; }
+    });
+  });
+</script>

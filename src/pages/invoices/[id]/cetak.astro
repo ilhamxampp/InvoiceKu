@@ -1,0 +1,132 @@
+---
+import CetakLayout from '../../../layouts/CetakLayout.astro';
+import KopSurat from '../../../components/KopSurat.astro';
+import TabelDokumen from '../../../components/TabelDokumen.astro';
+import { currentUser } from '../../../lib/auth';
+import { getInvoice, getInvoiceItems, getOrganization, invoiceBankAccount, rekapDokumen } from '../../../lib/db';
+import TandaTangan from '../../../components/TandaTangan.astro';
+import { money, dateLong } from '../../../lib/format';
+import { pdfTersedia } from '../../../lib/pdf';
+import { terbilang } from '../../../lib/terbilang';
+import { perluMeterai } from '../../../lib/meterai';
+
+const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
+const invoice = getInvoice(Astro.params.id!);
+if (!invoice || invoice.organization_id !== user.organization_id) return new Response('Invoice tidak ditemukan', { status: 404 });
+
+const items = getInvoiceItems(invoice.id);
+const org = getOrganization(user.organization_id);
+const rekening = invoiceBankAccount(invoice);
+const auto = Astro.url.searchParams.get('auto') === '1';
+const rekap = rekapDokumen(invoice, items);
+// Penanda tangan boleh berbeda per invoice; bila tidak diisi, dipakai yang diatur di
+// Pengaturan bisnis supaya dokumen tetap punya nama yang bertanggung jawab.
+const ttd = {
+  signer_name: invoice.signer_name || org?.signer_name || org?.name,
+  signer_title: invoice.signer_title || org?.signer_title || null,
+};
+
+---
+<CetakLayout title={`Invoice ${invoice.number}`} kembali={`/invoices/${invoice.id}`} auto={auto} pdf={pdfTersedia() ? `/invoices/${invoice.id}/pdf` : undefined}>
+  <KopSurat org={org} variant="dokumen" />
+
+  {invoice.status === 'cancelled' && <div class="cap batal">DIBATALKAN</div>}
+  {invoice.status === 'paid' && <div class="cap lunas">LUNAS</div>}
+
+  <div class="panel">
+    <div class="blok">
+      <div class="label">Ditagihkan kepada</div>
+      <div class="tegas">{invoice.customer_name}</div>
+      {invoice.customer_address && <div class="samar">{invoice.customer_address}</div>}
+      {invoice.customer_phone && <div class="samar">{invoice.customer_phone}</div>}
+      {invoice.customer_email && <div class="samar">{invoice.customer_email}</div>}
+    </div>
+    <div class="blok kanan">
+      <div class="label">Rincian invoice</div>
+      <div class="pasangan"><span>Nomor invoice</span><b>{invoice.number}</b></div>
+    </div>
+  </div>
+
+  <table class:list={['baris-tanggal', invoice.lokasi && 'tiga']} data-baris-tanggal>
+    <thead><tr><th>Tanggal Tagihan</th>{invoice.lokasi && <th>Lokasi</th>}<th>Tanggal Jatuh Tempo</th></tr></thead>
+    <tbody><tr><td>{dateLong(invoice.issue_date)}</td>{invoice.lokasi && <td data-lokasi-invoice>{invoice.lokasi}</td>}<td>{dateLong(invoice.due_date)}</td></tr></tbody>
+  </table>
+
+  <TabelDokumen items={items} subtotal={rekap.subtotal} pajak={rekap.pajak} total={rekap.total} ppnAktif={rekap.ppnAktif} ppnRate={rekap.ppnRate} jumlahSet={rekap.jumlahSet} rumusSet={rekap.rumusSet} />
+  <div class="terbilang-cetak" data-terbilang>{terbilang(rekap.total)}</div>
+
+  {invoice.notes && <div class="catatan"><b>Catatan</b><div>{invoice.notes}</div></div>}
+
+  <div class="bawah">
+    <div class="bayar">
+      {rekening && (
+        <>
+          <b>Pembayaran — transfer bank</b>
+          <div class="satu">
+            <div class="samar kecil">Rekening tujuan</div>
+            <div class="bank">{rekening.bank_name}</div>
+            <div class="nomor">{rekening.account_number}</div>
+            <div class="samar">a.n. {rekening.account_holder}</div>
+          </div>
+          <div class="samar imbauan">Mohon cantumkan nomor invoice <b>{invoice.number}</b> pada berita transfer.</div>
+        </>
+      )}
+    </div>
+    <TandaTangan org={ttd} salam="Hormat Kami," meterai={perluMeterai(invoice.total)} />
+  </div>
+
+  <div class="keterangan" data-keterangan-cetak>
+    <b>Keterangan</b>
+    <ol>
+      <li>Lakukan pembayaran sebelum tanggal jatuh tempo setiap bulannya.</li>
+      <li>Masukan no invoice <b>{invoice.number}</b> ketika melakukan pembayaran.</li>
+      {(invoice.keterangan_email || invoice.keterangan_wa) && (
+        <li>Mohon Konfirmasi pembayaran melalui{invoice.keterangan_email && <> Email: <b>{invoice.keterangan_email}</b></>}{invoice.keterangan_email && invoice.keterangan_wa && ' atau'}{invoice.keterangan_wa && <> SMS/WA: <b>{invoice.keterangan_wa}</b></>}</li>
+      )}
+    </ol>
+  </div>
+
+  <div class="kaki">Invoice ini diterbitkan oleh {org?.name}.</div>
+</CetakLayout>
+
+<style>
+  .cap{display:inline-block;margin-bottom:5mm;padding:4px 12px;border:2px solid;border-radius:5px;font-weight:700;letter-spacing:2px;font-size:13px}
+  .cap.batal{color:#b0283c;border-color:#b0283c}
+  .cap.lunas{color:#0a6b4d;border-color:#0a6b4d}
+  .panel{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:7mm}
+  .blok{min-width:0}
+  .blok .label{font-size:10.5px;line-height:1.5;letter-spacing:.5px;text-transform:uppercase;color:var(--samar);margin-bottom:3px}
+  .blok .samar{color:var(--samar);white-space:pre-line}
+  .blok.kanan{text-align:right;flex:none;min-width:70mm}
+  .tegas{font-weight:700}
+  .baris-tanggal{width:100%;table-layout:fixed;border-collapse:collapse;margin:0 0 4mm;break-inside:avoid}
+  .baris-tanggal th{background:#eceff3;color:#404857;font-size:10px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;text-align:left;padding:5px 8px;border:1px solid var(--garis-tipis,#e4e8ef)}
+  .baris-tanggal td{padding:6px 8px;border:1px solid var(--garis-tipis,#e4e8ef);font-weight:600;overflow-wrap:anywhere}
+  .pasangan{display:flex;justify-content:space-between;gap:16px;padding:2px 0;line-height:1.5}
+  .pasangan span{color:var(--samar)}
+  .pasangan.besar{border-top:1px solid var(--garis-tipis);margin-top:4px;padding-top:5px}
+  .pasangan.besar b{font-size:14px}
+  .terbilang-cetak{margin-top:3mm;font-weight:700;font-style:italic;font-size:10.5pt;break-inside:avoid}
+  .catatan{margin-top:6mm;padding:9px 11px;background:#f6f7fa;border-left:3px solid var(--garis);break-inside:avoid}
+  .catatan b{display:block;font-size:11px;letter-spacing:.3px;text-transform:uppercase;color:#404857;margin-bottom:2px}
+  .catatan div{white-space:pre-line}
+  .bawah{display:flex;align-items:flex-start;justify-content:space-between;gap:12mm;margin-top:7mm;padding-top:4mm;border-top:1px solid var(--garis-tipis);break-inside:avoid}
+  .bayar{min-width:0;flex:1}
+  .bayar>b{font-size:11px;letter-spacing:.3px;text-transform:uppercase;color:#404857}
+  .satu{margin-top:6px}
+  .kecil{font-size:10px;letter-spacing:.4px;text-transform:uppercase;margin-bottom:2px}
+  .bank{font-weight:700}
+  .nomor{font-size:14px;letter-spacing:.6px;font-weight:700}
+  .samar{color:var(--samar)}
+  .imbauan{margin-top:6px;font-size:11px}
+  .keterangan{margin-top:7mm;break-inside:avoid}
+  .keterangan>b{font-size:11px;letter-spacing:.3px;text-transform:uppercase;color:#404857}
+  .keterangan ol{margin:4px 0 0;padding-left:18px;line-height:1.6}
+  .kaki{margin-top:8mm;padding-top:4mm;border-top:1px solid var(--garis-tipis);color:var(--samar);font-size:11px;text-align:center}
+
+  @media screen and (max-width:640px){
+    .panel{flex-direction:column;gap:6mm}
+    .blok.kanan{text-align:left;min-width:0}
+    .bawah{flex-direction:column;gap:8mm}
+  }
+</style>

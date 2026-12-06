@@ -1,0 +1,25 @@
+---
+/**
+ * Uraian satu baris tagihan: baris pertama judul barang/jasa, baris berikutnya detail.
+ *
+ *   Hosting unlimited        <- judul, tebal
+ *     - 2 core CPU           <- detail, lebih kecil dan menjorok
+ *     - 2GB RAM
+ *
+ * Teks disimpan apa adanya di database (dengan baris baru). Pemecahannya hanya terjadi
+ * di sini, saat ditampilkan — jadi tampilan layar, cetak, dan PDF selalu sama karena
+ * PDF dibuat dari halaman cetak yang memakai komponen ini juga. Detail memakai
+ * `white-space: pre-line` supaya spasi berlebih dirapikan tetapi baris barunya tetap.
+ */
+import { pecahUraian } from '../lib/uraian';
+
+interface Props { teks: string | null | undefined }
+const { judul, detail } = pecahUraian(Astro.props.teks);
+---
+<span class="uraian-judul">{judul}</span>
+{detail && <span class="uraian-detail">{detail}</span>}
+
+<style>
+  .uraian-judul{display:block;font-weight:600;white-space:pre-line}
+  .uraian-detail{display:block;margin-top:2px;padding-left:10px;font-size:.88em;line-height:1.45;color:var(--samar,#5d6675);white-space:pre-line}
+</style>

@@ -1,0 +1,39 @@
+---
+/**
+ * Pencegah kiriman ganda untuk form pembuat dokumen (invoice / kwitansi).
+ *   - Token acak sekali pakai (kirimId). Server mengklaimnya (lib/dokumenHapus klaimKirim);
+ *     kiriman kedua dengan token yang sama ditolak dan diarahkan ke dokumen yang sudah ada.
+ *   - Saat dikirim, semua tombol submit form dinonaktifkan dan tombol yang diklik berubah
+ *     menjadi "Menyimpan…". Nama/nilai tombol yang diklik (mis. aksi=cetak) tetap ikut terkirim
+ *     lewat input tersembunyi, karena tombol yang dinonaktifkan tidak ikut dikirim browser.
+ * Letakkan di dalam <form>.
+ */
+const token = crypto.randomUUID().replace(/-/g, '');
+---
+<input type="hidden" name="kirimId" value={token} data-kirim-sekali>
+<script is:inline>
+  (function () {
+    document.querySelectorAll('input[data-kirim-sekali]').forEach(function (inp) {
+      var f = inp.form; if (!f || f.__kirimSekali) return; f.__kirimSekali = true;
+      f.addEventListener('submit', function (e) {
+        if (e.defaultPrevented) return;
+        if (f.__terkirim) { e.preventDefault(); return; }
+        f.__terkirim = true;
+        var s = e.submitter;
+        if (s && s.name) {
+          var h = document.createElement('input'); h.type = 'hidden'; h.name = s.name; h.value = s.value; f.appendChild(h);
+        }
+        setTimeout(function () {
+          f.querySelectorAll('button:not([type=button]),input[type=submit]').forEach(function (b) { b.disabled = true; });
+          if (s) { s.dataset.teksAsal = s.textContent; s.textContent = 'Menyimpan…'; }
+        }, 0);
+      });
+      // Kembali lewat tombol Back (bfcache): aktifkan lagi tombolnya.
+      window.addEventListener('pageshow', function (ev) {
+        if (!ev.persisted) return;
+        f.__terkirim = false;
+        f.querySelectorAll('button,input[type=submit]').forEach(function (b) { b.disabled = false; if (b.dataset.teksAsal) b.textContent = b.dataset.teksAsal; });
+      });
+    });
+  })();
+</script>

@@ -1,0 +1,27 @@
+---
+/**
+ * Deretan tab di dalam satu menu induk.
+ *
+ * Dipakai setelah daftar menu diringkas: halaman yang dulu berdiri sendiri kini dijangkau
+ * dari dalam induknya. Tab ditulis sebagai tautan biasa, bukan panel yang disembunyikan —
+ * tiap halaman tetap punya alamatnya sendiri, bisa ditandai, dan tetap bekerja walau
+ * skripnya gagal termuat.
+ */
+interface Props { tabs: { label: string; href: string; aktif?: boolean; jumlah?: number }[] }
+const { tabs } = Astro.props;
+---
+<nav class="tab-halaman" aria-label="Bagian halaman">
+  {tabs.map((t) => (
+    <a href={t.href} class={t.aktif ? 'aktif' : ''} aria-current={t.aktif ? 'page' : undefined}>
+      {t.label}{typeof t.jumlah === 'number' && <b>{t.jumlah}</b>}
+    </a>
+  ))}
+</nav>
+
+<style>
+  .tab-halaman{display:flex;gap:4px;margin:-6px 0 18px;padding:4px;border-radius:12px;background:var(--surface-3);overflow-x:auto}
+  .tab-halaman a{flex:none;display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:0 14px;border-radius:9px;color:var(--muted);font-size:12.5px;font-weight:800;white-space:nowrap}
+  .tab-halaman a:hover{color:var(--brand)}
+  .tab-halaman a.aktif{background:var(--surface);color:var(--brand);box-shadow:0 2px 8px #17214212}
+  .tab-halaman b{font-size:10px;font-weight:800;opacity:.7}
+</style>

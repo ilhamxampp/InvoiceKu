@@ -1,0 +1,74 @@
+---
+import AppLayout from '../../layouts/AppLayout.astro';
+import { currentUser } from '../../lib/auth';
+import { listArchive } from '../../lib/db';
+import { boleh } from '../../lib/akses';
+import { dateTimeId } from '../../lib/format';
+const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
+const bisaHapusPelanggan = boleh(user, 'pelanggan.hapus');
+const rows = listArchive(user.organization_id);
+const archived = rows.filter((r) => r.state === 'archived');
+const deleted = rows.filter((r) => r.state === 'deleted');
+import TabHalaman from '../../components/TabHalaman.astro';
+---
+<AppLayout title="Arsip" user={user} current="pengaturan">
+  <div class="heading"><div><h1>Arsip</h1></div></div>
+  <TabHalaman tabs={[
+    { label: 'Pengaturan perusahaan', href: '/pengaturan', aktif: false },
+    ...(boleh(user, 'integrasi.kelola') ? [{ label: 'Integrasi', href: '/pengaturan/integrasi', aktif: false }] : []),
+    { label: 'Profil saya', href: '/profil', aktif: false },
+    { label: 'Otomasi', href: '/automation', aktif: false },
+    { label: 'Arsip', href: '/arsip', aktif: true },
+  ]} />
+
+  <div class="card" style="margin-top:4px">
+    <div class="card-head"><span class="card-title">Diarsipkan</span><span class="muted">{archived.length} dokumen</span></div>
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Jenis</th><th>Dokumen</th><th>Diarsipkan</th><th></th></tr></thead>
+      <tbody>{archived.length ? archived.map((r) => (
+        <tr>
+          <td>{r.title}</td>
+          <td><b>{r.label}</b></td>
+          <td class="muted">{dateTimeId(r.at)}</td>
+          <td>
+            <div style="display:flex;gap:10px;justify-content:flex-end">
+              <form method="post" action={`/api/records/${r.entity}/${r.id}`}>
+                <input type="hidden" name="action" value="restore">
+                <button class="link" style="border:0;background:none;padding:0">Pulihkan</button>
+              </form>
+              {(r.entity !== 'customer' || bisaHapusPelanggan) && (
+                <form method="post" action={`/api/records/${r.entity}/${r.id}`} onsubmit="return confirm('Pindahkan ke Dihapus? Dokumen ini tidak lagi dihitung di laporan.')">
+                  <input type="hidden" name="action" value="delete">
+                  <button class="link" style="border:0;background:none;padding:0;color:var(--red)">Hapus</button>
+                </form>
+              )}
+            </div>
+          </td>
+        </tr>
+      )) : <tr><td colspan="4" class="empty">Belum ada dokumen yang diarsipkan.</td></tr>}</tbody>
+    </table></div>
+  </div>
+
+  <div class="card" style="margin-top:18px">
+    <div class="card-head"><span class="card-title">Dihapus</span><span class="muted">{deleted.length} dokumen</span></div>
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Jenis</th><th>Dokumen</th><th>Dihapus</th><th></th></tr></thead>
+      <tbody>{deleted.length ? deleted.map((r) => (
+        <tr>
+          <td>{r.title}</td>
+          <td><b>{r.label}</b></td>
+          <td class="muted">{dateTimeId(r.at)}</td>
+          <td>
+            <div style="display:flex;justify-content:flex-end">
+              <form method="post" action={`/api/records/${r.entity}/${r.id}`}>
+                <input type="hidden" name="action" value="restore">
+                <button class="link" style="border:0;background:none;padding:0">Pulihkan</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+      )) : <tr><td colspan="4" class="empty">Belum ada dokumen yang dihapus.</td></tr>}</tbody>
+    </table></div>
+  </div>
+</AppLayout>
+

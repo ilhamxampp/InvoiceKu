@@ -1,0 +1,166 @@
+---
+import { PILIHAN_ZONA, LABEL_ZONA } from '../../lib/waktu';
+import AppLayout from '../../layouts/AppLayout.astro';
+import { currentUser } from '../../lib/auth';
+import { getOrganization, listAllBankAccounts } from '../../lib/db';
+import { boleh } from '../../lib/akses';
+import KopSurat from '../../components/KopSurat.astro';
+import TabHalaman from '../../components/TabHalaman.astro';
+import { kotaDari } from '../../lib/format';
+const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
+const aktif = getOrganization(user.organization_id);
+const rekening = listAllBankAccounts(user.organization_id);
+const ubahKop = boleh(user, 'kop.ubah');
+const ubahOperasional = boleh(user, 'pengaturan.operasional');
+const status = aktif?.tax_status === 'non_pkp' ? 'Non-PKP' : 'PKP';
+---
+<AppLayout title="Pengaturan perusahaan" user={user} current="pengaturan">
+  <div class="heading"><div><h1>Pengaturan perusahaan</h1><p>{aktif?.name}</p></div></div>
+  <TabHalaman tabs={[
+    { label: 'Pengaturan perusahaan', href: '/pengaturan', aktif: true },
+    ...(boleh(user, 'pengguna.kelola') ? [{ label: 'Pengguna', href: '/pengguna', aktif: false }] : []),
+    ...(boleh(user, 'integrasi.kelola') ? [{ label: 'Integrasi', href: '/pengaturan/integrasi', aktif: false }] : []),
+    { label: 'Profil saya', href: '/profil', aktif: false },
+    { label: 'Otomasi', href: '/automation', aktif: false },
+    { label: 'Arsip', href: '/arsip', aktif: false },
+  ]} />
+
+  <div class="card" style="margin-top:4px">
+    <div class="card-head"><div class="card-title">Rekening tujuan transfer</div></div>
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Bank</th><th>Nomor rekening</th><th>Atas nama</th><th>Dipakai</th><th>Status</th><th></th></tr></thead>
+      <tbody>{rekening.length ? rekening.map((r) => (
+        <tr>
+          <td><b>{r.bank_name}</b></td>
+          <td><code style="font-size:12px">{r.account_number}</code></td>
+          <td>{r.account_holder}</td>
+          <td class="muted">{r.invoice_count} invoice</td>
+          <td>{r.active ? <span class="badge paid">Aktif</span> : <span class="badge draft">Nonaktif</span>}</td>
+          <td style="text-align:right">
+            {ubahOperasional && (
+              <form method="post" action={`/api/bank-accounts/${r.id}`}>
+                <input type="hidden" name="action" value={r.active ? 'pause' : 'activate'}>
+                <button class="link" style="border:0;background:none;padding:0">{r.active ? 'Nonaktifkan' : 'Aktifkan'}</button>
+              </form>
+            )}
+          </td>
+        </tr>
+      )) : <tr><td colspan="6" class="empty">Belum ada rekening.</td></tr>}</tbody>
+    </table></div>
+    {ubahOperasional && (
+      <div style="padding:18px 21px 21px;border-top:1px solid var(--line)">
+        <form method="post" action="/api/bank-accounts">
+          <input type="hidden" name="back" value="/pengaturan">
+          <div class="rek-grid">
+            <label class="field">Nama bank<input name="bankName" required placeholder="Bank Mandiri"></label>
+            <label class="field">Nomor rekening<input name="accountNumber" required placeholder="000-111-2222" inputmode="numeric"></label>
+            <label class="field">Atas nama<input name="accountHolder" required placeholder={aktif?.name}></label>
+            <button class="primary">Tambah rekening</button>
+          </div>
+        </form>
+      </div>
+    )}
+  </div>
+
+  <div class="two-col">
+    <div class="card form-card">
+      <div class="card-title" style="margin-bottom:16px">Kop perusahaan</div>
+      <div class="kop-pratinjau">
+        <div class="kop-kertas"><KopSurat org={aktif} variant="dokumen" /></div>
+      </div>
+
+      {ubahKop ? (
+        <form method="post" action={`/api/organizations/${aktif?.id}`} enctype="multipart/form-data">
+          <input type="hidden" name="action" value="kop">
+          <div class="form-grid">
+            <label class="field full">Nama perusahaan<input name="name" required minlength="2" value={aktif?.name}></label>
+            <label class="field">Singkatan perusahaan <span class="muted">(opsional)</span><input name="singkatan" maxlength="12" value={(aktif as any)?.singkatan || ''} placeholder="mis. PCS" data-singkatan><small class="muted">Untuk tempat sempit (menu, pemilih, lencana). Dokumen resmi tetap memakai nama lengkap.</small></label>
+            <label class="field">Zona waktu perusahaan<select name="zona" data-zona-perusahaan>{PILIHAN_ZONA.map((z) => <option value={z.zona} selected={((aktif as any)?.zona || 'Asia/Jakarta') === z.zona}>{z.label}</option>)}</select><small class="muted">Acuan tanggal dokumen & laporan.</small></label>
+            <label class="field">Email<input name="email" type="email" value={aktif?.email || ''} placeholder="tagihan@contoh.test"></label>
+            <label class="field">Telepon<input name="phone" value={aktif?.phone || ''} placeholder="021-555-0100"></label>
+            <label class="field full">Alamat<textarea name="address" placeholder="Jalan, kota, kode pos">{aktif?.address || ''}</textarea></label>
+
+            <div class="field full">Logo
+              <div class="logo-baris">
+                {aktif?.logo
+                  ? <img class="logo-kini" src={aktif.logo} alt="Logo perusahaan saat ini">
+                  : <div class="logo-kosong">Belum<br>ada logo</div>}
+                <div class="logo-isi">
+                  <input type="file" name="logo" accept="image/png,image/jpeg,image/webp">
+                  <p class="muted">PNG, JPG, atau WebP, maksimal 512 KB.</p>
+                  {aktif?.logo && <label class="hapus"><input type="checkbox" name="hapusLogo" value="yes"> Hapus logo yang sekarang</label>}
+                </div>
+              </div>
+            </div>
+
+            <label class="field full">Status pajak
+              <select name="taxStatus">
+                <option value="pkp" selected={aktif?.tax_status !== 'non_pkp'}>PKP — Pengusaha Kena Pajak</option>
+                <option value="non_pkp" selected={aktif?.tax_status === 'non_pkp'}>Non-PKP — tidak memungut PPN</option>
+              </select>
+            </label>
+            <label class="field">NIB<input name="nib" value={aktif?.nib || ''} placeholder="0000000000000" maxlength="40" inputmode="numeric"></label>
+            <label class="field">NPWP<input name="npwp" value={aktif?.npwp || ''} placeholder="00.000.000.0-000.000" maxlength="40" inputmode="numeric"></label>
+            <label class="field full">Kota pada kepala surat<input name="letterCity" value={aktif?.letter_city || ''} placeholder={kotaDari(aktif?.address) || 'Sleman'} maxlength="80"></label>
+          </div>
+          <div class="actions"><button class="primary">Simpan kop</button></div>
+        </form>
+      ) : (
+        <div class="baca">
+          <div class="row-line"><span>Singkatan</span><b>{(aktif as any)?.singkatan || '-'}</b></div>
+          <div class="row-line"><span>Zona waktu</span><b>{LABEL_ZONA[(aktif as any)?.zona] || 'WIB'}</b></div>
+          <div class="row-line"><span>Status pajak</span><b>{status}</b></div>
+          <div class="row-line"><span>NIB</span><b>{aktif?.nib || '-'}</b></div>
+          <div class="row-line"><span>NPWP</span><b>{aktif?.npwp || '-'}</b></div>
+          <div class="row-line"><span>Kota kepala surat</span><b>{aktif?.letter_city || kotaDari(aktif?.address) || '-'}</b></div>
+        </div>
+      )}
+    </div>
+
+    <div class="card form-card">
+      <div class="card-title" style="margin-bottom:16px">Operasional</div>
+      {ubahOperasional ? (
+        <form method="post" action={`/api/organizations/${aktif?.id}`}>
+          <input type="hidden" name="action" value="operasional">
+          <div class="form-grid">
+            <label class="field">Nama penanda tangan<input name="signerName" value={aktif?.signer_name || ''} placeholder={aktif?.name} maxlength="120"></label>
+            <label class="field">Jabatan penanda tangan<input name="signerTitle" value={aktif?.signer_title || ''} placeholder="Direktur" maxlength="120"></label>
+            <label class="field">Awalan invoice<input name="invoicePrefix" value={aktif?.invoice_prefix} required></label>
+            <label class="field">Awalan kwitansi<input name="paymentPrefix" value={aktif?.payment_prefix || 'KWT'} required></label>
+            <label class="field">Tempo pembayaran (hari)<input name="paymentTerms" type="number" min="0" max="365" value={aktif?.payment_terms}></label>
+            <label class="field">Lokasi bawaan invoice<input name="lokasiBawaan" maxlength="60" value={(aktif as any)?.lokasi_bawaan || ''} placeholder="mis. Sleman"><small class="muted">Terisi otomatis di invoice baru, tetap bisa diubah per invoice. Kosongkan bila tidak dipakai.</small></label>
+          </div>
+          <div class="actions"><button class="primary">Simpan operasional</button></div>
+        </form>
+      ) : (
+        <div class="baca">
+          <div class="row-line"><span>Penanda tangan</span><b>{aktif?.signer_name || aktif?.name}</b></div>
+          <div class="row-line"><span>Jabatan</span><b>{aktif?.signer_title || '-'}</b></div>
+          <div class="row-line"><span>Awalan invoice</span><b>{aktif?.invoice_prefix}</b></div>
+          <div class="row-line"><span>Awalan kwitansi</span><b>{aktif?.payment_prefix}</b></div>
+          <div class="row-line"><span>Tempo pembayaran</span><b>{aktif?.payment_terms} hari</b></div>
+          <div class="row-line"><span>Lokasi bawaan invoice</span><b>{(aktif as any)?.lokasi_bawaan || '-'}</b></div>
+        </div>
+      )}
+    </div>
+
+  </div>
+</AppLayout>
+<style>
+  .rek-grid{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:13px;align-items:end}
+  .rek-grid .primary{min-height:43px;white-space:nowrap}
+  @media(max-width:900px){.rek-grid{grid-template-columns:minmax(0,1fr)}}
+  .kop-pratinjau{margin-bottom:20px}
+  .kop-kertas{padding:16px 18px 4px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+  .logo-baris{display:flex;align-items:flex-start;gap:14px;margin-top:7px;font-weight:400}
+  .logo-kini{width:78px;height:60px;object-fit:contain;border:1px solid var(--line);border-radius:10px;padding:6px;background:var(--surface);flex:none}
+  .logo-kosong{width:78px;height:60px;display:grid;place-items:center;text-align:center;border:1px dashed var(--line);border-radius:10px;color:var(--muted);font-size:10px;font-weight:700;line-height:1.35;flex:none}
+  .logo-isi{min-width:0;display:grid;gap:7px}
+  .logo-isi input[type=file]{font-size:12px;max-width:100%}
+  .logo-isi .muted{margin:0;font-size:11px;line-height:1.5}
+  .hapus{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:var(--red)}
+  .hapus input{width:15px;height:15px}
+  .baca .row-line{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:12px}
+  .baca .row-line:first-child{border-top:0}
+  .baca .row-line span{color:var(--muted)}
+  .two-col{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;margin-top:18px;align-items:start}.two-col .form-card{max-width:none}@media(max-width:1000px){.two-col{grid-template-columns:minmax(0,1fr)}}</style>

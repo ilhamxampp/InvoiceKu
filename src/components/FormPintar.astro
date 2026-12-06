@@ -1,0 +1,127 @@
+---
+/**
+ * Perilaku "form pintar" untuk setiap <form data-form-pintar> (dipasang sekali di layout).
+ *
+ *   - Dikirim lewat fetch dengan header X-Form-Pintar: 1. Bila server menolak, ISIAN TETAP
+ *     (halaman tidak dimuat ulang); pesan tampil di kolomnya (jawaban { kolom }) atau di atas form.
+ *   - Kolom wajib yang ditinggalkan kosong langsung ditandai "Wajib diisi".
+ *   - Kolom kata sandi dengan minlength menampilkan hitungan "n/8 karakter" saat mengetik.
+ *   - <input data-cek-email="URL"> diperiksa ke server begitu selesai diisi
+ *     (data-kecuali = id akun yang sedang diubah).
+ * Tanpa JavaScript, form tetap terkirim biasa (redirect + pesan).
+ */
+---
+<style is:global>
+  .fp-pesan{display:block;margin-top:4px;font-size:11px;font-weight:700;line-height:1.4;color:var(--red,#d5475c)}
+  .fp-pesan.info{color:var(--green,#078d63)}.fp-pesan.netral{color:var(--muted,#69758b);font-weight:600}
+  .fp-salah input,.fp-salah select,.fp-salah textarea,input.fp-salah,select.fp-salah,textarea.fp-salah{border-color:var(--red,#d5475c)!important;box-shadow:0 0 0 3px #d5475c1a!important}
+  .fp-galat{padding:11px 14px;border-radius:11px;font-weight:700;margin:0 0 14px;line-height:1.45;background:var(--red-soft,#fff0f3);color:var(--red,#d5475c)}
+  .fp-sibuk{opacity:.6;pointer-events:none}
+</style>
+<script is:inline>
+(function () {
+  if (window.__formPintar) return; window.__formPintar = true;
+  // Validasi bawaan browser (gelembung "Please fill out this field") diganti pesan di kolom.
+  document.querySelectorAll('form[data-form-pintar]').forEach(function (f) { f.noValidate = true; });
+  function wadah(el) { return el.closest('label, .field') || el.parentElement; }
+  function pesanEl(el) {
+    var w = wadah(el), p = w.querySelector(':scope > .fp-pesan[data-untuk="' + el.name + '"]');
+    if (!p) { p = document.createElement('small'); p.className = 'fp-pesan'; p.setAttribute('data-untuk', el.name); w.appendChild(p); }
+    return p;
+  }
+  function tandai(el, pesan, jenis) {
+    var p = pesanEl(el), w = wadah(el);
+    p.textContent = pesan || ''; p.className = 'fp-pesan' + (jenis ? ' ' + jenis : '');
+    p.hidden = !pesan;
+    var salah = Boolean(pesan) && !jenis;
+    w.classList.toggle('fp-salah', salah); el.setAttribute('aria-invalid', salah ? 'true' : 'false');
+  }
+  function bersih(el) { if (el.name) tandai(el, '', ''); }
+  function galatAtas(form, pesan) {
+    var g = form.querySelector(':scope > .fp-galat');
+    if (!g) { g = document.createElement('div'); g.className = 'fp-galat'; g.setAttribute('role', 'alert'); form.insertBefore(g, form.firstChild); }
+    g.textContent = pesan || ''; g.hidden = !pesan;
+    if (pesan) g.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+  function kosong(el) {
+    if (el.type === 'checkbox' || el.type === 'radio') return el.required && !el.checked;
+    if (el.type === 'file') return el.required && !el.files.length;
+    return el.required && !String(el.value || '').trim();
+  }
+  function cekWajib(el) {
+    if (!el.name || el.disabled || el.type === 'hidden') return true;
+    if (kosong(el)) { tandai(el, 'Wajib diisi'); return false; }
+    if (el.minLength > 0 && el.value && el.value.length < el.minLength && el.type !== 'password') { tandai(el, 'Minimal ' + el.minLength + ' karakter'); return false; }
+    return true;
+  }
+  function hitungSandi(el) {
+    if (el.type !== 'password' || !(el.minLength > 0) || el.autocomplete === 'current-password') return;
+    if (!el.value) { tandai(el, el.required ? '' : '', ''); return; }
+    var cukup = el.value.length >= el.minLength;
+    tandai(el, el.value.length + '/' + el.minLength + ' karakter' + (cukup ? ' — cukup' : ' — belum cukup'), cukup ? 'info' : '');
+  }
+  var tungguEmail = new WeakMap();
+  function cekEmail(el) {
+    var url = el.getAttribute('data-cek-email'); if (!url || !el.value.trim()) return;
+    var q = new URLSearchParams({ email: el.value.trim() });
+    var org = el.getAttribute('data-cek-org'); if (org) { var s = el.form.querySelector(org); if (s && s.value) q.set('org', s.value); }
+    var kec = el.getAttribute('data-kecuali'); if (kec) q.set('kecuali', kec);
+    var no = (tungguEmail.get(el) || 0) + 1; tungguEmail.set(el, no);
+    fetch(url + (url.indexOf('?') < 0 ? '?' : '&') + q, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        if (!j || tungguEmail.get(el) !== no) return;
+        if (j.status === 'terdaftar' || j.status === 'tidak-valid') tandai(el, j.pesan);
+        else if (j.status === 'tautkan') tandai(el, j.pesan, 'netral');
+        else tandai(el, j.pesan || 'Email tersedia', 'info');
+      }).catch(function () {});
+  }
+  document.addEventListener('focusout', function (e) {
+    var el = e.target, f = el && el.form;
+    if (!f || !f.hasAttribute('data-form-pintar') || !el.name) return;
+    if (el.hasAttribute('data-cek-email')) { if (cekWajib(el)) cekEmail(el); return; }
+    if (el.type !== 'password') cekWajib(el);
+  });
+  document.addEventListener('input', function (e) {
+    var el = e.target, f = el && el.form;
+    if (!f || !f.hasAttribute('data-form-pintar') || !el.name) return;
+    if (el.type === 'password') hitungSandi(el); else if (el.closest('.fp-salah')) bersih(el);
+  });
+  document.addEventListener('change', function (e) {
+    var el = e.target, f = el && el.form;
+    if (f && f.hasAttribute('data-form-pintar') && el.name && el.closest('.fp-salah')) bersih(el);
+  });
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form.hasAttribute || !form.hasAttribute('data-form-pintar') || e.defaultPrevented) return;
+    e.preventDefault();
+    // Masih memproses kiriman sebelumnya (mis. Enter ditekan lagi): jangan kirim dua kali.
+    if (form.classList.contains('fp-sibuk')) return;
+    var ok = true, pertama = null;
+    Array.prototype.forEach.call(form.elements, function (el) { if (el.name && !cekWajib(el)) { ok = false; pertama = pertama || el; } });
+    if (!ok) { galatAtas(form, 'Periksa kolom yang ditandai merah.'); pertama.focus(); return; }
+    galatAtas(form, '');
+    var data = new FormData(form);
+    if (e.submitter && e.submitter.name) data.append(e.submitter.name, e.submitter.value);
+    form.classList.add('fp-sibuk');
+    // getAttribute, bukan form.action: isian bernama "action" (mis. <input name="action">)
+    // menutupi properti form.action sehingga berisi elemen, bukan alamat.
+    var tujuan = new URL(form.getAttribute('action') || location.href, location.href).href;
+    fetch(tujuan, { method: 'POST', body: data, headers: { 'X-Form-Pintar': '1', Accept: 'application/json' }, credentials: 'same-origin' })
+      .then(function (r) {
+        var jenis = r.headers.get('content-type') || '';
+        if (jenis.indexOf('application/json') < 0) { location.href = r.url; return null; }
+        return r.json();
+      })
+      .then(function (j) {
+        if (!j) return;
+        if (j.ok) { location.href = j.ke || location.href; return; }
+        form.classList.remove('fp-sibuk');
+        var el = j.kolom && form.elements.namedItem(j.kolom);
+        if (el && el.name) { tandai(el.length && !el.tagName ? el[0] : el, j.pesan); galatAtas(form, ''); (el.focus ? el : el[0]).focus(); }
+        else galatAtas(form, j.pesan || 'Gagal menyimpan');
+      })
+      .catch(function () { form.classList.remove('fp-sibuk'); galatAtas(form, 'Koneksi terputus. Isian Anda masih ada — coba simpan lagi.'); });
+  });
+})();
+</script>

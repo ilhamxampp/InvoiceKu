@@ -1,0 +1,43 @@
+---
+import AppLayout from '../../layouts/AppLayout.astro';
+import TabHalaman from '../../components/TabHalaman.astro';
+import FormIntegrasi from '../../components/FormIntegrasi.astro';
+import { currentUser } from '../../lib/auth';
+import { getOrganization } from '../../lib/db';
+import { boleh } from '../../lib/akses';
+import { ringkasIntegrasi } from '../../lib/integrasi';
+import { notifySettings } from '../../lib/notify';
+import { dateTimeId } from '../../lib/format';
+
+/**
+ * Integrasi WhatsApp Gateway (Fonnte) milik perusahaan ini. Khusus Master Admin.
+ * Selama token kosong, pesan WhatsApp berjalan dalam mode simulasi.
+ */
+const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
+if (!boleh(user, 'integrasi.kelola')) return Astro.redirect('/pengaturan?error=' + encodeURIComponent('Integrasi hanya bisa diatur Master Admin'));
+const org = getOrganization(user.organization_id);
+const integrasi = ringkasIntegrasi(user.organization_id);
+const wa = notifySettings(user.organization_id).whatsapp;
+---
+<AppLayout title="Integrasi" user={user} current="pengaturan">
+  <div class="heading"><div><h1>Pengaturan</h1><p>{org?.name}</p></div></div>
+  <TabHalaman tabs={[
+    { label: 'Pengaturan perusahaan', href: '/pengaturan', aktif: false },
+    ...(boleh(user, 'pengguna.kelola') ? [{ label: 'Pengguna', href: '/pengguna', aktif: false }] : []),
+    { label: 'Integrasi', href: '/pengaturan/integrasi', aktif: true },
+    { label: 'Profil saya', href: '/profil', aktif: false },
+    { label: 'Otomasi', href: '/automation', aktif: false },
+    { label: 'Arsip', href: '/arsip', aktif: false },
+  ]} />
+
+  <form class="card" style="padding:20px;max-width:980px" method="post" action="/api/integrasi" data-form-integrasi-perusahaan>
+    <div class="card-title" style="margin-bottom:4px">WhatsApp Gateway perusahaan ini</div>
+    <p class="muted" style="margin:0 0 14px;font-size:12px;line-height:1.5">
+      Pesan WhatsApp saat ini dikirim {wa.sumber === 'belum' ? <><b data-wa-belum>dalam mode simulasi</b> — pesan dicatat di log pengiriman tetapi tidak dikirim. Isi token Fonnte di bawah dan set NOTIFY_MODE=live untuk mengirim sungguhan.</> : <>{wa.sumber === 'perusahaan' ? <b>dari WhatsApp perusahaan ini</b> : <b>lewat pengaturan server</b>}{wa.active ? '' : ' (mode simulasi — pesan belum benar-benar dikirim)'}.</>}
+      Token disimpan terenkripsi dan tidak pernah ditampilkan lagi; kosongkan kolom bila tidak ingin mengganti.
+      {integrasi?.diubahAt && <> Terakhir diubah {dateTimeId(integrasi.diubahAt)}.</>}
+    </p>
+    <FormIntegrasi ringkas={integrasi} tesUrl="/api/integrasi/tes-wa" bisnis={org?.name || ''} orgId={user.organization_id} />
+    <div style="display:flex;justify-content:flex-end;margin-top:16px"><button class="primary">Simpan integrasi</button></div>
+  </form>
+</AppLayout>

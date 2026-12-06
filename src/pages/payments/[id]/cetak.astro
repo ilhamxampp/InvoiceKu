@@ -1,0 +1,156 @@
+---
+import CetakLayout from '../../../layouts/CetakLayout.astro';
+import KopSurat from '../../../components/KopSurat.astro';
+import TandaTangan from '../../../components/TandaTangan.astro';
+import { currentUser } from '../../../lib/auth';
+import { getPaymentDetail, getOrganization, getInvoice, invoiceBankAccount } from '../../../lib/db';
+import { money, dateLong, terbilangKalimat, kotaSurat, metodeText } from '../../../lib/format';
+import { labelPph } from '../../../lib/pph';
+import { pdfTersedia } from '../../../lib/pdf';
+import { perluMeterai } from '../../../lib/meterai';
+
+const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
+const detail = getPaymentDetail(Astro.params.id!, user.organization_id);
+if (!detail) return new Response('Pembayaran tidak ditemukan', { status: 404 });
+// Kwitansi hanya terbit untuk pembayaran yang sudah diverifikasi.
+if (detail.payment.status !== 'terverifikasi') return new Response('Kwitansi belum tersedia: pembayaran ini belum diverifikasi', { status: 409, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+
+const { payment, allocations } = detail;
+const org = getOrganization(user.organization_id);
+const auto = Astro.url.searchParams.get('auto') === '1';
+const kota = kotaSurat(org);
+// Rekening penerima diambil dari invoice yang dilunasi kwitansi ini. Kalau satu
+// pembayaran menutup beberapa invoice, yang disebut adalah rekening invoice pertama —
+// semuanya memang masuk ke rekening yang sama.
+const invoicePertama = allocations.length ? getInvoice(allocations[0].invoice_id) : null;
+// Penanda tangan: pengguna yang mencatat pembayaran (disimpan saat dicatat), lalu yang
+// tersimpan pada invoice, lalu identitas bisnis.
+const ttd = {
+  signer_name: payment.signer_name || invoicePertama?.signer_name || org?.signer_name || org?.name,
+  signer_title: payment.signer_name ? payment.signer_title : invoicePertama?.signer_title || org?.signer_title || null,
+};
+const rekening = invoicePertama ? invoiceBankAccount(invoicePertama) : null;
+const untuk = allocations.length
+  ? `Pembayaran invoice ${allocations.map((a: any) => a.number).join(', ')}`
+  : 'Pembayaran tanpa alokasi invoice';
+
+// Rincian: nominal tagihan dikurangi potongan PPh = jumlah diterima. Kwitansi lama (sebelum
+// potongan PPh ada) tidak punya gross_amount; nominalnya sama dengan yang diterima.
+const diterima = Number(payment.amount);
+const potongan = Number(payment.pph_amount || 0);
+const nominalTagihan = payment.gross_amount != null ? Number(payment.gross_amount) : diterima + potongan;
+const angka = new Intl.NumberFormat('id-ID').format(diterima);
+---
+<CetakLayout title={`Kwitansi ${payment.number}`} kembali="/payments" auto={auto} pdf={pdfTersedia() ? `/payments/${payment.id}/pdf` : undefined}>
+  <!-- Satu bingkai mengelilingi seluruh isi, seperti lembar kwitansi resmi. -->
+  <div class="bingkai">
+    <KopSurat org={org} variant="dokumen" />
+
+    <div class="judul">
+      <h1>KUITANSI / BUKTI PEMBAYARAN</h1>
+      <div class="nomor">No. {payment.number}</div>
+    </div>
+
+    <!-- Label seragam dengan titik dua sejajar, lalu isinya. -->
+    <div class="data">
+      <div class="label">Sudah terima dari</div><div class="titik">:</div>
+      <div class="isi"><span class="teks tegas">{payment.customer_name}</span></div>
+
+      <div class="label">Uang sejumlah</div><div class="titik">:</div>
+      <div class="isi"><div class="sejumlah">{terbilangKalimat(diterima)}</div></div>
+
+      <div class="label">Untuk pembayaran</div><div class="titik">:</div>
+      <div class="isi"><span class="teks">{untuk}</span></div>
+      {allocations.length > 1 && (
+        <>
+          <div></div><div></div>
+          <ul class="alokasi">
+            {allocations.map((a: any) => <li><span>{a.number}</span><b>{money(a.amount)}</b></li>)}
+          </ul>
+        </>
+      )}
+
+      <div class="label">Cara pembayaran</div><div class="titik">:</div>
+      <div class="isi">
+        <span class="teks">
+          {metodeText(payment.method)}{payment.reference ? ` · Ref. ${payment.reference}` : ''}
+          {rekening && <span class="samar"> · ke {rekening.bank_name} {rekening.account_number} a.n. {rekening.account_holder}</span>}
+        </span>
+        
+      </div>
+    </div>
+
+    <!-- Rincian: label, titik dua sejajar, nominal rata kanan. -->
+    <div class="rincian" data-rincian>
+      <span class="r-label">Nominal tagihan</span><span class="r-titik">:</span><b>{money(nominalTagihan)}</b>
+      <span class="r-label">{labelPph(payment)}</span><span class="r-titik">:</span><b>{money(potongan)}</b>
+      <span class="r-garis"></span>
+      <span class="r-label r-total">Jumlah diterima</span><span class="r-titik r-total">:</span><b class="r-total">{money(diterima)}</b>
+    </div>
+
+    <div class="bawah">
+      <div class="terbilang-blok">
+        <span class="t-label">Terbilang Rp.</span>
+        <div class="t-kotak" data-terbilang-rp>Rp {angka},-</div>
+      </div>
+      <div class="ttd-blok">
+        <div class="tempat">{kota ? `${kota}, ` : ''}{dateLong(payment.paid_at)}</div>
+        <TandaTangan org={ttd} salam="Penerima," meterai={perluMeterai(diterima)} penuh />
+      </div>
+    </div>
+
+    <div class="kaki">Kuitansi ini diterbitkan oleh {org?.name} sebagai bukti penerimaan pembayaran.</div>
+  </div>
+</CetakLayout>
+
+<style>
+  .bingkai{border:1.2px solid var(--ink);border-radius:3px;padding:8mm 9mm 6mm;break-inside:avoid}
+
+  .judul{text-align:center;margin:6mm 0 7mm}
+  .judul h1{margin:0;display:inline-block;padding:0 6mm 1.5mm;border-bottom:1.5px solid var(--ink);font-size:16px;letter-spacing:2.5px;font-weight:800}
+  .judul .nomor{margin-top:2mm;color:var(--samar);font-size:11.5px;letter-spacing:.4px}
+
+  /* Kolom label seragam lebarnya, titik dua di kolom sendiri sehingga sejajar vertikal. */
+  .data{display:grid;grid-template-columns:38mm 4mm minmax(0,1fr);row-gap:4mm;align-items:baseline}
+  .data .label{color:var(--samar);padding-bottom:1px}
+  .data .titik{color:var(--samar);padding-bottom:1px}
+  .data .isi{display:flex;align-items:baseline;min-width:0}
+  .data .isi .teks{line-height:1.5}
+  .data .teks{flex:0 1 auto;min-width:0;padding-right:2mm}
+  .tegas{font-weight:700}
+  .samar{color:var(--samar);font-size:11px}
+  /* Uang sejumlah: kotak abu muda selebar baris, huruf miring. */
+  .sejumlah{flex:1;padding:6px 11px;background:#f3f5f9;border:1px solid var(--garis);border-radius:3px;font-style:italic;font-weight:600}
+  .alokasi{list-style:none;margin:-2mm 0 0;padding:0;max-width:96mm}
+  .alokasi li{display:flex;justify-content:space-between;gap:14px;padding:1px 0}
+  .alokasi span{color:var(--samar)}
+
+  /* Rincian formal: label, titik dua, nominal rata kanan; garis tipis di atas total. */
+  .rincian{display:grid;column-gap:2mm;row-gap:3px;width:92mm;margin:7mm 0 0 auto;break-inside:avoid}
+  .rincian{grid-template-columns:max-content 4mm minmax(0,1fr)}
+  .r-label{color:var(--samar)}
+  .r-titik{color:var(--samar);text-align:center}
+  .rincian b{text-align:right;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .r-garis{grid-column:1/-1;border-top:1px solid var(--ink);margin:3px 0 1px}
+  .rincian .r-total{color:var(--ink);font-weight:800}
+  .rincian b.r-total{font-size:13px}
+
+  /* Kotak terbilang kiri bawah, sejajar dasar area tanda tangan di kanan. */
+  .bawah{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-top:9mm;break-inside:avoid}
+  .terbilang-blok{display:flex;align-items:center;gap:9px;margin-bottom:6mm}
+  .t-label{font-weight:700;white-space:nowrap}
+  .t-kotak{padding:8px 16px;border:2px solid var(--ink);border-radius:4px;background:#f3f5f9;font-size:18px;font-weight:800;letter-spacing:.3px;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .ttd-blok{flex:none;width:62mm}
+  .tempat{margin-bottom:1mm}
+  .kaki{margin-top:7mm;padding-top:3mm;border-top:1px solid var(--garis-tipis);color:var(--samar);font-size:10.5px;text-align:center}
+
+  @media screen and (max-width:640px){
+    .bingkai{padding:6mm 5mm}
+    .data{grid-template-columns:minmax(24mm,auto) 4mm minmax(0,1fr)}
+    .rincian{width:100%}
+    .bawah{flex-direction:column;align-items:stretch;gap:6mm}
+    .terbilang-blok{margin-bottom:0}
+    .ttd-blok{width:100%}
+    .t-kotak{font-size:16px}
+  }
+</style>

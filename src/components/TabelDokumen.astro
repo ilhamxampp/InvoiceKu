@@ -1,0 +1,128 @@
+---
+/**
+ * Tabel item beserta rekap nominalnya, dipakai invoice.
+ *
+ * Rekapnya memisahkan barang dan jasa karena keduanya dibaca terpisah saat pencatatan:
+ * satu menambah persediaan, satu lagi pendapatan jasa. Pemisahan itu dihitung dari kategori
+ * tiap baris, bukan disimpan sebagai kolom tersendiri — supaya tidak pernah ada dua angka
+ * yang bisa saling menyimpang.
+ *
+ * PPN ditampilkan hanya bila dokumennya memang dikenai PPN, lengkap dengan tarifnya,
+ * sehingga pembaca bisa memeriksa sendiri angkanya tanpa menebak.
+ *
+ * GRUP. Dokumen yang itemnya dikelompokkan (lib/grup.ts) menampilkan judul grup sebagai
+ * baris tebal yang membentang, item anggotanya, lalu baris Sub Total grup. Rekap Total
+ * Barang/Total Jasa di bawah tetap tampil seperti dokumen tanpa grup: keduanya dibaca
+ * terpisah untuk pencatatan, sedangkan Sub Total grup merinci per kelompok pekerjaan.
+ * Item jasa pada dokumen bergrup dikumpulkan ke bagian "Jasa" di paling bawah (lihat
+ * susunTampilan), jadi Sub Total grup hanya berisi barang.
+ *
+ * 2 SET. Invoice bertanda "2 set" menampilkan baris, Sub Total grup, dan Total Barang/Jasa
+ * dalam nilai SATU set, lalu "Harga 1 set" dan "Harga 2 set (x2)" di atas Subtotal.
+ * Subtotal, PPN, dan Grand Total adalah angka tersimpan, yang sudah bernilai dua set.
+ */
+import { money, moneyPrecise, number } from '../lib/format';
+import { kategoriValid, barisRingkasSet } from '../lib/db';
+import { teksJumlah } from '../lib/satuan';
+import UraianItem from './UraianItem.astro';
+import { susunTampilan } from '../lib/grup';
+
+interface Props {
+  items: any[];
+  subtotal: number;
+  pajak: number;
+  total: number;
+  ppnAktif?: boolean;
+  ppnRate?: number;
+  jumlahSet?: number;
+  rumusSet?: 'barang' | 'semua';
+  tambahan?: { label: string; nilai: string; kuat?: boolean }[];
+}
+const { items, subtotal, pajak, total, ppnAktif = false, ppnRate = 11, jumlahSet = 1, rumusSet = 'semua', tambahan = [] } = Astro.props;
+
+const jumlahKategori = (kategori: string) =>
+  items.filter((i) => kategoriValid(i.category) === kategori).reduce((sum, i) => sum + Number(i.line_total || 0), 0);
+const barang = jumlahKategori('barang');
+const jasa = jumlahKategori('jasa');
+// Kolom kategori disembunyikan bila seluruh isinya satu jenis — pada dokumen yang hanya
+// berisi jasa, kolom berisi "Jasa" berulang hanya menambah keramaian.
+const campuran = barang > 0 && jasa > 0;
+const labelKategori = (nilai: string) => (kategoriValid(nilai) === 'jasa' ? 'Jasa' : 'Barang');
+const segmen = susunTampilan(items);
+const lebarPenuh = campuran ? 6 : 5;
+// Nomor urut berjalan terus melintasi grup, supaya tiap baris tetap bisa dirujuk dengan satu nomor.
+let nomor = 0;
+---
+<div class="rincian-wrap">
+<table class="rincian">
+  <thead>
+    <tr>
+      <th class="no">No</th>
+      <th>Uraian</th>
+      {campuran && <th>Kategori</th>}
+      <th class="angka">Qty</th>
+      <th class="angka">Harga satuan</th>
+      <th class="angka">Jumlah</th>
+    </tr>
+  </thead>
+  {segmen.map((s) => (
+    <tbody class:list={[s.judul && 'grup']}>
+      {s.judul && <tr class="grup-judul"><td colspan={lebarPenuh}>{s.judul}</td></tr>}
+      {s.items.map((item) => (
+        <tr>
+          <td class="no">{++nomor}</td>
+          <td><UraianItem teks={item.description} /></td>
+          {campuran && <td>{labelKategori(item.category)}</td>}
+          <td class="angka">{teksJumlah(number(item.quantity), item.unit)}</td>
+          <td class="angka">{moneyPrecise(item.unit_price)}</td>
+          <td class="angka">{money(item.line_total)}</td>
+        </tr>
+      ))}
+      {s.judul && <tr class="grup-sub"><td colspan={lebarPenuh - 1}>Sub Total</td><td class="angka">{money(s.subtotal)}</td></tr>}
+    </tbody>
+  ))}
+</table>
+</div>
+
+<div class="ringkas">
+  {barisRingkasSet({ barang, jasa, jumlahSet, rumusSet }).map((b) => (
+    <div class:list={['baris', b.garis && 'subtotal']}><span>{b.label}{b.ket && <small class="ket">{b.ket}</small>}</span><span>{money(b.nilai)}</span></div>
+  ))}
+  <div class="baris subtotal"><span>Subtotal</span><span>{money(subtotal)}</span></div>
+  {ppnAktif && <div class="baris"><span>PPN ({number(ppnRate)}%)</span><span>{money(pajak)}</span></div>}
+  <div class="baris total"><span>Grand Total</span><span>{money(total)}</span></div>
+  {tambahan.map((t) => (
+    <div class:list={['baris', t.kuat && 'tegas']}><span>{t.label}</span><span>{t.nilai}</span></div>
+  ))}
+</div>
+
+<style>
+  .rincian{width:100%;border-collapse:collapse;margin-top:4px}
+  .rincian th{text-align:left;font-size:10.5px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:#404857;padding:7px 8px;border-top:1px solid var(--ink,#14181f);border-bottom:1px solid var(--ink,#14181f)}
+  .rincian td{padding:8px;border-bottom:1px solid var(--garis-tipis,#e4e8ef);vertical-align:top}
+  .rincian .no{width:9mm;color:var(--samar,#5d6675)}
+  .rincian .angka{text-align:right;white-space:nowrap}
+  .rincian th.angka{text-align:right}
+  .ringkas{margin-left:auto;margin-top:10px;width:84mm}
+  .ringkas .baris{display:flex;justify-content:space-between;gap:16px;padding:4px 0;color:var(--samar,#5d6675)}
+  .ringkas .baris span:last-child{color:var(--ink,#14181f);font-weight:500;white-space:nowrap}
+  .ringkas .ket{display:block;font-size:9px;color:var(--samar,#5d6675)}
+  .ringkas .subtotal{border-top:1px solid var(--garis-tipis,#e4e8ef);margin-top:3px;padding-top:6px}
+  .ringkas .total{border-top:1px solid var(--ink,#14181f);margin-top:3px;padding-top:6px;font-weight:700;color:var(--ink,#14181f)}
+  .ringkas .total span:last-child{font-weight:700;font-size:13.5px}
+  .ringkas .tegas span{color:var(--ink,#14181f);font-weight:700}
+  /* Tabel tidak boleh terpotong di tengah baris saat tumpah ke halaman kedua. */
+  .rincian tr{break-inside:avoid}
+  .rincian .grup-judul td{padding-top:10px;font-weight:800;color:var(--ink,#14181f);border-bottom:1px solid var(--garis,#c9ced8);background:#f6f7fa}
+  .rincian .grup-sub td{font-weight:700;text-align:right;color:var(--ink,#14181f);border-bottom:1px solid var(--garis,#c9ced8)}
+  .rincian .grup-sub td.angka{white-space:nowrap}
+  .ringkas{break-inside:avoid}
+
+  /* Tabel rincian punya enam kolom angka yang tidak pantas dipotong di tengah; di layar
+     sempit ia digeser di dalam wadahnya sendiri, bukan melebarkan seluruh dokumen. */
+  @media screen and (max-width:640px){
+    .rincian-wrap{overflow-x:auto;margin:0 -2px}
+    .rincian{min-width:430px}
+    .ringkas{width:100%;margin-left:0}
+  }
+</style>

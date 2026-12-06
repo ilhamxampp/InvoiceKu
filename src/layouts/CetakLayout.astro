@@ -1,0 +1,62 @@
+---
+/**
+ * Lembar dokumen siap cetak (A4).
+ *
+ * Di layar, lembar ditampilkan persis seukuran kertas lengkap dengan marginnya supaya
+ * yang terlihat sama dengan yang keluar dari printer. Saat dicetak, margin diserahkan
+ * ke `@page` dan padding layar dinolkan — kalau keduanya dibiarkan hidup bersamaan,
+ * margin akan terhitung dua kali dan isi surat menyempit sendiri.
+ *
+ * Tidak ada layout aplikasi di sini: sidebar, header, dan flash message tidak boleh
+ * ikut tercetak, dan menyembunyikannya satu per satu lewat CSS print jauh lebih rapuh
+ * daripada memakai dokumen yang memang berdiri sendiri.
+ */
+interface Props { title: string; kembali?: string; auto?: boolean; pdf?: string }
+const { title, kembali = '/', auto = false, pdf } = Astro.props;
+---
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title} · InvoiceKU</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style is:global>
+:root{--ink:#14181f;--samar:#5d6675;--garis:#c9ced8;--garis-tipis:#e4e8ef}
+*{box-sizing:border-box}
+body{margin:0;background:#eceff4;color:var(--ink);font:12px/1.55 'DM Sans',Arial,Helvetica,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:11px 18px;background:#111832;color:#fff}
+.bar b{font-size:13px}
+.bar .kiri,.bar .kanan{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.bar a,.bar button{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 13px;border:1px solid #ffffff28;border-radius:9px;background:#ffffff12;color:#fff;font:inherit;font-weight:700;font-size:12px;text-decoration:none;cursor:pointer}
+.bar a:hover,.bar button:hover{background:#ffffff26}
+.bar .utama{background:#fff;color:#1a2140;border-color:#fff}
+.bar .utama:hover{background:#e8eaf5}
+.bar .aktif{background:#6d5eed;border-color:#6d5eed}
+.lembar{width:210mm;min-height:297mm;margin:22px auto;padding:16mm 18mm 18mm;background:#fff;box-shadow:0 10px 40px #1a234a1f}
+.lembar p{margin:0 0 9px}
+@media(max-width:900px){.lembar{width:auto;min-height:0;margin:14px;padding:14mm 12mm}}
+@media print{
+  @page{size:A4;margin:16mm 18mm 18mm}
+  body{background:#fff}
+  .bar{display:none}
+  .lembar{width:auto;min-height:0;margin:0;padding:0;box-shadow:none}
+}
+
+@media screen and (max-width:640px){
+  .lembar{margin:10px;padding:16px 14px}
+  .bar{padding:9px 12px}
+  .bar b{font-size:12px}
+  .bar a,.bar button{padding:0 10px;font-size:11px}
+}
+</style></head>
+<body>
+<div class="bar">
+  <div class="kiri"><a href={kembali}>Kembali</a><b>{title}</b></div>
+  <div class="kanan"><slot name="aksi" />{pdf && <a href={pdf}>⬇ Unduh PDF</a>}<button type="button" data-cetak class="utama">🖨 Cetak</button></div>
+</div>
+<div class="lembar"><slot /></div>
+<script is:inline define:vars={{ auto }}>
+  document.querySelector('[data-cetak]')?.addEventListener('click', () => window.print());
+  // Dipanggil hanya lewat ?auto=1 dari tombol "Cetak & simpan", bukan pada setiap
+  // kunjungan — dialog cetak yang muncul sendiri saat orang cuma melihat-lihat
+  // dokumen adalah gangguan, bukan fitur.
+  if (auto) window.addEventListener('load', () => setTimeout(() => window.print(), 350));
+</script>
+</body></html>

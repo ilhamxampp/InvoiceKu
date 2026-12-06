@@ -1,0 +1,118 @@
+---
+import AppLayout from '../../layouts/AppLayout.astro';
+import { currentUser } from '../../lib/auth';
+import { boleh } from '../../lib/akses';
+import { getDashboard, listJobs, queueSummary, listSchedulerRuns } from '../../lib/db';
+import { notifySettings } from '../../lib/notify';
+import { money, dateTimeId, jobStatusText, badgeClass } from '../../lib/format';
+const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
+const dashboard = getDashboard(user.organization_id);
+const jobs = listJobs(user.organization_id);
+const queued = jobs.filter((j) => j.status === 'queued').length;
+const antrean = queueSummary(user.organization_id);
+const scheduler = listSchedulerRuns();
+const tugasLabel: Record<string, string> = { automation: 'Otomasi (tandai jatuh tempo)', outbox: 'Antrean pesan keluar' };
+const notify = notifySettings(user.organization_id);
+/**
+ * Status integrasi:
+ *   aktif         kredensial ada dan benar-benar mengirim (NOTIFY_MODE=live)
+ *   siap          kredensial ada, tapi masih mode simulasi
+ *   belum-diisi   kredensial kosong → mode simulasi
+ */
+const integrations = [
+  {
+    name: 'Email (Resend)',
+    status: notify.email.active ? 'aktif' : notify.email.ready ? 'siap' : 'belum-diisi',
+    detail: notify.email.active ? 'Mengirim email sungguhan' : notify.email.ready ? `Kredensial siap, NOTIFY_MODE masih ${notify.mode}` : 'RESEND_API_KEY dan EMAIL_FROM belum diisi — mode simulasi',
+  },
+  {
+    name: 'WhatsApp (Fonnte)',
+    status: notify.whatsapp.active ? 'aktif' : notify.whatsapp.ready ? 'siap' : 'belum-diisi',
+    detail: notify.whatsapp.active ? 'Mengirim pesan sungguhan' : notify.whatsapp.ready ? `Token siap, NOTIFY_MODE masih ${notify.mode}` : 'Token belum diisi — pesan dicatat sebagai simulasi',
+  },
+];
+const LABEL_STATUS: Record<string, string> = { aktif: 'Aktif', siap: 'Siap', 'belum-diisi': 'Simulasi', 'belum-ada': 'Belum ada' };
+const KELAS_STATUS: Record<string, string> = { aktif: 'paid', siap: 'sent', 'belum-diisi': 'draft', 'belum-ada': 'overdue' };
+import TabHalaman from '../../components/TabHalaman.astro';
+---
+<AppLayout title="Otomasi" user={user} current="pengaturan">
+  <div class="heading"><div><h1>Otomasi penagihan</h1><p>Pengingat dikirim manual atau massal. Penjadwal otomatis H-3 / Hari-H / H+3 belum tersedia.</p></div></div>
+  <TabHalaman tabs={[
+    { label: 'Pengaturan perusahaan', href: '/pengaturan', aktif: false },
+    ...(boleh(user, 'integrasi.kelola') ? [{ label: 'Integrasi', href: '/pengaturan/integrasi', aktif: false }] : []),
+    { label: 'Profil saya', href: '/profil', aktif: false },
+    { label: 'Otomasi', href: '/automation', aktif: true },
+    { label: 'Arsip', href: '/arsip', aktif: false },
+  ]} />
+
+  <section class="auto-hero">
+    <div>
+      <span>REMINDER MASSAL</span>
+      <h2>{dashboard.due.length} invoice perlu ditagih</h2>
+      <p>Total {money(dashboard.outstanding)} masih terbuka.</p>
+    </div>
+    <form method="post" action="/api/automation/reminders"><button class="primary">Tagih semua yang belum lunas</button></form>
+  </section>
+
+  <section class="steps">
+    <article class="card pad">
+      <b>1 · Scheduler</b>
+      <p>Menandai invoice yang lewat jatuh tempo.</p>
+      <form method="post" action="/api/automation/run"><button class="secondary" style="width:100%">Jalankan scheduler</button></form>
+    </article>
+    <article class="card pad">
+      <b>2 · Antrean notifikasi</b>
+      <p>{queued} job menunggu diproses.</p>
+      <form method="post" action="/api/automation/process"><button class="secondary" style="width:100%">Proses antrean</button></form>
+    </article>
+    <article class="card pad">
+      <b>3 · Integrasi</b>
+      {integrations.map((i) => <div class="integration"><span>{i.name}</span><span class={`badge ${KELAS_STATUS[i.status]}`}>{LABEL_STATUS[i.status]}</span><small>{i.detail}</small></div>)}
+    </article>
+  </section>
+
+  <div class="card" style="margin-top:18px">
+    <div class="card-head"><div class="card-title">Scheduler</div></div>
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Tugas</th><th>Terakhir jalan</th><th>Hasil terakhir</th><th>Status</th></tr></thead>
+      <tbody>{scheduler.length ? scheduler.map((s) => (
+        <tr>
+          <td><b>{tugasLabel[s.name] || s.name}</b></td>
+          <td class="muted">{s.last_run_at ? dateTimeId(s.last_run_at) : 'belum pernah'}</td>
+          <td class="muted" style="font-size:11px"><code>{s.last_result || '—'}</code></td>
+          <td>{s.locked_until ? <span class="badge sent">Sedang berjalan</span> : <span class="badge paid">Menganggur</span>}</td>
+        </tr>
+      )) : <tr><td colspan="4" class="empty">Scheduler belum menjalankan tugas apa pun pada proses ini.</td></tr>}</tbody>
+    </table></div>
+  </div>
+
+  <div class="card" style="margin-top:18px">
+    <div class="card-head"><div class="card-title">Kondisi antrean</div></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line);border-top:1px solid var(--line)">
+      <div class="q-cell"><b>{antrean.due}</b><span>siap dikirim</span></div>
+      <div class="q-cell"><b>{antrean.waiting > 0 ? antrean.waiting : 0}</b><span>menunggu jadwal ulang</span></div>
+      <div class="q-cell"><b>{antrean.byStatus.mock || 0}</b><span>simulasi</span></div>
+      <div class="q-cell"><b>{antrean.byStatus.sent || 0}</b><span>terkirim nyata</span></div>
+      <div class="q-cell"><b>{antrean.byStatus.failed || 0}</b><span>gagal permanen</span></div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:18px">
+    <div class="card-head"><div class="card-title">Riwayat job notifikasi</div></div>
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Waktu</th><th>Invoice</th><th>Pelanggan</th><th>Kanal</th><th>Jenis</th><th>Status</th><th>Detail</th></tr></thead>
+      <tbody>{jobs.length ? jobs.map((j) => (
+        <tr>
+          <td>{dateTimeId(j.scheduled_at)}</td>
+          <td><b>{j.invoice_number}</b></td>
+          <td>{j.customer_name}</td>
+          <td>{j.channel}</td>
+          <td>{j.type === 'reminder' ? 'Pengingat' : 'Invoice'}</td>
+          <td><span class={`badge ${badgeClass(j.status)}`}>{jobStatusText(j.status)}</span></td>
+          <td class="muted" style="font-size:11px;max-width:340px">{j.detail || '—'}</td>
+        </tr>
+      )) : <tr><td colspan="7" class="empty">Belum ada job notifikasi.</td></tr>}</tbody>
+    </table></div>
+  </div>
+</AppLayout>
+<style>.auto-hero{display:flex;justify-content:space-between;gap:25px;align-items:center;padding:27px 29px;border-radius:17px;color:#fff;background:linear-gradient(125deg,#1d2458,#5144ce);box-shadow:0 16px 38px #453bb32b}.auto-hero span{font-size:10px;font-weight:800;letter-spacing:1px;color:#c6caff}.auto-hero h2{margin:8px 0;font:800 23px 'Plus Jakarta Sans'}.auto-hero p{max-width:620px;margin:0;color:#d8dcff;line-height:1.5}.auto-hero .primary{background:var(--surface);color:#4239b7;box-shadow:none;white-space:nowrap}.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:15px;margin-top:18px}.pad{padding:19px}.pad b{font:800 13px 'Plus Jakarta Sans';color:var(--brand)}.pad p{margin:9px 0 15px;color:var(--muted);font-size:12px;line-height:1.55}.integration{display:grid;grid-template-columns:1fr auto;gap:6px;padding:9px 0;border-top:1px solid var(--line);font-size:12px;font-weight:700}.integration small{grid-column:1/-1;color:var(--muted);font-weight:400;font-size:11px}.q-cell{background:var(--surface);padding:16px 20px;display:grid;gap:3px}.q-cell b{font:800 22px 'Plus Jakarta Sans';color:var(--ink)}.q-cell span{font-size:11px;font-weight:700;color:var(--muted)}@media(max-width:900px){.steps{grid-template-columns:1fr}}@media(max-width:640px){.auto-hero{display:grid;padding:22px 18px}.auto-hero h2{font-size:19px}.auto-hero .primary{width:100%;white-space:normal}}</style>

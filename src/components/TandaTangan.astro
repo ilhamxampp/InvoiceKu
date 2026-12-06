@@ -1,0 +1,54 @@
+---
+/**
+ * Blok tanda tangan: salam penutup, ruang kosong untuk tanda tangan, lalu nama penanda
+ * tangan beserta jabatannya.
+ *
+ * Lebarnya sengaja sama dengan kolom rekap nominal di atasnya (84mm) supaya tepi kanannya
+ * lurus dengan angka Grand Total — dua blok yang rata kanan tapi berbeda beberapa
+ * milimeter terbaca seperti salah cetak.
+ *
+ * Nama dan jabatan datang dari pemanggil. Urutannya: yang tersimpan pada dokumen, lalu
+ * pengguna yang membuatnya, lalu identitas bisnis. Bila semuanya kosong, nama bisnis yang
+ * tercetak — dokumen tetap terbaca sebagai terbitan bisnis itu, tanpa nama karangan.
+ *
+ * Slot meterai hanya muncul bila diminta (lihat src/lib/meterai.ts). Yang digambar di sini
+ * adalah RUANG KOSONG bertanda, bukan gambar meterai: meterai yang sah hanya bisa
+ * dibubuhkan lewat penyedia resmi.
+ */
+interface Props { org: any; salam?: string; meterai?: boolean; penuh?: boolean }
+// `penuh`: blok mengikuti lebar wadahnya, bukan lebar kolom rekap invoice. Dipakai kwitansi,
+// yang menaruh tanda tangan di kolom sempitnya sendiri — lebar 84mm di sana membuat garis
+// tanda tangan menjorok melewati tepi kanan isi dokumen.
+const { org, salam = 'Hormat kami,', meterai = false, penuh = false } = Astro.props;
+---
+<div class:list={['ttd', penuh && 'penuh']}>
+  <div class="salam">{salam}</div>
+  {meterai && (
+    <div class="slot-meterai" data-slot-meterai>
+      <span>Ruang e-meterai</span>
+    </div>
+  )}
+  <div class:list={['ruang', meterai && 'ringkas']} data-slot-ttd></div>
+  <div class="nama">{org?.signer_name || org?.name}</div>
+  {org?.signer_title && <div class="jabatan">{org.signer_title}</div>}
+</div>
+
+<style>
+  /* Lebar mengikuti kolom rekap nominal (.ringkas) agar tepi kanannya lurus. */
+  .ttd{width:84mm;margin-left:auto;text-align:left;break-inside:avoid}
+  .ttd.penuh{width:100%;margin-left:0}
+  .salam{margin-bottom:2mm}
+  .ruang{height:24mm}
+  /* Dengan meterai, tanda tangan dibubuhkan di atas meterai, jadi garis nama langsung
+     menempel di bawah kotak meterai tanpa ruang kosong tambahan. */
+  .ruang.ringkas{height:0}
+  /* Titik tempat e-meterai dibubuhkan nanti. Ukurannya mengikuti meterai elektronik
+     yang lazim, dan posisinya dipakai sebagai acuan koordinat saat integrasi dipasang. */
+  .slot-meterai{width:24mm;height:24mm;margin:1mm 0 2mm;display:grid;place-items:center;text-align:center;border:1px dashed var(--garis,#c9ced8);border-radius:2px;color:var(--samar,#5d6675);font-size:8.5px;line-height:1.3;letter-spacing:.3px;padding:2px}
+  .nama{font-weight:700;border-top:1px solid var(--ink,#14181f);padding-top:4px;display:block}
+  .jabatan{color:var(--samar,#5d6675);font-size:11px;margin-top:1px}
+
+  @media screen and (max-width:640px){
+    .ttd{width:100%;margin-left:0}
+  }
+</style>

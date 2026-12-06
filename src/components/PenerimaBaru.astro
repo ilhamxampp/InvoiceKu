@@ -1,0 +1,82 @@
+---
+/**
+ * Pemilih penerima dokumen: pelanggan terdaftar, atau penerima baru yang diketik langsung.
+ *
+ * Dipakai form invoice (buat & ubah) supaya pilihannya selalu sama.
+ */
+interface Props { customers: any[]; preselect?: string; label?: string; tampilkanEmail?: boolean }
+const { customers, preselect = '', label = 'Penerima', tampilkanEmail = false } = Astro.props;
+---
+<label class="field full">{label}
+  <select name="customerId" required data-pilih>
+    <option value="">Pilih penerima</option>
+    <option value="baru">Umum / belum terdaftar — ketik langsung di sini</option>
+    {customers.length > 0 && (
+      <optgroup label="Pelanggan terdaftar">
+        {customers.map((c) => (
+          <option value={c.id} selected={c.id === preselect}>{c.name}{tampilkanEmail && c.email ? ` — ${c.email}` : ''}</option>
+        ))}
+      </optgroup>
+    )}
+  </select>
+</label>
+
+<div class="field full penerima" data-blok style="display:none">
+  <div class="penerima-head">
+    <b>Penerima baru</b>
+    <span>Disimpan sebagai pelanggan begitu dokumen dibuat, supaya bisa ditagih dan punya riwayat seperti pelanggan lain.</span>
+  </div>
+  <div class="form-grid">
+    <label class="field">Jenis
+      <select name="penerimaType" data-wajib>
+        <option value="company">Perusahaan / instansi</option>
+        <option value="person">Perorangan</option>
+      </select>
+    </label>
+    <label class="field" data-nama-label>Nama perusahaan
+      <input name="penerimaName" data-wajib data-nama placeholder="PT Nusantara Demo" autocomplete="off">
+    </label>
+    <label class="field">Telepon<input name="penerimaPhone" placeholder="0851-0000-0000"></label>
+    <label class="field">Email<input name="penerimaEmail" type="email" placeholder="opsional"></label>
+    <label class="field full">Alamat<textarea name="penerimaAddress" placeholder="Jalan, kota, kode pos — ikut tercetak pada dokumen"></textarea></label>
+  </div>
+</div>
+
+<script>
+  const pilih = document.querySelector<HTMLSelectElement>('[data-pilih]');
+  const blok = document.querySelector<HTMLElement>('[data-blok]');
+  const nama = document.querySelector<HTMLInputElement>('[data-nama]');
+  const namaLabel = document.querySelector<HTMLElement>('[data-nama-label]');
+  const jenis = document.querySelector<HTMLSelectElement>('[name="penerimaType"]');
+
+  /**
+   * Field penerima baru hanya wajib saat bloknya terlihat.
+   *
+   * `required` pada input tersembunyi membuat browser menolak submit sambil mencoba
+   * menyorot field yang tidak ada di layar — form seakan mati tanpa pesan apa pun.
+   */
+  const perbarui = () => {
+    const baru = pilih?.value === 'baru';
+    if (blok) blok.style.display = baru ? 'grid' : 'none';
+    document.querySelectorAll<HTMLInputElement>('[data-wajib]').forEach((el) => { el.required = baru; });
+    if (baru) nama?.focus();
+  };
+
+  const perbaruiLabel = () => {
+    const perorangan = jenis?.value === 'person';
+    if (namaLabel) namaLabel.childNodes[0]!.textContent = perorangan ? 'Nama lengkap' : 'Nama perusahaan';
+    if (nama) nama.placeholder = perorangan ? 'Budi Santoso' : 'PT Nusantara Demo';
+  };
+
+  pilih?.addEventListener('change', perbarui);
+  jenis?.addEventListener('change', perbaruiLabel);
+  perbarui();
+  perbaruiLabel();
+</script>
+
+<style>
+  .penerima{border:1px dashed #b9b3f2;border-radius:12px;background:var(--surface-2);padding:15px;gap:13px}
+  .penerima-head b{display:block;font-size:13px;color:var(--brand)}
+  .penerima-head span{display:block;font-weight:400;font-size:11.5px;line-height:1.5;color:var(--muted);margin-top:3px}
+  .penerima .form-grid{gap:13px}
+</style>

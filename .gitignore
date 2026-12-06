@@ -1,0 +1,29 @@
+# Dependensi & hasil build
+node_modules/
+dist/
+.astro/
+.vercel/
+.output/
+
+# Rahasia — jangan pernah di-commit
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Basis data & data lokal (termasuk unggahan)
+data/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sql
+uploads/
+backups/
+
+# Log & berkas sementara
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

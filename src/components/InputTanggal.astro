@@ -1,0 +1,89 @@
+---
+/**
+ * Kolom tanggal = pemilih tanggal bawaan peramban (input type=date), tidak diketik manual.
+ *
+ * Nilai yang DIKIRIM selalu "yyyy-mm-dd" (standar input date); server membacanya lewat
+ * isoDariIsian (lib/waktu.ts) yang juga menerima "dd/mm/yyyy" dari tautan & data lama, jadi
+ * format penyimpanan tidak berubah. `value` boleh "yyyy-mm-dd" atau "dd/mm/yyyy".
+ *
+ *   maks="hari-ini"  tanggal masa depan ditolak; "hari ini" dihitung di zona `zona`
+ *                    (WIB/WITA/WIT kantor), bukan UTC atau jam perangkat.
+ *   isiHariIni       kosong → terisi tanggal hari ini (zona yang sama) saat halaman/modal dibuka.
+ *   kirimSaatBerubah form dikirim begitu tanggal dipilih (saringan).
+ * Pesan galat berbahasa Indonesia menggantikan pesan bawaan peramban; tanpa atribut pattern.
+ * Server tetap wajib memvalidasi ulang.
+ */
+import { isoDariIsian, hariIni, zonaSah, zonaAktif } from '../lib/waktu';
+interface Props {
+  name: string; value?: string; label?: string;
+  maks?: 'hari-ini' | string; zona?: string | null;
+  wajib?: boolean; isiHariIni?: boolean; kirimSaatBerubah?: boolean;
+}
+const { name, value = '', label = 'Tanggal', maks, zona, wajib = false, isiHariIni = false, kirimSaatBerubah = false } = Astro.props;
+const z = zonaSah(zona ?? zonaAktif());
+const hari = hariIni(z);
+const batas = maks === 'hari-ini' ? hari : maks ? isoDariIsian(maks) : null;
+const awal = isoDariIsian(value) || (isiHariIni ? hari : '');
+---
+<input type="date" class="input-tgl" name={name} value={awal} max={batas || undefined} required={wajib} aria-label={label}
+  data-input-tgl data-zona={z} data-maks-hari-ini={maks === 'hari-ini' ? '' : undefined} data-isi-hari-ini={isiHariIni ? '' : undefined}
+  data-kirim-saat-berubah={kirimSaatBerubah ? '' : undefined}>
+<style is:global>
+  /* min-width:0 + appearance:none: Safari iOS memberi input date lebar minimum sendiri sehingga
+     dua kolom berdampingan bisa saling menimpa di ponsel. */
+  input.input-tgl{-webkit-appearance:none;appearance:none;display:block;width:100%;min-width:0;min-height:38px;font:inherit;color:var(--ink);background:var(--surface);color-scheme:light}
+  input.input-tgl::-webkit-date-and-time-value{text-align:left}
+  input.input-tgl::-webkit-calendar-picker-indicator{cursor:pointer;opacity:.75}
+  /* Dark mode: kalender & ikon bawaan ikut gelap; ikon diterangkan supaya tidak tenggelam. */
+  html.gelap input.input-tgl{color-scheme:dark}
+  html.gelap input.input-tgl::-webkit-calendar-picker-indicator{filter:invert(1) brightness(1.4);opacity:.9}
+  @media (prefers-color-scheme:dark){
+    html:not(.terang):not(.gelap) input.input-tgl{color-scheme:dark}
+    html:not(.terang):not(.gelap) input.input-tgl::-webkit-calendar-picker-indicator{filter:invert(1) brightness(1.4);opacity:.9}
+  }
+</style>
+<script is:inline>
+  (function () {
+    // "Hari ini" di zona kantor (bukan zona perangkat / UTC) — dihitung ulang tiap kali dipakai
+    // supaya halaman yang terbuka melewati tengah malam tetap benar.
+    var hariIni = function (zona) {
+      return new Intl.DateTimeFormat('en-CA', { timeZone: zona || 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    };
+    var dmy = function (iso) { return iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4); };
+    var siapkan = function (i) {
+      if (i.__tglSiap) return; i.__tglSiap = true;
+      var segarkan = function () {
+        var h = hariIni(i.dataset.zona);
+        if (i.hasAttribute('data-maks-hari-ini')) i.max = h;
+        if (i.hasAttribute('data-isi-hari-ini') && !i.value) i.value = h;
+      };
+      segarkan();
+      i.__segarkanTgl = segarkan;
+      var pesan = function () {
+        var v = i.validity;
+        if (v.valueMissing) return 'Tanggal wajib diisi.';
+        if (v.badInput) return 'Tanggal tidak valid. Pilih dari kalender.';
+        if (v.rangeOverflow) return 'Tanggal tidak boleh melebihi hari ini (' + dmy(i.max) + ').';
+        if (v.rangeUnderflow) return 'Tanggal terlalu awal.';
+        return '';
+      };
+      i.addEventListener('invalid', function () { i.setCustomValidity(''); i.setCustomValidity(pesan()); });
+      i.addEventListener('input', function () { i.setCustomValidity(''); });
+      i.addEventListener('change', function () {
+        i.setCustomValidity('');
+        if (i.hasAttribute('data-kirim-saat-berubah') && i.form && i.value && i.checkValidity()) i.form.submit();
+      });
+    };
+    // Skrip ini ikut tercetak di setiap kolom; setiap salinan menyiapkan kolom yang sudah ada
+    // (penanda per kolom mencegah ganda), pendengar global dipasang sekali saja.
+    document.querySelectorAll('input[data-input-tgl]').forEach(siapkan);
+    if (window.__inputTglGlobal) return;
+    window.__inputTglGlobal = true;
+    // Modal (<dialog>) yang dibuka belakangan: segarkan "hari ini" & nilai bawaan saat dibuka.
+    document.addEventListener('click', function () {
+      setTimeout(function () {
+        document.querySelectorAll('dialog[open] input[data-input-tgl]').forEach(function (i) { siapkan(i); if (i.__segarkanTgl) i.__segarkanTgl(); });
+      }, 0);
+    }, true);
+  })();
+</script>

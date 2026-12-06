@@ -1,0 +1,25 @@
+---
+import AuthLayout from '../layouts/AuthLayout.astro';
+import { jumlahPengguna, listOrganizations } from '../lib/db';
+
+// Sekali pakai: begitu ada satu akun, halaman ini tidak pernah ada lagi.
+if (jumlahPengguna() > 0) return new Response('Tidak ditemukan', { status: 404 });
+const error = Astro.url.searchParams.get('error');
+const perusahaanAda = listOrganizations()[0];
+---
+<AuthLayout title="Setup awal">
+  <h1>Setup awal</h1>
+  <p>Buat akun Master Admin pertama.</p>
+  {error && <div class="error">{error}</div>}
+  <form method="post" action="/api/setup">
+    {perusahaanAda
+      ? <label class="field">Perusahaan<input value={perusahaanAda.name} disabled></label>
+      : <label class="field">Nama perusahaan<input name="companyName" required minlength="2" placeholder="PT Contoh Sejahtera"></label>}
+    <label class="field">Nama<input name="name" required minlength="2" autocomplete="name"></label>
+    <label class="field">Jabatan<input name="jobTitle" placeholder="Direktur" autocomplete="organization-title"></label>
+    <label class="field">Email<input name="email" type="email" required autocomplete="username"></label>
+    <label class="field">Kata sandi<input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+    <label class="field">Ulangi kata sandi<input name="passwordUlang" type="password" required minlength="8" autocomplete="new-password"></label>
+    <button class="primary">Buat akun Master Admin</button>
+  </form>
+</AuthLayout>

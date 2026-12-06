@@ -1,0 +1,230 @@
+---
+import AppLayout from '../../layouts/AppLayout.astro';
+import { currentUser } from '../../lib/auth';
+import { getInvoice, getInvoiceItems, getInvoicePayments, listAudit, availableCredits, customerCreditBalance, getOrganization, invoiceBankAccount, rekapDokumen, barisRingkasSet, nomorKwitansiDari, invoiceBisaDiubah, invoiceAdaJasa, jumlahMenungguInvoice, LABEL_STATUS_PEMBAYARAN } from '../../lib/db';
+import KopSurat from '../../components/KopSurat.astro';
+import UraianItem from '../../components/UraianItem.astro';
+import RincianPph from '../../components/RincianPph.astro';
+import KirimSekali from '../../components/KirimSekali.astro';
+import { susunTampilan } from '../../lib/grup';
+import { pdfTersedia } from '../../lib/pdf';
+import { terbilang } from '../../lib/terbilang';
+import { teksJumlah } from '../../lib/satuan';
+import { boleh } from '../../lib/akses';
+import { money, moneyPrecise, dateId, dateTimeId, statusInvoice, auditText, metodeText } from '../../lib/format';
+const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
+const invoice = getInvoice(Astro.params.id!);
+if (!invoice || invoice.organization_id !== user.organization_id) return new Response('Invoice tidak ditemukan', { status: 404 });
+const items = getInvoiceItems(invoice.id);
+const payments = getInvoicePayments(invoice.id);
+const activity = listAudit(user.organization_id, 'invoice', invoice.id, 12);
+const canCancel = invoice.status !== 'cancelled' && invoice.status !== 'paid' && invoice.total === invoice.balance;
+// Pembayaran yang menunggu verifikasi belum mengurangi sisa tagihan, tetapi sudah "mengklaim"
+// sebagian sisanya — form hanya menawarkan sisa yang belum diajukan.
+const diajukan = jumlahMenungguInvoice(invoice.id);
+const sisaDiajukan = Math.max(0, invoice.balance - diajukan);
+const canPay = sisaDiajukan > 0 && invoice.status !== 'cancelled';
+const bisaVerifikasi = boleh(user, 'pembayaran.verifikasi');
+const KELAS_BAYAR: Record<string, string> = { menunggu: 'partial', terverifikasi: 'paid', ditolak: 'overdue' };
+const creditTersedia = canPay ? availableCredits(user.organization_id, invoice.customer_id) : [];
+const saldoCredit = customerCreditBalance(invoice.customer_id);
+// Kop dokumen memakai nama bisnis penerbit, bukan nama aplikasi — invoice dari
+// bisnis mana pun harus terlihat sebagai milik bisnis itu.
+const bisnis = getOrganization(user.organization_id);
+
+/**
+ * Rekening tujuan transfer untuk invoice ini.
+ *
+ * Staf perlu melihatnya di layar karena merekalah yang ditanya "saya transfer ke mana dan
+ * berapa". Jumlah yang diminta adalah sisa tagihan APA ADANYA — tidak ada kode unik yang
+ * ditambahkan lagi sejak mekanisme itu dicopot.
+ */
+const rekening = canPay ? invoiceBankAccount(invoice) : null;
+const rekap = rekapDokumen(invoice, items);
+const usulanKwitansi = canPay ? nomorKwitansiDari(user.organization_id, invoice.number) : '';
+const bisaHapusPermanen = boleh(user, 'invoice.hapusPermanen');
+---
+<AppLayout title={invoice.number} user={user} current="invoices">
+  <div class="heading">
+    <div>
+      <a class="link" href="/invoices">Semua invoice</a>
+      <h1 style="margin-top:9px">{invoice.number}</h1>
+      {invoice.nomor_lama && invoice.nomor_lama !== invoice.number && <p class="nomor-lama" data-nomor-lama>Nomor sebelumnya: {invoice.nomor_lama}</p>}
+      <p>{invoice.customer_name} · Terbit {dateId(invoice.issue_date)} · Jatuh tempo {dateId(invoice.due_date)}</p>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      {invoice.status === 'draft' && <form method="post" action={`/api/invoices/${invoice.id}/send`}><button class="primary">Kirim invoice</button></form>}
+      {invoice.status !== 'draft' && invoice.status !== 'cancelled' && <form method="post" action={`/api/invoices/${invoice.id}/send`}><button class="secondary">Kirim ulang</button></form>}
+      <a class="secondary" href={`/invoices/${invoice.id}/cetak`} target="_blank" rel="noopener">Cetak</a>
+      {pdfTersedia() && <a class="secondary" href={`/invoices/${invoice.id}/pdf`}>Simpan PDF</a>}
+      <a class="secondary" href={`/portal/${invoice.portal_token}`} target="_blank" rel="noopener">Lihat portal</a>
+      {invoiceBisaDiubah(invoice) && <a class="secondary" href={`/invoices/${invoice.id}/edit`} data-ubah-invoice>Ubah</a>}
+      {canCancel && <form method="post" action={`/api/invoices/${invoice.id}/cancel`} onsubmit="return confirm('Batalkan invoice ini? Tindakan ini tidak bisa dibatalkan.')"><button class="danger">Batalkan</button></form>}
+      {!invoice.archived_at && !invoice.deleted_at && (
+        <form method="post" action={`/api/records/invoice/${invoice.id}`} title="Hilang dari daftar, tetap dihitung di laporan, bisa dipulihkan dari halaman Arsip">
+          <input type="hidden" name="action" value="archive">
+          <input type="hidden" name="back" value="/invoices">
+          <button class="secondary">Arsipkan</button>
+        </form>
+      )}
+      {(invoice.archived_at || invoice.deleted_at) && (
+        <form method="post" action={`/api/records/invoice/${invoice.id}`}>
+          <input type="hidden" name="action" value="restore">
+          <input type="hidden" name="back" value={`/invoices/${invoice.id}`}>
+          <button class="secondary">Pulihkan</button>
+        </form>
+      )}
+    </div>
+  </div>
+
+  {invoice.deleted_at && <div class="notice" style="margin-bottom:18px">Invoice ini <b>dihapus</b>.</div>}
+  {!invoice.deleted_at && invoice.archived_at && <div class="notice" style="margin-bottom:18px">Invoice ini <b>diarsipkan</b>.</div>}
+
+  <div class="invoice-grid">
+    <section class="card document">
+      <div class="doc-kop">
+        <KopSurat org={bisnis} variant="dokumen" />
+        <span class={`badge ${statusInvoice(invoice).kelas}`}>{statusInvoice(invoice).label}</span>
+      </div>
+      <div class="doc-meta">
+        <div><small>DITAGIHKAN KEPADA</small><b>{invoice.customer_name}</b><span>{invoice.customer_email || 'Belum ada email'}</span></div>
+        {invoice.lokasi && <div data-lokasi-invoice><small>LOKASI</small><b>{invoice.lokasi}</b><span>Lokasi pekerjaan</span></div>}
+        <div><small>JATUH TEMPO</small><b>{dateId(invoice.due_date)}</b><span>{invoice.status === 'overdue' ? 'Perlu ditindaklanjuti' : invoice.status === 'cancelled' ? 'Invoice dibatalkan' : 'Pembayaran lewat transfer bank'}</span></div>
+      </div>
+      <table class="line-items">
+        <thead><tr><th>Deskripsi</th><th>Kategori</th><th>Qty</th><th>Harga</th><th>Jumlah</th></tr></thead>
+        {susunTampilan(items).map((s) => (<tbody>
+          {s.judul && <tr class="grup-judul"><td colspan="5">{s.judul}</td></tr>}
+          {s.items.map((i) => (
+          <tr><td><UraianItem teks={i.description} /></td><td>{i.category === 'jasa' ? 'Jasa' : 'Barang'}</td><td>{teksJumlah(String(i.quantity), i.unit)}</td><td>{moneyPrecise(i.unit_price)}</td><td>{money(i.line_total)}</td></tr>
+        ))}
+          {s.judul && <tr class="grup-sub"><td colspan="4">Sub Total</td><td>{money(s.subtotal)}</td></tr>}
+        </tbody>))}
+      </table>
+      <div class="totals">
+        {barisRingkasSet(rekap).map((b) => <span data-baris-ringkas><i class="lbl-ringkas">{b.label}{b.ket && <small class="ket-ringkas">{b.ket}</small>}</i> <b>{money(b.nilai)}</b></span>)}
+        <span>Subtotal <b>{money(rekap.subtotal)}</b></span>
+        {rekap.ppnAktif && <span>PPN ({rekap.ppnRate}%) <b>{money(rekap.pajak)}</b></span>}
+        <strong>Grand Total <b>{money(rekap.total)}</b></strong>
+      </div>
+      <div class="terbilang-invoice" data-terbilang>{terbilang(rekap.total)}</div>
+      {invoice.notes && <div class="note"><b>Catatan</b><br>{invoice.notes}</div>}
+    </section>
+
+    <aside style="display:grid;gap:18px;align-content:start">
+      <div class="card">
+        <div class="card-head"><div class="card-title">{canPay ? 'Catat pembayaran' : 'Status pembayaran'}</div></div>
+        <div class="panel-body">
+          {canPay && (
+            <form method="post" action={`/api/invoices/${invoice.id}/payment`}>
+              <KirimSekali />
+              <label class="field">Nomor kwitansi<input name="number" value={usulanKwitansi} maxlength="60" autocomplete="off" spellcheck="false"></label>
+              <div style="margin-top:12px"><RincianPph nominal={sisaDiajukan} adaJasa={invoiceAdaJasa(invoice.id)} /></div>
+              <label class="field" style="margin-top:12px">Metode<select name="method"><option value="transfer">Transfer Bank</option><option value="cash">Tunai</option><option value="card">Kartu</option></select></label>
+              <label class="field" style="margin-top:12px">Referensi<input name="reference" placeholder="TRF-123456"></label>
+              <button class="primary" style="width:100%;margin-top:15px">Catat pembayaran</button>
+              <p class="muted" style="margin:10px 0 0;font-size:11px;line-height:1.5">Pembayaran tercatat berstatus <b>Menunggu Verifikasi</b>. Sisa tagihan baru berkurang setelah diverifikasi.</p>
+            </form>
+          )}
+          {diajukan > 0 && <div class="state-box" style="background:var(--orange-soft);color:var(--orange)" data-menunggu-verifikasi>{money(diajukan)} menunggu verifikasi</div>}
+          {invoice.status === 'paid' && <div class="state-box paid-state">✓ Lunas pada {dateId(invoice.paid_at)}</div>}
+          {invoice.status === 'cancelled' && <div class="state-box cancel-state">Invoice dibatalkan pada {dateId(invoice.cancelled_at)}</div>}
+        </div>
+      </div>
+
+      {rekening && (
+        <div class="card">
+          <div class="card-head"><div class="card-title">Instruksi transfer bank</div></div>
+          <div class="panel-body">
+            <div class="intent-nominal">{money(invoice.balance)}</div>
+            
+            <div class="row-line"><span>Bank</span><b>{rekening.bank_name}</b></div>
+            <div class="row-line"><span>Nomor</span><b>{rekening.account_number}</b></div>
+            <div class="row-line"><span>Atas nama</span><b>{rekening.account_holder}</b></div>
+          </div>
+        </div>
+      )}
+
+      {canPay && creditTersedia.length > 0 && (
+        <div class="card">
+          <div class="card-head"><div class="card-title">Pakai credit pelanggan</div></div>
+          <div class="panel-body">
+            <p class="muted" style="margin:0 0 13px;font-size:12px">Saldo credit {money(saldoCredit)}</p>
+            {creditTersedia.map((c) => (
+              <form method="post" action={`/api/credits/${c.id}/apply`} class="credit-row">
+                <input type="hidden" name="invoiceId" value={invoice.id}>
+                <input type="hidden" name="back" value={`/invoices/${invoice.id}`}>
+                <input type="hidden" name="amount" value={Math.min(c.balance, invoice.balance)}>
+                <span><b>{c.number}</b><small>sisa {money(c.balance)}</small></span>
+                <button class="secondary">Pakai {money(Math.min(c.balance, invoice.balance))}</button>
+              </form>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div class="card">
+        <div class="card-head"><div class="card-title">Riwayat pembayaran</div></div>
+        <div class="panel-body">
+          {payments.length ? payments.map((p) => (
+            <div class="bayar-baris" data-pembayaran={p.status}>
+              <div class="row-line">
+                <div><b>{money(p.allocated)}</b><small>{p.number} · {metodeText(p.method)}{p.reference ? ` · ${p.reference}` : ''}</small>
+                  <span class={`badge ${KELAS_BAYAR[p.status] || 'draft'}`} style="margin-top:5px">{LABEL_STATUS_PEMBAYARAN[p.status as keyof typeof LABEL_STATUS_PEMBAYARAN] || p.status}</span>
+                  {p.status === 'ditolak' && p.alasan_tolak && <small>Alasan: {p.alasan_tolak}</small>}
+                </div>
+                {p.status === 'terverifikasi' && <a class="link" href={`/payments/${p.id}/cetak`}>Kwitansi</a>}
+              </div>
+              {p.status === 'menunggu' && bisaVerifikasi && (
+                <div class="verifikasi-aksi">
+                  <form method="post" action={`/api/payments/${p.id}/verifikasi`}>
+                    <input type="hidden" name="action" value="verifikasi"><input type="hidden" name="back" value={`/invoices/${invoice.id}`}>
+                    <button class="primary" data-verifikasi>Verifikasi</button>
+                  </form>
+                  <form method="post" action={`/api/payments/${p.id}/verifikasi`} class="tolak-form">
+                    <input type="hidden" name="action" value="tolak"><input type="hidden" name="back" value={`/invoices/${invoice.id}`}>
+                    <input name="alasan" required minlength="3" maxlength="300" placeholder="Alasan penolakan" aria-label="Alasan penolakan">
+                    <button class="danger" data-tolak>Tolak</button>
+                  </form>
+                </div>
+              )}
+            </div>
+          )) : <p class="muted" style="margin:0;font-size:12px">Belum ada pembayaran.</p>}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><div class="card-title">Jejak aktivitas</div></div>
+        <div class="panel-body">
+          {activity.map((a) => (
+            <div class="row-line"><div><b>Invoice {auditText(a.action)}</b><small>{a.actor_name || 'Sistem'}</small></div><span>{dateTimeId(a.created_at)}</span></div>
+          ))}
+        </div>
+      </div>
+
+      {bisaHapusPermanen && (
+        <div class="card zona-bahaya">
+          <div class="card-head"><div class="card-title">Hapus permanen</div></div>
+          <div class="panel-body">
+            <p class="peringatan">Invoice{payments.length ? ', kwitansinya,' : ''} dan seluruh rinciannya dihapus dari database dan <b>tidak bisa dipulihkan</b>.</p>
+            <form method="post" action={`/api/invoices/${invoice.id}/hapus-permanen`} data-hapus-permanen>
+              <label class="field">Ketik <b>{invoice.number}</b> untuk konfirmasi
+                <input name="konfirmasi" autocomplete="off" spellcheck="false" data-nomor={invoice.number} required>
+              </label>
+              <button class="danger" style="width:100%;margin-top:12px" disabled>Hapus permanen</button>
+            </form>
+          </div>
+        </div>
+      )}
+    </aside>
+  </div>
+</AppLayout>
+<script>
+  document.querySelectorAll<HTMLFormElement>('[data-hapus-permanen]').forEach((form) => {
+    const isian = form.querySelector<HTMLInputElement>('[name="konfirmasi"]')!;
+    const tombol = form.querySelector<HTMLButtonElement>('button')!;
+    isian.addEventListener('input', () => { tombol.disabled = isian.value.trim() !== isian.dataset.nomor; });
+  });
+</script>
+<style>.nomor-lama{margin:2px 0 4px;font-size:12px;color:var(--muted)}.lbl-ringkas{font-style:normal}.ket-ringkas{display:block;font-size:11px;font-weight:500;color:var(--muted)}.terbilang-invoice{margin:10px 0 0 auto;max-width:520px;text-align:right;font-size:12.5px;font-style:italic;font-weight:700;color:var(--ink-2);line-height:1.45}.line-items .grup-judul td{font-weight:800;background:var(--brand-soft);text-align:left!important;padding-top:11px;padding-bottom:11px}.line-items .grup-sub td{font-weight:800;text-align:right}.zona-bahaya{border-color:var(--red-soft)}.zona-bahaya .card-title{color:var(--red)}.peringatan{margin:0 0 13px;font-size:12px;line-height:1.5;color:var(--red)}.danger:disabled{opacity:.45;cursor:not-allowed}.doc-kop{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}.doc-kop>:global(.kop){flex:1;min-width:0}.doc-kop>.badge{flex:none;margin-top:2px}.intent-nominal{font:800 25px 'Plus Jakarta Sans';color:var(--green);letter-spacing:-.6px;margin-bottom:7px;font-variant-numeric:tabular-nums;word-break:break-all}.credit-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}.credit-row:first-of-type{border-top:0}.credit-row b,.credit-row small{display:block}.credit-row b{font-size:12px}.credit-row small{margin-top:2px;color:var(--muted);font-size:10px}.credit-row button{margin-left:auto;min-height:34px;font-size:11px;white-space:nowrap}.invoice-grid{display:grid;grid-template-columns:minmax(0,1.5fr) 330px;gap:18px}.document{padding:29px}.doc-brand{display:flex;justify-content:space-between;align-items:center;font:800 20px 'Plus Jakarta Sans';color:var(--brand)}.doc-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));padding:27px 0 22px;gap:20px}.doc-meta small,.doc-meta b,.doc-meta span{display:block}.doc-meta small{font-size:10px;color:var(--muted);letter-spacing:.6px}.doc-meta b{margin:6px 0;font-size:14px}.doc-meta span{font-size:12px;color:var(--muted)}.line-items{width:100%;border-collapse:collapse}.line-items th{font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);text-align:left;background:var(--surface-3);padding:11px}.line-items td{border-bottom:1px solid var(--line);padding:13px 11px}.line-items th:nth-last-child(-n+4),.line-items td:nth-last-child(-n+4){text-align:right}.totals{margin-left:auto;width:min(100%,310px);padding-top:18px;display:grid;gap:9px}.totals span,.totals strong{display:flex;justify-content:space-between}.totals span{color:var(--muted)}.totals strong{padding-top:8px;border-top:1px solid var(--line);font-size:15px}.note{margin-top:28px;padding:13px;background:var(--surface-2);border-radius:10px;color:var(--muted);font-size:12px;line-height:1.5}.panel-body{padding:0 20px 20px}.state-box{padding:13px;border-radius:10px;font-weight:700;font-size:12px;line-height:1.5}.paid-state{background:var(--green-soft);color:var(--green)}.cancel-state{background:var(--orange-soft);color:var(--orange)}.row-line{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0;border-top:1px solid var(--line);font-size:12px}.row-line:first-child{border-top:0}.row-line b,.row-line small{display:block}.row-line small{margin-top:3px;color:var(--muted);font-size:10px}.row-line>span{color:var(--muted);font-size:11px;white-space:nowrap}@media(max-width:900px){.invoice-grid{grid-template-columns:1fr}}@media(max-width:520px){.document{padding:18px;overflow:auto}.doc-meta{grid-template-columns:1fr}.line-items{min-width:520px}}</style>
+<style>.bayar-baris{border-top:1px solid var(--line);padding:4px 0 10px}.bayar-baris:first-child{border-top:0}.bayar-baris .row-line{border-top:0}.verifikasi-aksi{display:grid;gap:8px}.verifikasi-aksi .primary,.verifikasi-aksi .danger{min-height:36px;width:100%}.tolak-form{display:flex;gap:6px}.tolak-form input{flex:1;min-width:0;min-height:36px;border:1px solid var(--line);border-radius:9px;padding:0 9px;background:var(--surface);color:var(--ink)}.tolak-form .danger{width:auto}</style>

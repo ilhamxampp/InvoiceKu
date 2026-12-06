@@ -1,0 +1,25 @@
+---
+import AppLayout from '../../layouts/AppLayout.astro';
+import { currentUser } from '../../lib/auth';
+const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
+---
+<AppLayout title="Pelanggan baru" user={user} current="customers">
+  <div class="heading"><div><h1>Tambah pelanggan</h1></div><a class="secondary" href="/customers">Kembali</a></div>
+  <form class="card form-card" method="post" action="/api/customers">
+    <div class="form-grid">
+      <label class="field">Jenis
+        <select name="type">
+          <option value="company">Perusahaan / instansi</option>
+          <option value="person">Perorangan</option>
+        </select>
+      </label>
+      <label class="field">Nama perusahaan atau pelanggan<input name="name" required placeholder="Contoh: CV Mitra Demo"></label>
+      <label class="field">Email penagihan<input type="email" name="email" placeholder="finance@contoh.test"></label>
+      <label class="field">Nomor WhatsApp/telepon<input name="phone" placeholder="0812-0000-0000"></label>
+      <label class="field">NPWP<input name="npwp" placeholder="Boleh dikosongkan" maxlength="40" inputmode="numeric"></label>
+      <label class="field">Alamat<input name="address" placeholder="Jalan, kota, kode pos"></label>
+      <label class="field full">Catatan internal<textarea name="notes" placeholder="Preferensi pembayaran, nama PIC, atau informasi lain."></textarea></label>
+    </div>
+    <div class="actions"><a class="secondary" href="/customers">Batal</a><button class="primary">Simpan pelanggan</button></div>
+  </form>
+</AppLayout>

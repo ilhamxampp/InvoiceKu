@@ -1,0 +1,95 @@
+---
+import AppLayout from '../../layouts/AppLayout.astro';
+import ItemsEditor from '../../components/ItemsEditor.astro';
+import KeteranganInvoice from '../../components/KeteranganInvoice.astro';
+import PenerimaBaru from '../../components/PenerimaBaru.astro';
+import KirimSekali from '../../components/KirimSekali.astro';
+import { currentUser } from '../../lib/auth';
+import { listCustomers, addDays, isoDay, getOrganization, previewNumber, listBankAccounts } from '../../lib/db';
+const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
+const customers = listCustomers(user.organization_id);
+const preselect = Astro.url.searchParams.get('customer') || '';
+// Tempo bawaan mengikuti pengaturan bisnis yang sedang aktif.
+const tempo = Number(getOrganization(user.organization_id)?.payment_terms ?? 14) || 14;
+const terbit = isoDay();
+const due = addDays(new Date(), tempo);
+// Nomor hanya DILIHAT di sini, belum diambil: membuka form lalu membatalkannya tidak boleh
+// menghabiskan satu nomor dan meninggalkan lubang di urutan.
+const nomorUsulan = previewNumber(user.organization_id, 'invoice');
+const rekening = listBankAccounts(user.organization_id).filter((r: any) => r.active);
+// Penanda tangan bawaan diambil dari identitas bisnis, tapi tetap bisa diganti per invoice.
+const bisnis = getOrganization(user.organization_id);
+const ttdNama = (user as any).name || bisnis?.signer_name || '';
+const ttdJabatan = (user as any).job_title || bisnis?.signer_title || '';
+// Bisnis Non-PKP tidak boleh memungut PPN, jadi centangnya tidak ditawarkan sama sekali.
+const bolehPpn = bisnis?.tax_status !== 'non_pkp';
+---
+<AppLayout title="Invoice baru" user={user} current="invoices">
+  <div class="heading"><div><h1>Buat invoice</h1></div><a class="secondary" href="/invoices">Kembali</a></div>
+  <form class="card form-card" method="post" action="/api/invoices">
+    <KirimSekali />
+    <div class="form-grid">
+      <label class="field">Tanggal invoice
+        <input name="issueDate" type="date" value={terbit} required data-terbit>
+        <small class="bantu">Tanggal yang tercetak pada dokumen. Boleh mundur bila invoice dibuat belakangan.</small>
+      </label>
+      <label class="field">Lokasi <span class="muted">(opsional)</span>
+        <input name="lokasi" maxlength="60" value={(bisnis as any)?.lokasi_bawaan || ''} placeholder="mis. Sleman" data-lokasi>
+        <small class="bantu">Tercetak di antara tanggal tagihan dan jatuh tempo. Kosongkan bila tidak perlu.</small>
+      </label>
+      <label class="field">Jatuh tempo
+        <input name="dueDate" type="date" value={due} required data-tempo>
+        <small class="bantu">Otomatis {tempo} hari setelah tanggal invoice — ubah bila perlu.</small>
+      </label>
+
+      <PenerimaBaru customers={customers} preselect={preselect} label="Pelanggan" tampilkanEmail />
+      <label class="field">Nomor invoice
+        <input name="number" value={nomorUsulan} required maxlength="60" autocomplete="off" spellcheck="false">
+        <small class="bantu">Boleh ditimpa — isi nomor lanjutan dari pembukuan lama Anda.</small>
+      </label>
+      <label class="field">Rekening tujuan
+        <select name="bankAccountId">
+          {rekening.length === 0 && <option value="">Belum ada rekening</option>}
+          {rekening.map((r: any) => <option value={r.id}>{r.bank_name} · {r.account_number} — a.n. {r.account_holder}</option>)}
+        </select>
+        <small class="bantu">{rekening.length > 0 ? 'Rekening ini yang tercetak di invoice.' : <a class="link" href="/pengaturan">Tambahkan rekening di Pengaturan</a>}</small>
+      </label>
+      <div class="field full">Item tagihan<ItemsEditor ppnDefault={11} ppnAktif={false} ppnTersedia={bolehPpn} setTersedia terbilang /></div>
+      <label class="field">Kirim setelah dibuat
+        <span style="display:flex;align-items:center;gap:9px;min-height:43px"><input type="checkbox" name="sendNow" value="yes" checked> Tandai terkirim dan antrekan notifikasi</span>
+      </label>
+      <label class="field">Nama penanda tangan<input name="signerName" value={ttdNama} placeholder={bisnis?.name} maxlength="120"></label>
+      <label class="field">Jabatan penanda tangan<input name="signerTitle" value={ttdJabatan} placeholder="Direktur" maxlength="120"></label>
+      <label class="field full">Catatan untuk pelanggan<textarea name="notes" placeholder="Instruksi pembayaran atau ucapan terima kasih."></textarea></label>
+      <KeteranganInvoice org={user.organization_id} />
+    </div>
+    <div class="actions"><a class="secondary" href="/invoices">Batal</a><button class="primary">Simpan invoice</button></div>
+  </form>
+</AppLayout>
+
+<script is:inline define:vars={{ tempo }}>
+  (function () {
+    var terbit = document.querySelector('[data-terbit]');
+    var tempoBox = document.querySelector('[data-tempo]');
+    if (!terbit || !tempoBox) return;
+
+    // Jatuh tempo mengikuti tanggal invoice — SELAMA pengguna belum mengubahnya sendiri.
+    // Begitu ia mengetik tanggal jatuh tempo, pilihannya tidak boleh ditimpa lagi oleh
+    // perhitungan otomatis; itu tanggal yang sudah disepakati dengan pelanggan.
+    var disetelManual = false;
+    tempoBox.addEventListener('input', function () { disetelManual = true; });
+
+    terbit.addEventListener('change', function () {
+      if (disetelManual || !terbit.value) return;
+      var d = new Date(terbit.value + 'T00:00:00');
+      if (isNaN(d.getTime())) return;
+      d.setDate(d.getDate() + Number(tempo));
+      var p = function (n) { return String(n).padStart(2, '0'); };
+      tempoBox.value = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+    });
+  })();
+</script>
+<style>
+  .bantu{font-weight:400;font-size:11px;line-height:1.45;color:var(--muted)}
+  .bantu .link{font-size:11px}
+</style>

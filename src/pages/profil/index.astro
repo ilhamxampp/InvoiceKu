@@ -1,0 +1,98 @@
+---
+import AppLayout from '../../layouts/AppLayout.astro';
+import { currentUser } from '../../lib/auth';
+import { getUserById, getOrganization, akunBerSandiBawaan, listAudit } from '../../lib/db';
+import { dateTimeId } from '../../lib/format';
+const sesi = currentUser(Astro.request); if (!sesi) return Astro.redirect('/login');
+const user = getUserById(sesi.id);
+const perusahaan = getOrganization(sesi.organization_id);
+// Peringatan hanya relevan bila menyangkut akun yang sedang dibuka, bukan akun orang lain.
+const pakaiSandiBawaan = akunBerSandiBawaan().includes(user.email);
+const riwayat = listAudit(sesi.organization_id, 'user', sesi.id, 8);
+import { LABEL_PERAN as PERAN, boleh } from '../../lib/akses';
+import TabHalaman from '../../components/TabHalaman.astro';
+---
+<AppLayout title="Profil" user={sesi} current="pengaturan">
+  <div class="heading">
+    <div>
+      <h1>Profil saya</h1>
+      <p>Nama dan email yang Anda pakai untuk masuk, serta kata sandinya.</p>
+    </div>
+  <TabHalaman tabs={[
+    { label: 'Pengaturan perusahaan', href: '/pengaturan', aktif: false },
+    ...(boleh(user, 'integrasi.kelola') ? [{ label: 'Integrasi', href: '/pengaturan/integrasi', aktif: false }] : []),
+    { label: 'Profil saya', href: '/profil', aktif: true },
+    { label: 'Otomasi', href: '/automation', aktif: false },
+    { label: 'Arsip', href: '/arsip', aktif: false },
+  ]} />
+  </div>
+
+  <div class="profil-grid">
+    <section class="card form-card">
+      <div class="card-title" style="margin-bottom:5px">Identitas</div>
+      
+      <form method="post" action="/api/profil">
+        <div class="form-grid">
+          <label class="field">Nama<input name="name" value={user.name} required maxlength="120" autocomplete="name"></label>
+          <label class="field">Email<input name="email" type="email" value={user.email} required maxlength="160" autocomplete="username"></label>
+          <label class="field full">Jabatan
+            <input name="jobTitle" value={user.job_title || ''} maxlength="120" placeholder="Contoh: Direktur" autocomplete="organization-title">
+            <small class="bantu">Dipakai sebagai jabatan penanda tangan pada invoice yang Anda buat. Masih bisa diganti per dokumen.</small>
+          </label>
+        </div>
+        <div class="actions"><button class="primary">Simpan perubahan</button></div>
+      </form>
+    </section>
+
+    <section class="card form-card">
+      <div class="card-title" style="margin-bottom:5px">Ganti kata sandi {pakaiSandiBawaan && <span class="badge overdue" style="margin-left:6px;vertical-align:middle">masih bawaan</span>}</div>
+      
+      <form method="post" action="/api/profil/sandi">
+        <div class="form-grid">
+          <label class="field full">Kata sandi saat ini<input name="current" type="password" required autocomplete="current-password"></label>
+          <label class="field">Kata sandi baru<input name="next" type="password" required minlength="8" autocomplete="new-password"></label>
+          <label class="field">Ulangi kata sandi baru<input name="confirm" type="password" required minlength="8" autocomplete="new-password"></label>
+        </div>
+        <p class="muted" style="margin:12px 0 0;font-size:11px">Minimal 8 karakter.</p>
+        <div class="actions"><button class="primary">Ganti kata sandi</button></div>
+      </form>
+    </section>
+  </div>
+
+  <div class="profil-grid" style="margin-top:18px">
+    <section class="card">
+      <div class="card-head"><div class="card-title">Akses Anda</div></div>
+      <div class="panel-body">
+        <div class="row-line"><span>Peran</span><b>{PERAN[sesi.role] || sesi.role}</b></div>
+        <div class="row-line"><span>Bergabung</span><b>{dateTimeId(user.created_at)}</b></div>
+        <div class="row-line"><span>Perusahaan</span><b>{perusahaan?.name}</b></div>
+        
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><div class="card-title">Aktivitas akun</div></div>
+      <div class="panel-body">
+        {riwayat.length
+          ? riwayat.map((a: any) => (
+              <div class="row-line">
+                <span>{dateTimeId(a.created_at)}</span>
+                <b>{a.action === 'password_changed' ? 'Kata sandi diganti' : a.action === 'profile_updated' ? 'Profil diperbarui' : a.action}</b>
+              </div>
+            ))
+          : <p class="muted" style="margin:0;font-size:12px">Belum ada perubahan pada akun ini.</p>}
+      </div>
+    </section>
+  </div>
+</AppLayout>
+<style>
+.profil-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+.form-card{max-width:none}
+.panel-body{padding:0 21px 20px}
+.row-line{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line);font-size:12px}
+.row-line:first-child{border-top:0}
+.row-line>span{color:var(--muted);font-size:11px;white-space:nowrap}
+.row-line b{text-align:right;word-break:break-word}
+@media(max-width:1000px){.profil-grid{grid-template-columns:1fr}}
+.bantu{font-weight:400;font-size:11px;line-height:1.45;color:var(--muted)}
+</style>
