@@ -91,4 +91,3 @@ scripts/        seed data demo & unit test
 ## Tim
 
 Muhammad Ilham Razaq (24.12.3318) · Dini Evri Rahmalia (24.12.3235) · Fabellia Nurhasna Alya Susanto (24.12.3279)
-Dosen pengampu: Agung Nugroho, S.Kom., M.Kom — Universitas AMIKOM Yogyakarta, 2026/2027.
