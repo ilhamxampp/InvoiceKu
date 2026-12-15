@@ -144,12 +144,12 @@ import TabHalaman from '../../components/TabHalaman.astro';
       : <a class="link" href="/invoices?dihapus=1" data-tampil-dihapus>Tampilkan yang dihapus</a>}
   </div>
   {lihatDihapus && <div class="card" data-daftar-dihapus><div class="table-wrap"><table class="table">
-    <thead><tr><th>Nomor</th><th>Pelanggan</th><th>Terbit</th><th>Total</th><th>Dihapus</th><th></th></tr></thead>
+    <thead><tr><th>Nomor</th><th>Pelanggan</th><th>Terbit</th><th class="num">Total</th><th>Dihapus</th><th></th></tr></thead>
     <tbody>{terhapus.length ? terhapus.map((x) => (
       <tr data-invoice-dihapus={x.id}>
-        <td><b>{x.number}</b></td><td>{x.pelanggan}</td><td>{dateId(x.tanggal)}</td><td>{money(x.total)}</td>
-        <td>{dateId(x.deleted_at)}<div class="muted" style="font-size:11px">{x.dihapus_oleh || '—'}</div></td>
-        <td style="text-align:right">{bisaHapus && <form method="post" action={`/api/dokumen/invoice/${x.id}`} style="margin:0"><input type="hidden" name="action" value="pulihkan"><button class="link" style="border:0;background:none;padding:0" data-pulihkan={x.id}>Pulihkan</button></form>}</td>
+        <td class="tnum"><b>{x.number}</b></td><td>{x.pelanggan}</td><td class="tnum">{dateId(x.tanggal)}</td><td class="num">{money(x.total)}</td>
+        <td class="tnum">{dateId(x.deleted_at)}<div class="muted kecil">{x.dihapus_oleh || '—'}</div></td>
+        <td style="text-align:right">{bisaHapus && <form method="post" action={`/api/dokumen/invoice/${x.id}`} style="margin:0"><input type="hidden" name="action" value="pulihkan"><button class="link" data-pulihkan={x.id}>Pulihkan</button></form>}</td>
       </tr>
     )) : <tr><td colspan="6" class="empty">Tidak ada invoice yang dihapus.</td></tr>}</tbody>
   </table></div></div>}
@@ -158,26 +158,26 @@ import TabHalaman from '../../components/TabHalaman.astro';
       <th>Nomor</th><th>Pelanggan</th>
       {kolomUrut.map(([kolom, label]) => {
         const k = kepala(kolom);
-        return <th aria-sort={k.aktif ? (arah === 'asc' ? 'ascending' : 'descending') : undefined}><a class:list={['urut', k.aktif && 'urut-aktif']} href={k.href} data-urut={kolom}>{label}{k.tanda}</a></th>;
+        return <th class={kolom === 'total' || kolom === 'sisa' ? 'num' : undefined} aria-sort={k.aktif ? (arah === 'asc' ? 'ascending' : 'descending') : undefined}><a class:list={['urut', k.aktif && 'urut-aktif']} href={k.href} data-urut={kolom}>{label}{k.tanda}</a></th>;
       })}
       <th>Status</th><th></th>
     </tr></thead>
     <tbody>{invoices.length ? invoices.map((i) => (
       <tr>
-        <td><a class="link" href={`/invoices/${i.id}`}>{i.number}</a></td>
+        <td class="tnum"><a class="link" href={`/invoices/${i.id}`}>{i.number}</a></td>
         <td>{i.customer_name}</td>
-        <td>{dateId(i.issue_date)}</td>
-        <td>{dateId(i.due_date)}</td>
-        <td>{money(i.total)}</td>
-        <td><b>{money(i.balance)}</b></td>
+        <td class="tnum">{dateId(i.issue_date)}</td>
+        <td class="tnum">{dateId(i.due_date)}</td>
+        <td class="num">{money(i.total)}</td>
+        <td class="num"><b>{money(i.balance)}</b></td>
         <td>
           <span class={`badge ${statusInvoice(i).kelas}`}>{statusInvoice(i).label}</span>
         </td>
         <td style="text-align:right;white-space:nowrap">
           <a class="link" href={`/invoices/${i.id}/cetak`}>Cetak</a>
-          {pdfTersedia() && <a class="link" href={`/invoices/${i.id}/pdf`} style="margin-left:12px">PDF</a>}
-          {invoiceBisaDiubah(i) && <a class="link" href={`/invoices/${i.id}/edit`} style="margin-left:12px" data-edit-invoice>Edit</a>}
-          {bisaHapus && <button type="button" class="link link-bahaya" style="margin-left:12px" data-hapus-dokumen data-jenis="invoice" data-label="invoice" data-id={i.id} data-nomor={i.number} data-pelanggan={i.customer_name} data-tanggal={dateId(i.issue_date)} data-total={money(i.total)} data-peringatan={peringatanInvoice(i.id)}>Hapus</button>}
+          {pdfTersedia() && <a class="link" href={`/invoices/${i.id}/pdf`} style="margin-left:var(--space-3)">PDF</a>}
+          {invoiceBisaDiubah(i) && <a class="link" href={`/invoices/${i.id}/edit`} style="margin-left:var(--space-3)" data-edit-invoice>Edit</a>}
+          {bisaHapus && <button type="button" class="link link-bahaya" style="margin-left:var(--space-3)" data-hapus-dokumen data-jenis="invoice" data-label="invoice" data-id={i.id} data-nomor={i.number} data-pelanggan={i.customer_name} data-tanggal={dateId(i.issue_date)} data-total={money(i.total)} data-peringatan={peringatanInvoice(i.id)}>Hapus</button>}
           {invoiceBisaDibatalkan(i) && (
             <form method="post" action={`/api/invoices/${i.id}/cancel`} class="aksi-batal" data-batal-invoice={i.number}>
               <input type="hidden" name="back" value={kembali}>
@@ -194,59 +194,60 @@ import TabHalaman from '../../components/TabHalaman.astro';
   {bisaHapus && <DialogHapus />}
 </AppLayout>
 <style>
-  .saring-hapus{display:flex;justify-content:flex-end;margin:0 0 10px;font-size:12.5px}
-  .urut{color:inherit;text-decoration:none;white-space:nowrap}
-  .urut:hover{color:var(--brand)}
-  .urut-aktif{color:var(--brand)}
-  .cari-bar{display:flex;gap:9px;margin:-5px 0 14px;flex-wrap:wrap}
-  .cari-bar input{flex:1;min-width:0;min-height:42px;border:1px solid var(--line);border-radius:10px;padding:0 13px;background:var(--surface);outline:0}
-  .cari-bar input:focus{border-color:#aaa5f5;box-shadow:0 0 0 4px #5548e810}
-  .filters{display:flex;gap:7px;margin:0 0 12px;flex-wrap:wrap;align-items:center}
-  .filters .grup{font-size:10px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;color:var(--muted);margin-right:3px}
-  .filters a{padding:8px 11px;border-radius:9px;background:var(--surface);color:var(--muted);font-size:12px;font-weight:800}
-  .filters a.active,.filters a:hover{background:var(--brand-soft);color:var(--brand)}
-  .filters b{font-size:10px;opacity:.75}
+  /* Semua nilai dari src/styles/tokens.css. */
+  .cari-bar{display:flex;gap:var(--space-2);margin:0 0 var(--space-4);flex-wrap:wrap}
+  .cari-bar input{flex:1;min-width:0;min-height:var(--control-h);padding:0 var(--space-3);border:var(--border-width) solid var(--color-border-strong);border-radius:var(--radius-control);background:var(--color-surface);color:var(--color-text);font-size:var(--text-sm);outline:0}
+  .cari-bar input::placeholder{color:var(--color-text-tertiary)}
+  .cari-bar input:focus{border-color:var(--color-accent);outline:var(--focus-width) solid var(--color-accent);outline-offset:-1px}
 
-  .periode-bar{gap:8px}
-  .periode-cepat{display:flex;gap:7px}
-  .periode-form{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
-  .periode-form input{min-height:36px;border:1px solid var(--line);border-radius:9px;padding:0 10px;background:var(--surface);outline:0;font-size:12px}
-  .periode-form input:focus{border-color:#aaa5f5;box-shadow:0 0 0 3px #5548e810}
-  .periode-form label{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:800;color:var(--muted)}
-  .periode-form .secondary{min-height:36px;padding:0 12px;font-size:12px}
-  .periode-form .sd,.periode-form .tgl-kata{font-size:12px;font-weight:800;color:var(--muted)}
-  .periode-form :global(.input-tgl){width:150px}
-  .periode-form :global(.input-tgl input[type=text]){min-height:36px;border:1px solid var(--line);border-radius:9px;padding-left:10px;background:var(--surface);color:var(--ink);outline:0;font-size:12px;font-weight:700}
-  .periode-form :global(.input-tgl input[type=text]:focus){border-color:#aaa5f5;box-shadow:0 0 0 3px #5548e810}
+  /* Tiga baris penyaring dibaca sebagai satu kelompok: jarak di dalamnya 8, di luarnya 16–24. */
+  .filters{display:flex;gap:var(--space-2);margin:0 0 var(--space-2);flex-wrap:wrap;align-items:center}
+  .filters .grup{flex:none;width:96px;font-size:var(--text-xs);font-weight:var(--weight-medium);letter-spacing:var(--tracking-caps);text-transform:uppercase;color:var(--color-text-tertiary)}
+  .filters a{display:inline-flex;align-items:center;gap:var(--space-2);min-height:var(--control-h-sm);padding:0 var(--space-3);border:var(--border-width) solid var(--color-border);border-radius:var(--radius-control);background:var(--color-surface);color:var(--color-text-secondary);font-size:var(--text-sm);font-weight:var(--weight-regular)}
+  .filters a:hover{border-color:var(--color-border-strong);color:var(--color-text)}
+  .filters a.active{border-color:var(--color-accent-subtle);background:var(--color-accent-subtle);color:var(--color-accent);font-weight:var(--weight-medium)}
+  .filters b{font-size:var(--text-xs);font-weight:var(--weight-medium);font-variant-numeric:tabular-nums;color:var(--color-text-tertiary)}
+  .filters a.active b{color:inherit}
 
-  @media(max-width:640px){.cari-bar button,.cari-bar .secondary{flex:1}
-    /* Ponsel: judul baris di atas, lalu setiap kontrol satu baris penuh supaya tidak bertumpuk. */
-    .periode-bar{display:grid;grid-template-columns:1fr;gap:8px;padding:12px;background:var(--surface);border-radius:12px}
-    .periode-bar .grup{margin:0}
-    .periode-cepat a{flex:1;text-align:center;background:var(--surface-3)}
-    .periode-form{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center}
-    .periode-form label{display:block;min-width:0}
-    .periode-form label{font-size:0}
-    .periode-form input{width:100%;min-width:0;min-height:42px;font-size:14px}
+  .periode-cepat{display:flex;gap:var(--space-2)}
+  .periode-form{display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap}
+  .periode-form :global(input.input-tgl){width:160px;min-height:var(--control-h-sm);padding:0 var(--space-2);border:var(--border-width) solid var(--color-border-strong);border-radius:var(--radius-control);background:var(--color-surface);color:var(--color-text);font-size:var(--text-sm);font-variant-numeric:tabular-nums;outline:0}
+  .periode-form :global(input.input-tgl:focus){border-color:var(--color-accent);outline:var(--focus-width) solid var(--color-accent);outline-offset:-1px}
+  .periode-form .secondary{min-height:var(--control-h-sm);padding:0 var(--space-3)}
+  .periode-form .sd,.periode-form .tgl-kata{font-size:var(--text-xs);color:var(--color-text-tertiary)}
+
+  .saring-hapus{display:flex;justify-content:flex-end;margin:var(--space-4) 0 var(--space-2)}
+  .saring-hapus .link{font-size:var(--text-xs)}
+
+  .urut{color:inherit;white-space:nowrap}
+  .urut:hover,.urut-aktif{color:var(--color-text)}
+
+  .aksi-batal{display:inline;margin-left:var(--space-3)}
+  .link-bahaya{border:0;background:none;padding:0;font:inherit;color:var(--color-danger);cursor:pointer}
+
+  @media(max-width:640px){
+    .cari-bar input{flex-basis:100%}
+    .cari-bar button,.cari-bar .secondary{flex:1}
+    /* Ponsel: label di atas, setiap kontrol satu baris penuh supaya tidak bertumpuk. */
+    .periode-bar{display:grid;grid-template-columns:1fr;gap:var(--space-2);margin-bottom:var(--space-3)}
+    .periode-cepat a{flex:1;justify-content:center}
+    .periode-form{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:var(--space-2)}
+    .periode-form :global(input.input-tgl){width:100%;min-width:0;min-height:var(--control-h)}
     .periode-form .tgl-kata{display:none}
-    .periode-form :global(.input-tgl){width:100%}
-    .periode-form :global(.input-tgl input[type=text]){min-height:42px;font-size:14px}
-    .periode-form .secondary{min-height:42px;grid-column:1/-1}
-    /* Baris Status dan Jatuh tempo tetap satu baris; tombolnya digeser ke samping, bukan turun bertumpuk. */
-    .filters:not(.periode-bar){flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-right:-15px;padding-right:15px}
+    .periode-form .secondary{min-height:var(--control-h);grid-column:1/-1}
+    /* Baris Status dan Jatuh tempo tetap satu baris; digeser ke samping di dalam barisnya sendiri. */
+    .filters:not(.periode-bar){flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-right:calc(-1 * var(--space-4));padding-right:var(--space-4)}
     .filters:not(.periode-bar)::-webkit-scrollbar{display:none}
     .filters:not(.periode-bar) a,.filters .grup{flex:none;white-space:nowrap}
-    /* Tanggal dan nominal tidak dipatahkan; tabel sudah bisa digeser ke samping. */
-    .table td{white-space:nowrap}}
-  /* HP sangat sempit: dua kolom tanggal saja (tanpa "s/d") supaya angkanya tidak tertutup ikon. */
+    .filters:not(.periode-bar) .grup{width:auto;margin-right:var(--space-1)}
+    /* Tanggal dan nominal tidak dipatahkan; tabel digeser di dalam .table-wrap. */
+    .table td{white-space:nowrap}
+  }
+  /* HP sangat sempit: dua kolom tanggal saja (tanpa "s/d"). */
   @media(max-width:380px){
     .periode-form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
     .periode-form .sd{display:none}
-    .periode-form :global(.input-tgl input[type=text]){font-size:13px;padding-left:9px;padding-right:30px}
-    .periode-form :global(.input-tgl-kal){width:26px;right:2px}
   }
-  .aksi-batal{display:inline;margin-left:12px}
-  .link-bahaya{border:0;background:none;padding:0;font:inherit;color:var(--red);cursor:pointer}
 </style>
 <script>
   // Membatalkan tidak bisa diurungkan: minta konfirmasi dengan menyebut nomornya.

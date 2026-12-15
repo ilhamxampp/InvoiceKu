@@ -25,14 +25,14 @@ const status = aktif?.tax_status === 'non_pkp' ? 'Non-PKP' : 'PKP';
     { label: 'Arsip', href: '/arsip', aktif: false },
   ]} />
 
-  <div class="card" style="margin-top:4px">
+  <div class="card" style="margin-top:var(--space-1)">
     <div class="card-head"><div class="card-title">Rekening tujuan transfer</div></div>
     <div class="table-wrap"><table class="table">
       <thead><tr><th>Bank</th><th>Nomor rekening</th><th>Atas nama</th><th>Dipakai</th><th>Status</th><th></th></tr></thead>
       <tbody>{rekening.length ? rekening.map((r) => (
         <tr>
           <td><b>{r.bank_name}</b></td>
-          <td><code style="font-size:12px">{r.account_number}</code></td>
+          <td class="tnum">{r.account_number}</td>
           <td>{r.account_holder}</td>
           <td class="muted">{r.invoice_count} invoice</td>
           <td>{r.active ? <span class="badge paid">Aktif</span> : <span class="badge draft">Nonaktif</span>}</td>
@@ -40,7 +40,7 @@ const status = aktif?.tax_status === 'non_pkp' ? 'Non-PKP' : 'PKP';
             {ubahOperasional && (
               <form method="post" action={`/api/bank-accounts/${r.id}`}>
                 <input type="hidden" name="action" value={r.active ? 'pause' : 'activate'}>
-                <button class="link" style="border:0;background:none;padding:0">{r.active ? 'Nonaktifkan' : 'Aktifkan'}</button>
+                <button class="link">{r.active ? 'Nonaktifkan' : 'Aktifkan'}</button>
               </form>
             )}
           </td>
@@ -48,12 +48,12 @@ const status = aktif?.tax_status === 'non_pkp' ? 'Non-PKP' : 'PKP';
       )) : <tr><td colspan="6" class="empty">Belum ada rekening.</td></tr>}</tbody>
     </table></div>
     {ubahOperasional && (
-      <div style="padding:18px 21px 21px;border-top:1px solid var(--line)">
+      <div style="padding:var(--space-4) var(--space-5) var(--space-5);border-top:var(--border-width) solid var(--color-border)">
         <form method="post" action="/api/bank-accounts">
           <input type="hidden" name="back" value="/pengaturan">
           <div class="rek-grid">
             <label class="field">Nama bank<input name="bankName" required placeholder="Bank Mandiri"></label>
-            <label class="field">Nomor rekening<input name="accountNumber" required placeholder="000-111-2222" inputmode="numeric"></label>
+            <label class="field">Nomor rekening<input name="accountNumber" required placeholder="000-000-0000" inputmode="numeric"></label>
             <label class="field">Atas nama<input name="accountHolder" required placeholder={aktif?.name}></label>
             <button class="primary">Tambah rekening</button>
           </div>
@@ -64,7 +64,7 @@ const status = aktif?.tax_status === 'non_pkp' ? 'Non-PKP' : 'PKP';
 
   <div class="two-col">
     <div class="card form-card">
-      <div class="card-title" style="margin-bottom:16px">Kop perusahaan</div>
+      <div class="card-title" style="margin-bottom:var(--space-4)">Kop perusahaan</div>
       <div class="kop-pratinjau">
         <div class="kop-kertas"><KopSurat org={aktif} variant="dokumen" /></div>
       </div>
@@ -77,7 +77,7 @@ const status = aktif?.tax_status === 'non_pkp' ? 'Non-PKP' : 'PKP';
             <label class="field">Singkatan perusahaan <span class="muted">(opsional)</span><input name="singkatan" maxlength="12" value={(aktif as any)?.singkatan || ''} placeholder="mis. PCS" data-singkatan><small class="muted">Untuk tempat sempit (menu, pemilih, lencana). Dokumen resmi tetap memakai nama lengkap.</small></label>
             <label class="field">Zona waktu perusahaan<select name="zona" data-zona-perusahaan>{PILIHAN_ZONA.map((z) => <option value={z.zona} selected={((aktif as any)?.zona || 'Asia/Jakarta') === z.zona}>{z.label}</option>)}</select><small class="muted">Acuan tanggal dokumen & laporan.</small></label>
             <label class="field">Email<input name="email" type="email" value={aktif?.email || ''} placeholder="tagihan@contoh.test"></label>
-            <label class="field">Telepon<input name="phone" value={aktif?.phone || ''} placeholder="021-555-0100"></label>
+            <label class="field">Telepon<input name="phone" value={aktif?.phone || ''} placeholder="000-000-0000"></label>
             <label class="field full">Alamat<textarea name="address" placeholder="Jalan, kota, kode pos">{aktif?.address || ''}</textarea></label>
 
             <div class="field full">Logo
@@ -118,7 +118,7 @@ const status = aktif?.tax_status === 'non_pkp' ? 'Non-PKP' : 'PKP';
     </div>
 
     <div class="card form-card">
-      <div class="card-title" style="margin-bottom:16px">Operasional</div>
+      <div class="card-title" style="margin-bottom:var(--space-4)">Operasional</div>
       {ubahOperasional ? (
         <form method="post" action={`/api/organizations/${aktif?.id}`}>
           <input type="hidden" name="action" value="operasional">
@@ -147,20 +147,20 @@ const status = aktif?.tax_status === 'non_pkp' ? 'Non-PKP' : 'PKP';
   </div>
 </AppLayout>
 <style>
-  .rek-grid{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:13px;align-items:end}
-  .rek-grid .primary{min-height:43px;white-space:nowrap}
+  .rek-grid{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:var(--space-3);align-items:end}
+  .rek-grid .primary{min-height:var(--control-h);white-space:nowrap}
   @media(max-width:900px){.rek-grid{grid-template-columns:minmax(0,1fr)}}
-  .kop-pratinjau{margin-bottom:20px}
-  .kop-kertas{padding:16px 18px 4px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
-  .logo-baris{display:flex;align-items:flex-start;gap:14px;margin-top:7px;font-weight:400}
-  .logo-kini{width:78px;height:60px;object-fit:contain;border:1px solid var(--line);border-radius:10px;padding:6px;background:var(--surface);flex:none}
-  .logo-kosong{width:78px;height:60px;display:grid;place-items:center;text-align:center;border:1px dashed var(--line);border-radius:10px;color:var(--muted);font-size:10px;font-weight:700;line-height:1.35;flex:none}
-  .logo-isi{min-width:0;display:grid;gap:7px}
-  .logo-isi input[type=file]{font-size:12px;max-width:100%}
-  .logo-isi .muted{margin:0;font-size:11px;line-height:1.5}
-  .hapus{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:var(--red)}
-  .hapus input{width:15px;height:15px}
-  .baca .row-line{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:12px}
+  .kop-pratinjau{margin-bottom:var(--space-5)}
+  .kop-kertas{padding:var(--space-4) var(--space-4) var(--space-1);border:var(--border-width) solid var(--color-border);border-radius:var(--radius-card);background:var(--color-surface)}
+  .logo-baris{display:flex;align-items:flex-start;gap:var(--space-4);margin-top:var(--space-2);font-weight:var(--weight-regular)}
+  .logo-kini{width:80px;height:64px;object-fit:contain;border:var(--border-width) solid var(--color-border);border-radius:var(--radius-control);padding:var(--space-2);background:var(--color-surface);flex:none}
+  .logo-kosong{width:80px;height:64px;display:grid;place-items:center;text-align:center;border:var(--border-width) dashed var(--color-border-strong);border-radius:var(--radius-control);color:var(--color-text-tertiary);font-size:var(--text-xs);font-weight:var(--weight-regular);line-height:var(--leading-heading);flex:none}
+  .logo-isi{min-width:0;display:grid;gap:var(--space-2)}
+  .logo-isi input[type=file]{font-size:var(--text-xs);max-width:100%}
+  .logo-isi .muted{margin:0;font-size:var(--text-xs);line-height:var(--leading-body)}
+  .hapus{display:flex;align-items:center;gap:var(--space-2);font-size:var(--text-xs);font-weight:var(--weight-medium);color:var(--color-danger)}
+  .hapus input{width:16px;height:16px;accent-color:var(--color-danger)}
+  .baca .row-line{display:flex;justify-content:space-between;gap:var(--space-3);padding:var(--space-3) 0;border-top:var(--border-width) solid var(--color-border);font-size:var(--text-sm)}
   .baca .row-line:first-child{border-top:0}
-  .baca .row-line span{color:var(--muted)}
-  .two-col{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;margin-top:18px;align-items:start}.two-col .form-card{max-width:none}@media(max-width:1000px){.two-col{grid-template-columns:minmax(0,1fr)}}</style>
+  .baca .row-line span{color:var(--color-text-secondary)}
+  .two-col{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--space-5);margin-top:var(--space-5);align-items:start}.two-col .form-card{max-width:none}@media(max-width:1000px){.two-col{grid-template-columns:minmax(0,1fr)}}</style>

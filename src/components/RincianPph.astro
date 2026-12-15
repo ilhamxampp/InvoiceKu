@@ -93,17 +93,17 @@ const { nominal = '', adaJasa = true, ikutPilihan = false } = Astro.props;
 </script>
 
 <style>
-  .pph{display:grid;gap:12px}
+  .pph{display:grid;gap:var(--space-3)}
   .pph .field{margin:0}
-  .pph-potongan{display:grid;gap:7px}
+  .pph-potongan{display:grid;gap:var(--space-2)}
   .pph-potongan[hidden]{display:none}
-  .pph-mode{display:flex;gap:8px 14px;flex-wrap:wrap;font-weight:600}
-  .pph-mode label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
-  .pph-mode input{width:15px;height:15px;min-height:0}
-  .pph-isi{display:flex;align-items:center;gap:8px}
+  .pph-mode{display:flex;gap:var(--space-2) var(--space-4);flex-wrap:wrap;font-size:var(--text-sm);font-weight:var(--weight-regular);color:var(--color-text)}
+  .pph-mode label{display:inline-flex;align-items:center;gap:var(--space-2);cursor:pointer}
+  .pph-mode input{width:16px;height:16px;min-height:0;accent-color:var(--color-accent)}
+  .pph-isi{display:flex;align-items:center;gap:var(--space-2)}
   .pph-isi[hidden]{display:none}
   .pph-isi input{flex:1;min-width:0}
-  .pph-isi [data-rate]{flex:0 0 78px;text-align:right}
-  .pph-isi b{margin-left:auto;white-space:nowrap}
-  .pph-diterima{display:block;padding:10px 12px;border-radius:10px;background:var(--green-soft,#e8f8f1);color:var(--green,#078d63);font:800 17px 'Plus Jakarta Sans',sans-serif;font-variant-numeric:tabular-nums}
+  .pph-isi [data-rate]{flex:0 0 80px;text-align:right;font-variant-numeric:tabular-nums}
+  .pph-isi b{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .pph-diterima{display:block;padding:var(--space-3);border-radius:var(--radius-control);background:var(--color-success-bg);color:var(--color-success);font-size:var(--text-md);font-weight:var(--weight-semibold);line-height:var(--leading-heading);font-variant-numeric:tabular-nums}
 </style>

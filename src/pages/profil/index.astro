@@ -29,7 +29,7 @@ import TabHalaman from '../../components/TabHalaman.astro';
 
   <div class="profil-grid">
     <section class="card form-card">
-      <div class="card-title" style="margin-bottom:5px">Identitas</div>
+      <div class="card-title" style="margin-bottom:var(--space-1)">Identitas</div>
       
       <form method="post" action="/api/profil">
         <div class="form-grid">
@@ -45,7 +45,7 @@ import TabHalaman from '../../components/TabHalaman.astro';
     </section>
 
     <section class="card form-card">
-      <div class="card-title" style="margin-bottom:5px">Ganti kata sandi {pakaiSandiBawaan && <span class="badge overdue" style="margin-left:6px;vertical-align:middle">masih bawaan</span>}</div>
+      <div class="card-title" style="margin-bottom:var(--space-1)">Ganti kata sandi {pakaiSandiBawaan && <span class="badge overdue" style="margin-left:var(--space-2);vertical-align:middle">masih bawaan</span>}</div>
       
       <form method="post" action="/api/profil/sandi">
         <div class="form-grid">
@@ -53,13 +53,13 @@ import TabHalaman from '../../components/TabHalaman.astro';
           <label class="field">Kata sandi baru<input name="next" type="password" required minlength="8" autocomplete="new-password"></label>
           <label class="field">Ulangi kata sandi baru<input name="confirm" type="password" required minlength="8" autocomplete="new-password"></label>
         </div>
-        <p class="muted" style="margin:12px 0 0;font-size:11px">Minimal 8 karakter.</p>
+        <p class="muted kecil" style="margin:var(--space-3) 0 0">Minimal 8 karakter.</p>
         <div class="actions"><button class="primary">Ganti kata sandi</button></div>
       </form>
     </section>
   </div>
 
-  <div class="profil-grid" style="margin-top:18px">
+  <div class="profil-grid" style="margin-top:var(--space-4)">
     <section class="card">
       <div class="card-head"><div class="card-title">Akses Anda</div></div>
       <div class="panel-body">
@@ -80,19 +80,19 @@ import TabHalaman from '../../components/TabHalaman.astro';
                 <b>{a.action === 'password_changed' ? 'Kata sandi diganti' : a.action === 'profile_updated' ? 'Profil diperbarui' : a.action}</b>
               </div>
             ))
-          : <p class="muted" style="margin:0;font-size:12px">Belum ada perubahan pada akun ini.</p>}
+          : <p class="muted kecil" style="margin:0">Belum ada perubahan pada akun ini.</p>}
       </div>
     </section>
   </div>
 </AppLayout>
 <style>
-.profil-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+.profil-grid{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-5);align-items:start}
 .form-card{max-width:none}
-.panel-body{padding:0 21px 20px}
-.row-line{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line);font-size:12px}
+.panel-body{padding:0 var(--space-4) var(--space-4)}
+.row-line{display:flex;justify-content:space-between;align-items:center;gap:var(--space-3);padding:var(--space-3) 0;border-top:var(--border-width) solid var(--color-border);font-size:var(--text-sm)}
 .row-line:first-child{border-top:0}
-.row-line>span{color:var(--muted);font-size:11px;white-space:nowrap}
+.row-line>span{color:var(--color-text-secondary);font-size:var(--text-xs);white-space:nowrap}
 .row-line b{text-align:right;word-break:break-word}
 @media(max-width:1000px){.profil-grid{grid-template-columns:1fr}}
-.bantu{font-weight:400;font-size:11px;line-height:1.45;color:var(--muted)}
+.bantu{font-weight:var(--weight-regular);font-size:var(--text-xs);line-height:var(--leading-body);color:var(--color-text-secondary)}
 </style>

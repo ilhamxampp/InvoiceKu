@@ -38,10 +38,11 @@ const satuanDari = (u?: string | null): readonly string[] => (u && !SATUAN.inclu
 const barisUraian = (t: string) => Math.max(2, t.split(String.fromCharCode(10)).length);
 // Uraian boleh beberapa baris: baris pertama judul, sisanya detail spesifikasi.
 const CONTOH_URAIAN = ['Hosting unlimited', '- 2 core CPU'].join(String.fromCharCode(10));
+import Ikon from './Ikon.astro';
 ---
 <div class="items" data-items>
   <div class="items-head">
-    <span>Deskripsi</span><span>Kategori</span><span>Qty</span><span>Satuan</span><span>Harga satuan</span><span style="text-align:right">Jumlah</span><span></span>
+    <span>Deskripsi</span><span>Kategori</span><span>Qty</span><span>Satuan</span><span>Harga satuan</span><span class="num">Jumlah</span><span></span>
   </div>
   <div data-rows>
     {susunan.map((b) => 'grup' in b ? (
@@ -49,9 +50,9 @@ const CONTOH_URAIAN = ['Hosting unlimited', '- 2 core CPU'].join(String.fromChar
         <input class="grup-judul" value={b.grup} placeholder="Judul grup, mis. Accessories" maxlength="200" aria-label="Judul grup" data-judul-grup>
         <span class="grup-sub" title="Jasa dikumpulkan terpisah di bagian Jasa paling bawah">Sub Total barang <b data-grup-subtotal>Rp 0</b></span>
         <div class="row-aksi">
-          <button type="button" data-naik aria-label="Naikkan grup">↑</button>
-          <button type="button" data-turun aria-label="Turunkan grup">↓</button>
-          <button type="button" class="row-drop" data-hapus-grup aria-label="Hapus judul grup">×</button>
+          <button type="button" data-naik aria-label="Naikkan grup"><Ikon nama="naik" /></button>
+          <button type="button" data-turun aria-label="Turunkan grup"><Ikon nama="turun" /></button>
+          <button type="button" class="row-drop" data-hapus-grup aria-label="Hapus judul grup"><Ikon nama="tutup" /></button>
         </div>
       </div>
     ) : (
@@ -79,9 +80,9 @@ const CONTOH_URAIAN = ['Hosting unlimited', '- 2 core CPU'].join(String.fromChar
       </label>
       <span class="line-total" data-line>Rp 0</span>
       <div class="row-aksi">
-        <button type="button" data-naik aria-label="Naikkan item">↑</button>
-        <button type="button" data-turun aria-label="Turunkan item">↓</button>
-        <button type="button" class="row-drop" data-remove aria-label="Hapus baris">×</button>
+        <button type="button" data-naik aria-label="Naikkan item"><Ikon nama="naik" /></button>
+        <button type="button" data-turun aria-label="Turunkan item"><Ikon nama="turun" /></button>
+        <button type="button" class="row-drop" data-remove aria-label="Hapus baris"><Ikon nama="tutup" /></button>
       </div>
     </div>
     ))}
@@ -91,9 +92,9 @@ const CONTOH_URAIAN = ['Hosting unlimited', '- 2 core CPU'].join(String.fromChar
       <input class="grup-judul" placeholder="Judul grup, mis. Accessories" maxlength="200" aria-label="Judul grup" data-judul-grup>
       <span class="grup-sub" title="Jasa dikumpulkan terpisah di bagian Jasa paling bawah">Sub Total barang <b data-grup-subtotal>Rp 0</b></span>
       <div class="row-aksi">
-        <button type="button" data-naik aria-label="Naikkan grup">↑</button>
-        <button type="button" data-turun aria-label="Turunkan grup">↓</button>
-        <button type="button" class="row-drop" data-hapus-grup aria-label="Hapus judul grup">×</button>
+        <button type="button" data-naik aria-label="Naikkan grup"><Ikon nama="naik" /></button>
+        <button type="button" data-turun aria-label="Turunkan grup"><Ikon nama="turun" /></button>
+        <button type="button" class="row-drop" data-hapus-grup aria-label="Hapus judul grup"><Ikon nama="tutup" /></button>
       </div>
     </div>
   </template>
@@ -312,43 +313,46 @@ const CONTOH_URAIAN = ['Hosting unlimited', '- 2 core CPU'].join(String.fromChar
 <style>
   /* Nama kolom di dalam baris: tersembunyi selama baris kepala tabel masih terlihat. */
   .sel{display:block;min-width:0}
-  .sel textarea{display:block;width:100%;min-height:64px;resize:vertical;line-height:1.45;padding:9px 11px;border:1px solid var(--line);border-radius:9px;font:inherit;overflow:hidden}
+  .sel textarea{display:block;width:100%;min-height:64px;resize:vertical;line-height:var(--leading-body);padding:var(--space-2) var(--space-3);border:var(--border-width) solid var(--color-border-strong);border-radius:var(--radius-control);background:var(--color-surface);color:var(--color-text);font:inherit;overflow:hidden;outline:0}
+  .sel textarea:focus{border-color:var(--color-accent);outline:var(--focus-width) solid var(--color-accent);outline-offset:-1px}
   .sel>span{display:none}
-  .row-aksi{display:flex;gap:3px;justify-content:flex-end}
-  .row-aksi button{width:22px;height:30px;padding:0;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--ink-2);font-size:12px;line-height:1;cursor:pointer}
-  .row-aksi button:hover{background:var(--surface-3);color:var(--brand)}
-  .row-aksi .row-drop{color:var(--red)}
-  .grup-row{display:flex;align-items:center;gap:10px;padding:10px 12px;border-top:1px solid var(--line);background:var(--brand-soft)}
-  .grup-judul{flex:1;min-width:0;min-height:38px;border:1px solid var(--line);border-radius:9px;padding:0 11px;font:inherit;font-weight:800;background:var(--surface)}
-  .grup-sub{font-size:12px;color:var(--ink-2);white-space:nowrap}
-  .grup-sub b{color:var(--ink)}
-  .ppn-switch{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:800;color:var(--ink-2);white-space:nowrap}
-  .ppn-switch input{width:16px;height:16px}
-  .jumlah-set input{width:64px;height:34px;padding:0 8px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink);font:inherit;font-weight:700;text-align:center}
-  .ket-set{display:block;font-size:10.5px;font-weight:500;color:var(--muted)}
-  .ppn-rate{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:800;color:var(--ink-2)}
-  .ppn-rate input{width:72px;min-height:38px;border:1px solid var(--line);border-radius:9px;padding:0 9px;font:inherit;text-align:right}
+  .row-aksi{display:flex;gap:var(--space-1);justify-content:flex-end}
+  .row-aksi button{width:24px;height:var(--control-h-sm);display:inline-grid;place-items:center;padding:0;border:var(--border-width) solid var(--color-border);border-radius:var(--radius-control);background:var(--color-surface);color:var(--color-text-secondary);cursor:pointer}
+  .row-aksi :global(.ikon){width:14px;height:14px}
+  .row-aksi button:hover{background:var(--color-surface-subtle);color:var(--color-text)}
+  .row-aksi .row-drop{color:var(--color-text-tertiary)}
+  .row-aksi .row-drop:hover{background:var(--color-danger-bg);color:var(--color-danger)}
+  .grup-row{display:flex;align-items:center;gap:var(--space-3);padding:var(--space-3) var(--space-3);border-top:var(--border-width) solid var(--color-border);background:var(--color-surface-subtle)}
+  .grup-judul{flex:1;min-width:0;min-height:var(--control-h);border:var(--border-width) solid var(--color-border-strong);color:var(--color-text);outline:0;border-radius:var(--radius-control);padding:0 var(--space-3);font:inherit;font-weight:var(--weight-medium);background:var(--color-surface)}
+  .grup-sub{font-size:var(--text-xs);color:var(--color-text-secondary);white-space:nowrap}
+  .grup-sub b{color:var(--color-text)}
+  .ppn-switch{display:inline-flex;align-items:center;gap:var(--space-2);font-size:var(--text-xs);font-weight:var(--weight-medium);color:var(--color-text-secondary);white-space:nowrap}
+  .ppn-switch input{width:16px;height:16px;accent-color:var(--color-accent)}
+  .jumlah-set input{width:64px;height:var(--control-h-sm);padding:0 var(--space-2);border:var(--border-width) solid var(--color-border-strong);border-radius:var(--radius-control);background:var(--color-surface);color:var(--color-text);font:inherit;font-weight:var(--weight-medium);text-align:center}
+  .ket-set{display:block;font-size:var(--text-xs);font-weight:var(--weight-regular);color:var(--color-text-secondary)}
+  .ppn-rate{display:inline-flex;align-items:center;gap:var(--space-1);font-size:var(--text-xs);font-weight:var(--weight-medium);color:var(--color-text-secondary)}
+  .ppn-rate input{width:72px;min-height:var(--control-h);border:var(--border-width) solid var(--color-border-strong);background:var(--color-surface);color:var(--color-text);border-radius:var(--radius-control);padding:0 var(--space-2);font:inherit;text-align:right}
   .ppn-rate[hidden]{display:none}
-  .items-foot .kiri{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-  .ppn-mati{font-size:11.5px;font-weight:700;color:var(--muted);line-height:1.4}
+  .items-foot .kiri{display:flex;align-items:center;gap:var(--space-4);flex-wrap:wrap}
+  .ppn-mati{font-size:var(--text-xs);font-weight:var(--weight-regular);color:var(--color-text-secondary);line-height:var(--leading-body)}
   .sum{min-width:0}
-  .sum .pisah{border-top:1px solid var(--line);margin-top:4px;padding-top:6px}
-  .terbilang-editor{margin-top:6px;font-size:12px;font-style:italic;font-weight:700;color:var(--ink-2);text-align:right;line-height:1.4;overflow-wrap:anywhere}
-  .sum .grand{border-top:1px solid var(--line);margin-top:4px;padding-top:6px;color:var(--ink);font-weight:800;font-size:14px}
+  .sum .pisah{border-top:var(--border-width) solid var(--color-border);margin-top:var(--space-1);padding-top:var(--space-2)}
+  .terbilang-editor{margin-top:var(--space-2);font-size:var(--text-xs);font-style:italic;font-weight:var(--weight-regular);color:var(--color-text-secondary);text-align:right;line-height:var(--leading-body);overflow-wrap:anywhere}
+  .sum .grand{border-top:var(--border-width) solid var(--color-border);margin-top:var(--space-1);padding-top:var(--space-2);color:var(--color-text);font-weight:var(--weight-semibold);font-size:var(--text-sm)}
   .sum div[hidden]{display:none}
 
   /* Ponsel: baris kepala tabel hilang, jadi tiap kotak isian memakai namanya sendiri.
      Deskripsi dan jumlah memanjang penuh, sisanya berbagi dua kolom. */
   @media(max-width:640px){
-    .sel>span{display:block;font-size:10px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+    .sel>span{display:block;font-size:var(--text-xs);font-weight:var(--weight-medium);letter-spacing:var(--tracking-caps);text-transform:uppercase;color:var(--color-text-secondary);margin-bottom:var(--space-1)}
     .sel.uraian{grid-column:1/-1}
-    .items-foot .kiri{width:100%;flex-wrap:wrap;gap:11px}
-    .items-foot .add-row{width:100%;min-height:42px}
+    .items-foot .kiri{width:100%;flex-wrap:wrap;gap:var(--space-3)}
+    .items-foot .add-row{width:100%;min-height:var(--control-h)}
     .ppn-switch{flex:1}
-    .ppn-rate input{width:84px;min-height:42px}
+    .ppn-rate input{width:84px;min-height:var(--control-h)}
     /* Jumlah baris ikut diberi nama, dan tombol aksi dirapatkan ke kanan di bawahnya
        supaya tidak ada kotak menggantung sendirian di kiri. */
-    .line-total::before{content:'Jumlah';display:block;font-size:10px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+    .line-total::before{content:'Jumlah';display:block;font-size:var(--text-xs);font-weight:var(--weight-medium);letter-spacing:var(--tracking-caps);text-transform:uppercase;color:var(--color-text-secondary);margin-bottom:var(--space-1)}
     .row-aksi{justify-self:end}
     .grup-row{flex-wrap:wrap}
     .grup-judul{flex-basis:100%}

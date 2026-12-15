@@ -26,18 +26,18 @@ const bisaDikelola = (a: any) => a.id !== user.id && bisaDiberi.includes(a.role)
     { label: 'Profil saya', href: '/profil', aktif: false },
   ]} />
 
-  <div class="card" style="margin-top:4px">
+  <div class="card" style="margin-top:var(--space-1)">
     <div class="table-wrap"><table class="table">
       <thead><tr><th>Nama</th><th>Email</th><th>Role</th><th>Dibuat</th><th></th></tr></thead>
       <tbody>{anggota.map((a) => (
         <tr>
-          <td><b>{a.name}</b>{a.job_title && <div class="muted" style="font-size:11px;margin-top:3px">{a.job_title}</div>}</td>
+          <td><b>{a.name}</b>{a.job_title && <div class="sub">{a.job_title}</div>}</td>
           <td>{a.email}</td>
           <td>
             <span class="badge draft">{LABEL_PERAN[a.role] || a.role}</span>
-            {a.id === user.id && <span class="muted" style="font-size:11px;margin-left:6px">(Anda)</span>}
+            {a.id === user.id && <span class="muted kecil" style="margin-left:var(--space-2)">(Anda)</span>}
           </td>
-          <td class="muted">{dateId(a.created_at)}</td>
+          <td class="muted tnum">{dateId(a.created_at)}</td>
           <td style="text-align:right">
             {bisaDikelola(a) && (
               <details class="kelola">
@@ -63,8 +63,8 @@ const bisaDikelola = (a: any) => a.id !== user.id && bisaDiberi.includes(a.role)
     </table></div>
   </div>
 
-  <div class="card form-card" style="margin-top:18px;max-width:none">
-    <div class="card-title" style="margin-bottom:16px">Tambah pengguna</div>
+  <div class="card form-card" style="margin-top:var(--space-4);max-width:none">
+    <div class="card-title" style="margin-bottom:var(--space-4)">Tambah pengguna</div>
     <form method="post" action="/api/pengguna">
       <div class="form-grid">
         <label class="field">Nama<input name="name" required minlength="2"></label>
@@ -83,7 +83,7 @@ const bisaDikelola = (a: any) => a.id !== user.id && bisaDiberi.includes(a.role)
   .kelola{display:inline-block;text-align:left}
   .kelola summary{cursor:pointer;list-style:none;text-align:right}
   .kelola summary::-webkit-details-marker{display:none}
-  .kelola-form{display:grid;gap:10px;margin-top:10px;min-width:260px}
+  .kelola-form{display:grid;gap:var(--space-3);margin-top:var(--space-3);min-width:260px}
   .kelola-form .field{margin:0}
-  .kelola-aksi{display:flex;gap:8px;justify-content:flex-end}
+  .kelola-aksi{display:flex;gap:var(--space-2);justify-content:flex-end}
 </style>

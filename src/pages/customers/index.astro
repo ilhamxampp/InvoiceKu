@@ -21,13 +21,13 @@ import TabHalaman from '../../components/TabHalaman.astro';
     {cari && <a class="secondary" href="/customers">Bersihkan</a>}
   </form>
   <div class="card"><div class="table-wrap"><table class="table">
-    <thead><tr><th>Pelanggan</th><th>Kontak</th><th>Invoice</th><th>Piutang</th><th>Portal</th></tr></thead>
+    <thead><tr><th>Pelanggan</th><th>Kontak</th><th class="num">Invoice</th><th class="num">Piutang</th><th>Portal</th></tr></thead>
     <tbody>{customers.length ? customers.map((c) => (
       <tr>
-        <td><a class="link" href={`/customers/${c.id}`} style="font-size:14px">{c.name}</a><div class="muted" style="font-size:11px;margin-top:3px">{c.email || 'Belum ada email'}</div></td>
-        <td>{c.phone || '—'}</td>
-        <td>{c.invoice_count}</td>
-        <td><b>{money(c.outstanding)}</b></td>
+        <td><a class="link" href={`/customers/${c.id}`}>{c.name}</a><div class="sub">{c.email || 'Belum ada email'}</div></td>
+        <td class="tnum">{c.phone || '—'}</td>
+        <td class="num">{c.invoice_count}</td>
+        <td class="num"><b>{money(c.outstanding)}</b></td>
         <td><a class="link" href={`/portal/${c.portal_token}`} target="_blank" rel="noopener">Buka portal</a></td>
       </tr>
     )) : <tr><td colspan="5" class="empty">{cari ? `Tidak ada pelanggan yang cocok dengan "${cari}".` : 'Belum ada pelanggan.'}</td></tr>}</tbody>
@@ -35,8 +35,9 @@ import TabHalaman from '../../components/TabHalaman.astro';
 </AppLayout>
 
 <style>
-  .cari-bar{display:flex;gap:9px;margin:-5px 0 16px;flex-wrap:wrap}
-  .cari-bar input{flex:1;min-width:0;min-height:42px;border:1px solid var(--line);border-radius:10px;padding:0 13px;background:var(--surface);outline:0}
-  .cari-bar input:focus{border-color:#aaa5f5;box-shadow:0 0 0 4px #5548e810}
-  @media(max-width:640px){.cari-bar button,.cari-bar .secondary{flex:1}}
+  .cari-bar{display:flex;flex-wrap:wrap;gap:var(--space-2);margin:0 0 var(--space-4)}
+  .cari-bar input{flex:1;min-width:0;min-height:var(--control-h);padding:0 var(--space-3);border:var(--border-width) solid var(--color-border-strong);border-radius:var(--radius-control);background:var(--color-surface);color:var(--color-text);outline:0}
+  .cari-bar input::placeholder{color:var(--color-text-tertiary)}
+  .cari-bar input:focus{border-color:var(--color-accent);outline:var(--focus-width) solid var(--color-accent);outline-offset:-1px}
+  @media(max-width:640px){.cari-bar input{flex-basis:100%}.cari-bar button,.cari-bar .secondary{flex:1}}
 </style>

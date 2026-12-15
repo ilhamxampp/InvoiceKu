@@ -22,7 +22,7 @@ const sumberText: Record<string, string> = { overpayment: 'Kelebihan bayar', man
     <a class="secondary" href="/credits">Semua credit</a>
   </div>
 
-  {credit.notes && <div class="notice" style="margin-bottom:18px">{credit.notes}</div>}
+  {credit.notes && <div class="notice" style="margin-bottom:var(--space-4)">{credit.notes}</div>}
 
   <section class="ringkas">
     <article><span>Nilai credit</span><b>{money(credit.amount)}</b></article>
@@ -32,7 +32,7 @@ const sumberText: Record<string, string> = { overpayment: 'Kelebihan bayar', man
 
   <div class="two">
     <div class="card form-card">
-      <div class="card-title" style="margin-bottom:4px">Pakai untuk invoice</div>
+      <div class="card-title" style="margin-bottom:var(--space-1)">Pakai untuk invoice</div>
       
       {credit.balance <= 0 ? (
         <p class="muted">Saldo credit ini sudah habis terpakai.</p>
@@ -60,12 +60,12 @@ const sumberText: Record<string, string> = { overpayment: 'Kelebihan bayar', man
     <div class="card">
       <div class="card-head"><div><div class="card-title">Riwayat pemakaian</div></div></div>
       <div class="table-wrap"><table class="table">
-        <thead><tr><th>Invoice</th><th>Jumlah</th><th>Waktu</th></tr></thead>
+        <thead><tr><th>Invoice</th><th class="num">Jumlah</th><th>Waktu</th></tr></thead>
         <tbody>{riwayat.length ? riwayat.map((a) => (
           <tr>
-            <td><a class="link" href={`/invoices/${a.invoice_id}`}>{a.invoice_number}</a></td>
-            <td><b>{money(a.amount)}</b></td>
-            <td class="muted">{dateId(a.created_at)}</td>
+            <td class="tnum"><a class="link" href={`/invoices/${a.invoice_id}`}>{a.invoice_number}</a></td>
+            <td class="num"><b>{money(a.amount)}</b></td>
+            <td class="muted tnum">{dateId(a.created_at)}</td>
           </tr>
         )) : <tr><td colspan="3" class="empty">Credit ini belum pernah dipakai.</td></tr>}</tbody>
       </table></div>
@@ -73,12 +73,11 @@ const sumberText: Record<string, string> = { overpayment: 'Kelebihan bayar', man
   </div>
 </AppLayout>
 <style>
-  .ringkas{display:grid;grid-template-columns:repeat(3,1fr);gap:15px}
-  .ringkas article{padding:18px;background:var(--surface);border-radius:15px;box-shadow:var(--shadow);border-top:3px solid var(--brand)}
-  .ringkas article:nth-child(3){border-top-color:var(--green)}
-  .ringkas span{display:block;color:var(--muted);font-size:12px}
-  .ringkas b{display:block;margin:14px 0 0;font:800 21px 'Plus Jakarta Sans';letter-spacing:-.5px;font-variant-numeric:tabular-nums}
-  .two{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:18px;align-items:start}
+  .ringkas{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--space-4)}
+  .ringkas article{padding:var(--space-4);background:var(--color-surface);border:var(--border-width) solid var(--color-border);border-radius:var(--radius-card)}
+  .ringkas span,.ringkas small{display:block;font-size:var(--text-xs);color:var(--color-text-secondary)}
+  .ringkas b{display:block;margin:var(--space-2) 0 var(--space-1);font-size:var(--text-lg);font-weight:var(--weight-semibold);line-height:var(--leading-heading);font-variant-numeric:tabular-nums}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-5);margin-top:var(--space-5);align-items:start}
   .two .form-card{max-width:none}
   @media(max-width:1000px){.two{grid-template-columns:1fr}.ringkas{grid-template-columns:1fr}}
 </style>

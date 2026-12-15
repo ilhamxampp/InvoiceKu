@@ -29,7 +29,7 @@ const agingPeak = Math.max(1, ...agingRows.map((r) => r.value));
     <label class="field">Dari<input type="date" name="from" value={from} max={to}></label>
     <label class="field">Sampai<input type="date" name="to" value={to} min={from}></label>
     <button class="primary">Terapkan periode</button>
-    <span class="muted" style="font-size:12px">Periode aktif: {dateId(from)} – {dateId(to)}</span>
+    <span class="muted kecil">Periode aktif: {dateId(from)} – {dateId(to)}</span>
   </form>
 
   <section class="kpi">
@@ -42,7 +42,7 @@ const agingPeak = Math.max(1, ...agingRows.map((r) => r.value));
   <div class="report-grid">
     <section class="card chart-card">
       <div class="card-head">
-        <div><div class="card-title">Ditagihkan vs diterima</div><div class="muted" style="font-size:12px;margin-top:3px">Per bulan · rasio penagihan {report.collectionRate}%</div></div>
+        <div><div class="card-title">Ditagihkan vs diterima</div><div class="sub">Per bulan · rasio penagihan {report.collectionRate}%</div></div>
         <div class="legend"><span><i class="sw-invoiced"></i>Ditagihkan</span><span><i class="sw-received"></i>Diterima</span></div>
       </div>
       <div class="chart-body">
@@ -62,16 +62,16 @@ const agingPeak = Math.max(1, ...agingRows.map((r) => r.value));
       </div>
       {report.series.length > 0 && (
         <div class="table-wrap"><table class="table" style="min-width:420px">
-          <thead><tr><th>Periode</th><th>Ditagihkan</th><th>Diterima</th><th>Selisih</th></tr></thead>
+          <thead><tr><th>Periode</th><th class="num">Ditagihkan</th><th class="num">Diterima</th><th class="num">Selisih</th></tr></thead>
           <tbody>{report.series.map((s) => (
-            <tr><td>{monthId(s.period)}</td><td>{money(s.invoiced)}</td><td>{money(s.received)}</td><td class={s.received - s.invoiced < 0 ? 'warn' : ''}>{money(s.received - s.invoiced)}</td></tr>
+            <tr><td>{monthId(s.period)}</td><td class="num">{money(s.invoiced)}</td><td class="num">{money(s.received)}</td><td class={s.received - s.invoiced < 0 ? 'num warn' : 'num'}>{money(s.received - s.invoiced)}</td></tr>
           ))}</tbody>
         </table></div>
       )}
     </section>
 
     <section class="card">
-      <div class="card-head"><div><div class="card-title">Umur piutang</div><div class="muted" style="font-size:12px;margin-top:3px">Seluruh invoice terbuka</div></div></div>
+      <div class="card-head"><div><div class="card-title">Umur piutang</div><div class="sub">Seluruh invoice terbuka</div></div></div>
       <div class="aging">
         {agingRows.map((row) => (
           <div class="aging-row">
@@ -83,13 +83,13 @@ const agingPeak = Math.max(1, ...agingRows.map((r) => r.value));
     </section>
   </div>
 
-  <div class="report-grid" style="margin-top:18px">
+  <div class="report-grid report-grid-bawah">
     <section class="card">
       <div class="card-head"><div class="card-title">Invoice terlambat</div></div>
       <div class="table-wrap"><table class="table" style="min-width:520px">
-        <thead><tr><th>Nomor</th><th>Pelanggan</th><th>Jatuh tempo</th><th>Telat</th><th>Sisa</th></tr></thead>
+        <thead><tr><th>Nomor</th><th>Pelanggan</th><th>Jatuh tempo</th><th class="num">Telat</th><th class="num">Sisa</th></tr></thead>
         <tbody>{report.overdueList.length ? report.overdueList.map((i) => (
-          <tr><td><a class="link" href={`/invoices/${i.id}`}>{i.number}</a></td><td>{i.customer_name}</td><td>{dateId(i.due_date)}</td><td class="warn">{i.days_late} hari</td><td><b>{money(i.balance)}</b></td></tr>
+          <tr><td class="tnum"><a class="link" href={`/invoices/${i.id}`}>{i.number}</a></td><td>{i.customer_name}</td><td class="tnum">{dateId(i.due_date)}</td><td class="num warn">{i.days_late} hari</td><td class="num"><b>{money(i.balance)}</b></td></tr>
         )) : <tr><td colspan="5" class="empty">Tidak ada invoice terlambat.</td></tr>}</tbody>
       </table></div>
     </section>
@@ -97,49 +97,57 @@ const agingPeak = Math.max(1, ...agingRows.map((r) => r.value));
     <section class="card">
       <div class="card-head"><div class="card-title">Pembayaran per metode</div></div>
       <div class="table-wrap"><table class="table" style="min-width:300px">
-        <thead><tr><th>Metode</th><th>Transaksi</th><th>Nilai</th></tr></thead>
+        <thead><tr><th>Metode</th><th class="num">Transaksi</th><th class="num">Nilai</th></tr></thead>
         <tbody>{report.byMethod.length ? report.byMethod.map((m) => (
-          <tr><td>{m.method}</td><td>{number(m.count)}</td><td><b>{money(m.amount)}</b></td></tr>
+          <tr><td>{m.method}</td><td class="num">{number(m.count)}</td><td class="num"><b>{money(m.amount)}</b></td></tr>
         )) : <tr><td colspan="3" class="empty">Belum ada pembayaran pada periode ini.</td></tr>}</tbody>
       </table></div>
-      <div class="card-head" style="padding-top:20px"><div class="card-title">Piutang terbesar</div></div>
+      <div class="card-head card-head-lanjut"><div class="card-title">Piutang terbesar</div></div>
       <div class="table-wrap"><table class="table" style="min-width:300px">
-        <thead><tr><th>Pelanggan</th><th>Invoice</th><th>Piutang</th></tr></thead>
+        <thead><tr><th>Pelanggan</th><th class="num">Invoice</th><th class="num">Piutang</th></tr></thead>
         <tbody>{report.topCustomers.length ? report.topCustomers.map((c) => (
-          <tr><td><a class="link" href={`/customers/${c.id}`}>{c.name}</a></td><td>{number(c.invoices)}</td><td><b>{money(c.outstanding)}</b></td></tr>
+          <tr><td><a class="link" href={`/customers/${c.id}`}>{c.name}</a></td><td class="num">{number(c.invoices)}</td><td class="num"><b>{money(c.outstanding)}</b></td></tr>
         )) : <tr><td colspan="3" class="empty">Tidak ada piutang terbuka.</td></tr>}</tbody>
       </table></div>
     </section>
   </div>
 </AppLayout>
 <style>
-.range{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;padding:16px 18px;margin-bottom:18px}
-.range .field{gap:6px}
-.kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:15px;margin-bottom:18px}
-.pad{padding:18px}
-.pad span,.pad small{display:block;color:var(--muted);font-size:12px}
-.pad b{display:block;margin:14px 0 5px;font:800 21px 'Plus Jakarta Sans';letter-spacing:-.5px}
-.warn{color:var(--red)}
-.report-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:18px}
-.legend{display:flex;gap:14px;font-size:11px;font-weight:800;color:var(--muted);flex-wrap:wrap}
-.legend span{display:flex;align-items:center;gap:6px}
-.legend i{width:10px;height:10px;border-radius:3px;display:block}
-.sw-invoiced{background:#5548e8}.sw-received{background:#078d63}
-.chart-body{padding:6px 21px 4px}
-.chart{display:flex;align-items:flex-end;gap:14px;height:212px;padding-top:10px;border-bottom:1px solid var(--line);background:repeating-linear-gradient(to top,transparent,transparent 51px,var(--line) 51px,var(--line) 52px)}
-.col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;gap:8px;min-width:0}
-.bars{display:flex;align-items:flex-end;justify-content:center;gap:2px;height:100%}
-.bar{display:block;width:15px;border-radius:4px 4px 0 0}
-.bar-invoiced{background:#5548e8}
-.bar-received{background:#078d63}
-.col small{text-align:center;color:var(--muted);font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.aging{padding:4px 21px 20px;display:grid;gap:15px}
-.aging-label{display:flex;justify-content:space-between;gap:10px;font-size:12px;margin-bottom:7px}
-.aging-label span{color:var(--muted)}
-.aging-label b{font-weight:800}
-.track{display:block;height:9px;border-radius:5px;background:var(--surface-3);overflow:hidden}
-.track i{display:block;height:100%;border-radius:5px;min-width:3px}
-.a1{background:#c9c4f6}.a2{background:#9d94f0}.a3{background:#7166ec}.a4{background:#4438cc}
-@media(max-width:1100px){.kpi{grid-template-columns:repeat(2,1fr)}.report-grid{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:640px){.kpi{grid-template-columns:1fr}.range{display:grid}.range .primary{width:100%}.chart{gap:5px}.bar{width:9px}.aging-label{flex-wrap:wrap;gap:2px}.aging-label b{font-size:13px}}
+  .range{display:flex;align-items:flex-end;gap:var(--space-3);flex-wrap:wrap;padding:var(--space-4);margin-bottom:var(--space-5)}
+  .range .field input{width:auto;font-variant-numeric:tabular-nums}
+  .range .muted{align-self:center}
+
+  .kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--space-4);margin-bottom:var(--space-5)}
+  .pad{padding:var(--space-4)}
+  .pad span,.pad small{display:block;font-size:var(--text-xs);color:var(--color-text-secondary)}
+  .pad b{display:block;margin:var(--space-2) 0 var(--space-1);font-size:var(--text-lg);font-weight:var(--weight-semibold);line-height:var(--leading-heading);font-variant-numeric:tabular-nums}
+  .warn{color:var(--color-danger)}
+
+  .report-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:var(--space-4)}
+  .report-grid-bawah{margin-top:var(--space-5)}
+  .card-head-lanjut{padding-top:var(--space-6)}
+  .legend{display:flex;flex-wrap:wrap;gap:var(--space-4);font-size:var(--text-xs);color:var(--color-text-secondary)}
+  .legend span{display:flex;align-items:center;gap:var(--space-2)}
+  .legend i{display:block;width:8px;height:8px;border-radius:var(--radius-full)}
+  .sw-invoiced,.bar-invoiced{background:var(--chart-1)}
+  .sw-received,.bar-received{background:var(--chart-2)}
+
+  /* Garis bantu grafik digambar dengan pola garis 1px, bukan dekorasi. */
+  .chart-body{padding:var(--space-1) var(--space-4) var(--space-4)}
+  .chart{display:flex;align-items:flex-end;gap:var(--space-3);height:208px;padding-top:var(--space-2);border-bottom:var(--border-width) solid var(--color-border-strong);background:repeating-linear-gradient(to top,transparent 0 51px,var(--chart-grid) 51px 52px)}
+  .col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:var(--space-2);height:100%;min-width:0}
+  .bars{display:flex;align-items:flex-end;justify-content:center;gap:var(--space-1);height:100%}
+  .bar{display:block;width:16px}
+  .col small{overflow:hidden;text-align:center;text-overflow:ellipsis;white-space:nowrap;font-size:var(--text-xs);color:var(--chart-axis)}
+
+  .aging{display:grid;gap:var(--space-4);padding:0 var(--space-4) var(--space-4)}
+  .aging-label{display:flex;justify-content:space-between;gap:var(--space-3);margin-bottom:var(--space-2);font-size:var(--text-xs)}
+  .aging-label span{color:var(--color-text-secondary)}
+  .aging-label b{font-size:var(--text-sm);font-variant-numeric:tabular-nums}
+  .track{display:block;height:8px;overflow:hidden;border-radius:var(--radius-full);background:var(--color-surface-subtle)}
+  .track i{display:block;height:100%;min-width:2px}
+  .a1{background:var(--chart-seq-1)}.a2{background:var(--chart-seq-2)}.a3{background:var(--chart-seq-3)}.a4{background:var(--chart-seq-4)}
+
+  @media(max-width:1100px){.kpi{grid-template-columns:repeat(2,1fr)}.report-grid{grid-template-columns:minmax(0,1fr)}}
+  @media(max-width:640px){.kpi{grid-template-columns:1fr}.range{display:grid}.range .field input{width:100%}.range .primary{width:100%}.chart{gap:var(--space-1)}.bar{width:8px}.aging-label{flex-wrap:wrap;gap:var(--space-1)}}
 </style>

@@ -21,17 +21,17 @@ const riwayat = riwayatKeterangan(org);
   </ol>
   <div class="ket-isian">
     <label class="field">Email konfirmasi<input name="keteranganEmail" type="email" maxlength="120" value={email} list="riwayat-ket-email" placeholder="mis. keuangan@contoh.test" autocomplete="off"></label>
-    <label class="field">SMS / WA konfirmasi<input name="keteranganWa" maxlength="40" value={wa} list="riwayat-ket-wa" inputmode="tel" placeholder="mis. 081200000000" autocomplete="off"></label>
+    <label class="field">SMS / WA konfirmasi<input name="keteranganWa" maxlength="40" value={wa} list="riwayat-ket-wa" inputmode="tel" placeholder="mis. 000000000000" autocomplete="off"></label>
   </div>
   <small class="bantu">Terisi otomatis dari invoice terakhir; pilihan lama muncul saat kolom diklik. Kosongkan keduanya bila baris 3 tidak ingin dicetak.</small>
   <datalist id="riwayat-ket-email">{riwayat.email.map((v) => <option value={v} />)}</datalist>
   <datalist id="riwayat-ket-wa">{riwayat.wa.map((v) => <option value={v} />)}</datalist>
 </div>
 <style>
-  .ket-inv{display:grid;gap:8px}
-  .ket-pratinjau{margin:0;padding:10px 12px 10px 30px;border-radius:10px;background:var(--surface-2);border:1px dashed var(--line);font-weight:400;font-size:12px;line-height:1.6;color:var(--ink-2)}
-  .ket-isian{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-  .bantu{font-weight:400;font-size:11px;line-height:1.45;color:var(--muted)}
+  .ket-inv{display:grid;gap:var(--space-2)}
+  .ket-pratinjau{margin:0;padding:var(--space-3) var(--space-3) var(--space-3) var(--space-6);border-radius:var(--radius-control);background:var(--color-surface-subtle);border:var(--border-width) dashed var(--color-border);font-weight:var(--weight-regular);font-size:var(--text-xs);line-height:var(--leading-body);color:var(--color-text-secondary)}
+  .ket-isian{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-3)}
+  .bantu{font-weight:var(--weight-regular);font-size:var(--text-xs);line-height:var(--leading-body);color:var(--color-text-secondary)}
   @media(max-width:700px){.ket-isian{grid-template-columns:1fr}}
 </style>
 <script is:inline>

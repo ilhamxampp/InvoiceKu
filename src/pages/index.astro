@@ -1,4 +1,5 @@
 ---
+import Ikon from '../components/Ikon.astro';
 import AppLayout from '../layouts/AppLayout.astro';
 import { currentUser } from '../lib/auth';
 import { getDashboardView } from '../lib/db';
@@ -39,10 +40,10 @@ const terakhir = d.series[n - 1]!;
 
 /* ---------- umur piutang ---------- */
 const umur = [
-  { label: 'Belum jatuh tempo', nilai: d.aging.current, warna: '#ddd9fb' },
-  { label: '1–30 hari', nilai: d.aging.d30, warna: '#b3a9f5' },
-  { label: '31–60 hari', nilai: d.aging.d60, warna: '#7d6dea' },
-  { label: 'Lebih dari 60 hari', nilai: d.aging.d90, warna: '#4436c9' },
+  { label: 'Belum jatuh tempo', nilai: d.aging.current, warna: 'var(--chart-seq-1)' },
+  { label: '1–30 hari', nilai: d.aging.d30, warna: 'var(--chart-seq-2)' },
+  { label: '31–60 hari', nilai: d.aging.d60, warna: 'var(--chart-seq-3)' },
+  { label: 'Lebih dari 60 hari', nilai: d.aging.d90, warna: 'var(--chart-seq-4)' },
 ];
 const umurMaks = Math.max(...umur.map((u) => u.nilai), 1);
 const totalPiutang = umur.reduce((s, u) => s + u.nilai, 0);
@@ -79,7 +80,7 @@ const totalPiutang = umur.reduce((s, u) => s + u.nilai, 0);
   <section class="card omset" data-omset-tahun>
     <div class="omset-judul">
       <div class="card-title">Omset {d.tahunIni.tahun} <span class="muted">(Jan–sekarang)</span></div>
-      <div class="muted" style="font-size:12px;margin-top:3px">1 Januari – {dateId(d.tahunIni.sampai)}</div>
+      <div class="sub">1 Januari – {dateId(d.tahunIni.sampai)}</div>
     </div>
     <div class="omset-isi">
       <div class="omset-angka"><span>Total ditagihkan</span><b data-omset="ditagihkan">{money(d.tahunIni.ditagihkan)}</b></div>
@@ -95,14 +96,14 @@ const totalPiutang = umur.reduce((s, u) => s + u.nilai, 0);
     <div class="card-head">
       <div>
         <div class="card-title">Ditagihkan dan diterima</div>
-        <div class="muted" style="font-size:12px;margin-top:3px">Enam bulan terakhir · nilai dalam rupiah</div>
+        <div class="sub">Enam bulan terakhir · nilai dalam rupiah</div>
       </div>
       {boleh(user, 'laporan') && <a href="/reports" class="link">Angka lengkapnya</a>}
     </div>
 
     <div class="legend">
-      <span><i style="background:#5548e8"></i>Ditagihkan</span>
-      <span><i style="background:#078d63"></i>Diterima</span>
+      <span><i class="sw-1"></i>Ditagihkan</span>
+      <span><i class="sw-2"></i>Diterima</span>
     </div>
 
     {adaData ? (
@@ -111,7 +112,7 @@ const totalPiutang = umur.reduce((s, u) => s + u.nilai, 0);
              aria-label={`Grafik garis enam bulan. Bulan terakhir ${labelBulan(terakhir.period)}: ditagihkan ${money(terakhir.invoiced)}, diterima ${money(terakhir.received)}.`}>
           {ticks.map((t) => (
             <g>
-              <line x1={padL} x2={padL + plotW} y1={y(t.nilai)} y2={y(t.nilai)} stroke="#edf0f5" stroke-width="1" fill="none" />
+              <line x1={padL} x2={padL + plotW} y1={y(t.nilai)} y2={y(t.nilai)} class="garis-grid" stroke-width="1" fill="none" />
               <text x={padL - 10} y={y(t.nilai) + 4} text-anchor="end" class="ax">{ringkas(t.nilai)}</text>
             </g>
           ))}
@@ -120,26 +121,26 @@ const totalPiutang = umur.reduce((s, u) => s + u.nilai, 0);
             <text x={x(i)} y={H - 10} text-anchor="middle" class="ax">{labelBulan(s.period)}</text>
           ))}
 
-          <path d={garis('invoiced')} fill="none" stroke="#5548e8" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
-          <path d={garis('received')} fill="none" stroke="#078d63" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
+          <path d={garis('invoiced')} fill="none" class="seri-1" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
+          <path d={garis('received')} fill="none" class="seri-2" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
 
           {d.series.map((s, i) => (
             <g>
-              <circle cx={x(i)} cy={y(s.invoiced)} r="4" fill="#5548e8" stroke="#fff" stroke-width="2">
+              <circle cx={x(i)} cy={y(s.invoiced)} r="4" class="titik-1" stroke-width="2">
                 <title>{labelBulan(s.period)} · ditagihkan {money(s.invoiced)}</title>
               </circle>
-              <circle cx={x(i)} cy={y(s.received)} r="4" fill="#078d63" stroke="#fff" stroke-width="2">
+              <circle cx={x(i)} cy={y(s.received)} r="4" class="titik-2" stroke-width="2">
                 <title>{labelBulan(s.period)} · diterima {money(s.received)}</title>
               </circle>
             </g>
           ))}
 
-          <text x={x(n - 1) + 11} y={y(terakhir.invoiced) + 4} class="tip" fill="#4438cc">{ringkas(terakhir.invoiced)}</text>
-          <text x={x(n - 1) + 11} y={y(terakhir.received) + 4} class="tip" fill="#066b4a">{ringkas(terakhir.received)}</text>
+          <text x={x(n - 1) + 11} y={y(terakhir.invoiced) + 4} class="tip tip-1">{ringkas(terakhir.invoiced)}</text>
+          <text x={x(n - 1) + 11} y={y(terakhir.received) + 4} class="tip tip-2">{ringkas(terakhir.received)}</text>
         </svg>
       </div>
     ) : (
-      <div class="empty" style="padding:44px 20px">Belum ada invoice maupun pembayaran dalam enam bulan terakhir. Grafik muncul setelah ada transaksi pertama.</div>
+      <div class="empty" style="padding:var(--space-7) var(--space-5)">Belum ada invoice maupun pembayaran dalam enam bulan terakhir. Grafik muncul setelah ada transaksi pertama.</div>
     )}
   </div>
 
@@ -148,7 +149,7 @@ const totalPiutang = umur.reduce((s, u) => s + u.nilai, 0);
       <div class="card-head">
         <div>
           <div class="card-title">Umur piutang</div>
-          <div class="muted" style="font-size:12px;margin-top:3px">Total {money(totalPiutang)} belum tertagih</div>
+          <div class="sub">Total {money(totalPiutang)} belum tertagih</div>
         </div>
       </div>
       <div class="aging">
@@ -160,7 +161,7 @@ const totalPiutang = umur.reduce((s, u) => s + u.nilai, 0);
             </span>
             <b class="aging-val">{money(u.nilai)}</b>
           </div>
-        )) : <p class="muted" style="padding:6px 0 14px">Tidak ada piutang terbuka.</p>}
+        )) : <p class="muted" style="padding:var(--space-2) 0 var(--space-4)">Tidak ada piutang terbuka.</p>}
       </div>
     </div>
 
@@ -172,34 +173,34 @@ const totalPiutang = umur.reduce((s, u) => s + u.nilai, 0);
       <div class="feed">
         {d.pembayaranTerbaru.length ? d.pembayaranTerbaru.map((p) => (
           <div class="feed-row">
-            <span class="round">✓</span>
+            <span class="round"><Ikon nama="centang" /></span>
             <span><b>{p.customer_name}</b><small>{p.number} · {dateId(p.paid_at)}</small></span>
             <strong>{money(p.amount)}</strong>
           </div>
-        )) : <p class="muted" style="padding:6px 20px 16px">Belum ada pembayaran tercatat.</p>}
+        )) : <p class="muted" style="padding:var(--space-2) var(--space-5) var(--space-4)">Belum ada pembayaran tercatat.</p>}
       </div>
     </div>
   </section>
 
-  <div class="card" style="margin-top:18px">
+  <div class="card jarak-atas">
     <div class="card-head">
       <div>
         <div class="card-title">Perlu ditagih</div>
-        <div class="muted" style="font-size:12px;margin-top:3px">Urut dari yang paling mendesak</div>
+        <div class="sub">Urut dari yang paling mendesak</div>
       </div>
       <a href="/automation" class="link">Kirim pengingat</a>
     </div>
     <div class="table-wrap"><table class="table">
-      <thead><tr><th>Invoice</th><th>Pelanggan</th><th>Jatuh tempo</th><th>Sisa tagihan</th><th>Status</th></tr></thead>
+      <thead><tr><th>Invoice</th><th>Pelanggan</th><th>Jatuh tempo</th><th class="num">Sisa tagihan</th><th>Status</th></tr></thead>
       <tbody>{d.perluDitagih.length ? d.perluDitagih.map((i) => (
         <tr>
-          <td><a class="link" href={`/invoices/${i.id}`}>{i.number}</a></td>
+          <td class="tnum"><a class="link" href={`/invoices/${i.id}`}>{i.number}</a></td>
           <td>{i.customer_name}</td>
-          <td>
+          <td class="tnum">
             {dateId(i.due_date)}
             {i.days_late > 0 && <div class="late">terlambat {i.days_late} hari</div>}
           </td>
-          <td><b>{money(i.balance)}</b></td>
+          <td class="num"><b>{money(i.balance)}</b></td>
           <td><span class={`badge ${statusInvoice(i).kelas}`}>{statusInvoice(i).label}</span></td>
         </tr>
       )) : <tr><td colspan="5" class="empty">Semua invoice sudah tertangani.</td></tr>}</tbody>
@@ -208,58 +209,58 @@ const totalPiutang = umur.reduce((s, u) => s + u.nilai, 0);
 </AppLayout>
 
 <style>
-  .kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:15px;margin-bottom:18px}
-  .kpi article{padding:18px;background:var(--surface);border-radius:15px;box-shadow:var(--shadow);border-top:3px solid var(--brand)}
-  .kpi .k-green{border-top-color:var(--green)}
-  .kpi .k-red{border-top-color:var(--red)}
-  .kartu-link{display:block;color:inherit;text-decoration:none;border-radius:15px}
-  .kartu-link article{height:100%;transition:box-shadow .15s,transform .15s}
-  .kartu-link:hover article{transform:translateY(-2px);box-shadow:0 18px 40px #1721421c}
-  .kpi .k-orange{border-top-color:var(--orange)}
-  .kpi span,.kpi small{display:block;color:var(--muted);font-size:12px}
-  .kpi b{display:block;margin:14px 0 6px;font:800 21px 'Plus Jakarta Sans';letter-spacing:-.5px;font-variant-numeric:tabular-nums}
-  .kpi small{font-size:11px}
+  /* Ringkasan angka: kartu netral, hierarki dari ukuran angka, bukan pita warna. */
+  .kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--space-4);margin-bottom:var(--space-5)}
+  .kpi article{height:100%;padding:var(--space-4);background:var(--color-surface);border:var(--border-width) solid var(--color-border);border-radius:var(--radius-card)}
+  .kartu-link{display:block;color:inherit;border-radius:var(--radius-card)}
+  .kartu-link:hover article{border-color:var(--color-border-strong)}
+  .kpi span,.kpi small{display:block;font-size:var(--text-xs);color:var(--color-text-secondary)}
+  .kpi b{display:block;margin:var(--space-2) 0 var(--space-1);font-size:var(--text-lg);font-weight:var(--weight-semibold);line-height:var(--leading-heading);font-variant-numeric:tabular-nums;color:var(--color-text)}
 
-  .omset{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;padding:18px 21px;margin-bottom:18px}
-  .omset-isi{display:flex;align-items:center;gap:28px;flex-wrap:wrap}
-  .omset-angka span{display:block;color:var(--muted);font-size:12px}
-  .omset-angka b{display:block;margin-top:5px;font:800 21px 'Plus Jakarta Sans';letter-spacing:-.5px;font-variant-numeric:tabular-nums;color:var(--brand)}
-  .omset-angka.hijau b{color:var(--green)}
-  .omset-status{display:flex;gap:8px}
-  .omset-status a{padding:9px 13px;border-radius:10px;font-size:12px;font-weight:800;white-space:nowrap}
-  .omset-status b{font-size:14px}
-  .chip-lunas{background:var(--green-soft);color:var(--green)}
-  .chip-belum{background:var(--orange-soft);color:var(--orange)}
-  .omset-status a:hover{filter:brightness(.97)}
+  .omset{display:flex;align-items:center;justify-content:space-between;gap:var(--space-4);flex-wrap:wrap;padding:var(--space-4);margin-bottom:var(--space-5)}
+  .omset-isi{display:flex;align-items:center;gap:var(--space-6);flex-wrap:wrap}
+  .omset-angka span{display:block;font-size:var(--text-xs);color:var(--color-text-secondary)}
+  .omset-angka b{display:block;margin-top:var(--space-1);font-size:var(--text-lg);font-weight:var(--weight-semibold);line-height:var(--leading-heading);font-variant-numeric:tabular-nums;color:var(--color-text)}
+  .omset-status{display:flex;gap:var(--space-2)}
+  .omset-status a{display:inline-flex;align-items:center;gap:var(--space-1);min-height:var(--control-h-sm);padding:0 var(--space-3);border:var(--border-width) solid var(--color-border);border-radius:var(--radius-control);font-size:var(--text-sm);white-space:nowrap}
+  .omset-status a:hover{border-color:var(--color-border-strong)}
+  .omset-status b{font-variant-numeric:tabular-nums}
+  .chip-lunas b{color:var(--color-success)}
+  .chip-belum b{color:var(--color-warning)}
 
-  .chart-card{padding-bottom:6px}
-  .legend{display:flex;gap:18px;padding:0 21px 4px;font-size:12px;font-weight:700;color:var(--muted)}
-  .legend span{display:inline-flex;align-items:center;gap:7px}
-  .legend i{width:9px;height:9px;border-radius:50%;display:inline-block}
-  .chart-wrap{overflow-x:auto;padding:4px 10px 10px}
+  .legend{display:flex;gap:var(--space-4);padding:0 var(--space-4) var(--space-1);font-size:var(--text-xs);color:var(--color-text-secondary)}
+  .legend span{display:inline-flex;align-items:center;gap:var(--space-2)}
+  .legend i{width:8px;height:8px;border-radius:var(--radius-full);display:inline-block}
+  .sw-1{background:var(--chart-1)}.sw-2{background:var(--chart-2)}
+  .chart-wrap{overflow-x:auto;padding:var(--space-1) var(--space-2) var(--space-2)}
   .chart{width:100%;min-width:480px;height:auto;display:block}
-  .ax{font:500 10px 'DM Sans',sans-serif;fill:#8b96aa}
-  .tip{font:800 11px 'DM Sans',sans-serif}
+  .ax{font-family:var(--font-sans);font-size:var(--text-xs);fill:var(--chart-axis)}
+  .tip{font-family:var(--font-sans);font-size:var(--text-xs);font-weight:var(--weight-medium);font-variant-numeric:tabular-nums}
+  .garis-grid{stroke:var(--chart-grid)}
+  .seri-1{stroke:var(--chart-1)}.seri-2{stroke:var(--chart-2)}
+  .titik-1{fill:var(--chart-1);stroke:var(--color-surface)}.titik-2{fill:var(--chart-2);stroke:var(--color-surface)}
+  .tip-1{fill:var(--chart-1)}.tip-2{fill:var(--chart-2)}
 
-  .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:18px}
-  .aging{padding:4px 21px 18px;display:grid;gap:13px}
-  .aging-row{display:grid;grid-template-columns:132px minmax(0,1fr) 108px;align-items:center;gap:12px}
-  .aging-label{font-size:12px;color:var(--muted);font-weight:700}
-  .aging-bar{height:12px;border-radius:7px;background:var(--surface-3);overflow:hidden;display:block}
-  .aging-bar i{display:block;height:100%;border-radius:7px}
-  .aging-val{font-size:12px;text-align:right;font-variant-numeric:tabular-nums}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-4);margin-top:var(--space-5)}
+  .aging{padding:0 var(--space-4) var(--space-4);display:grid;gap:var(--space-3)}
+  .aging-row{display:grid;grid-template-columns:132px minmax(0,1fr) 112px;align-items:center;gap:var(--space-3)}
+  .aging-label{font-size:var(--text-xs);color:var(--color-text-secondary)}
+  .aging-bar{display:block;height:8px;border-radius:var(--radius-full);background:var(--color-surface-subtle);overflow:hidden}
+  .aging-bar i{display:block;height:100%}
+  .aging-val{font-size:var(--text-sm);text-align:right;font-variant-numeric:tabular-nums}
 
-  .feed{padding:0 21px 12px}
-  .feed-row{display:flex;align-items:center;gap:11px;padding:12px 0;border-top:1px solid var(--line)}
+  .feed{padding:0 var(--space-4) var(--space-2)}
+  .feed-row{display:flex;align-items:center;gap:var(--space-3);min-height:var(--row-h);padding:var(--space-2) 0;border-top:var(--border-width) solid var(--color-border)}
   .feed-row:first-child{border-top:0}
-  .feed-row .round{width:28px;height:28px;display:grid;place-items:center;border-radius:50%;background:var(--green-soft);color:var(--green);font-weight:800;font-size:12px;flex:none}
+  .feed-row .round{width:24px;height:24px;display:grid;place-items:center;border-radius:var(--radius-full);background:var(--color-success-bg);color:var(--color-success);flex:none}
   .feed-row b,.feed-row small{display:block}
-  .feed-row b{font-size:12px}
-  .feed-row small{margin-top:3px;color:var(--muted);font-size:10px}
-  .feed-row strong{margin-left:auto;font-size:12px;font-variant-numeric:tabular-nums}
+  .feed-row b{font-size:var(--text-sm)}
+  .feed-row small{font-size:var(--text-xs);color:var(--color-text-secondary);font-variant-numeric:tabular-nums}
+  .feed-row strong{margin-left:auto;font-size:var(--text-sm);font-variant-numeric:tabular-nums}
+  .feed-row :global(.ikon){width:12px;height:12px}
 
-  .late{margin-top:3px;font-size:10px;font-weight:700;color:var(--red)}
+  .late{font-size:var(--text-xs);color:var(--color-danger)}
 
   @media(max-width:1100px){.kpi{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}}
-  @media(max-width:640px){.omset{display:grid;padding:16px}.omset-isi{display:grid;grid-template-columns:1fr 1fr;gap:14px}.omset-angka b{font-size:17px}.omset-status{grid-column:1/-1}.omset-status a{flex:1;text-align:center}.kpi{gap:10px}.kpi article{padding:14px}.kpi b{font-size:17px;margin:11px 0 4px}.aging-row{grid-template-columns:104px minmax(0,1fr) 92px;gap:8px}}
+  @media(max-width:640px){.omset{display:grid}.omset-isi{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-4)}.omset-status{grid-column:1/-1}.omset-status a{flex:1;justify-content:center}.kpi{gap:var(--space-2)}.kpi article{padding:var(--space-3)}.aging-row{grid-template-columns:104px minmax(0,1fr) 96px;gap:var(--space-2)}}
 </style>

@@ -1,0 +1,121 @@
+/*
+ * InvoiceKU — lapisan token desain.
+ *
+ * Satu-satunya tempat nilai mentah (warna, ukuran huruf, jarak, radius, bayangan) ditulis.
+ * Komponen dan halaman hanya memakai var(--…) dari file ini.
+ *
+ * Skala yang diizinkan:
+ *   ukuran huruf  12 · 14 · 16 · 20 · 28
+ *   bobot         400 teks · 500 label/penekanan · 600 judul
+ *   jarak         4 · 8 · 12 · 16 · 24 · 32 · 48
+ *   radius        6 kontrol · 8 kartu/modal · penuh untuk avatar & pil status
+ *
+ * Mode gelap mengikuti kelas html.gelap yang sudah dipakai aplikasi.
+ */
+
+:root {
+  /* Tipografi */
+  --font-sans: 'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  --text-xs: 12px;   /* label, keterangan, header tabel */
+  --text-sm: 14px;   /* teks isi */
+  --text-md: 16px;   /* judul bagian */
+  --text-lg: 20px;   /* angka ringkasan */
+  --text-xl: 28px;   /* judul halaman */
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+
+  --leading-body: 1.5;
+  --leading-heading: 1.25;
+  --tracking-caps: 0.04em;
+  --tracking-heading: -0.01em;
+
+  /* Jarak */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  /* Ukuran kontrol */
+  --control-h: 40px;      /* input, tombol */
+  --control-h-sm: 32px;   /* chip penyaring, tombol ikon di bilah atas */
+  --row-h: 44px;          /* baris tabel */
+
+  /* Bentuk */
+  --radius-control: 6px;
+  --radius-card: 8px;
+  --radius-full: 999px;
+  --border-width: 1px;
+  --focus-width: 2px;
+
+  /* Netral — satu tangga abu dari latar sampai teks utama */
+  --color-bg: #f7f8fa;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #f2f4f7;
+  --color-border: #e4e7ec;
+  --color-border-strong: #d0d5dd;
+  --color-text-tertiary: #8a93a3;
+  --color-text-secondary: #5b6475;
+  --color-text: #141a26;
+
+  /* Aksen tunggal — indigo merek (#5548e8) yang sudah dipakai di logo, tombol, dan tautan */
+  --color-accent: #5548e8;
+  --color-accent-hover: #4438d0;
+  --color-accent-subtle: #f0efff;
+  --color-on-accent: #ffffff;
+
+  /* Status — teredam, ditampilkan sebagai teks berwarna di atas latar sangat tipis */
+  --color-success: #2f7a5b;
+  --color-success-bg: #edf6f1;
+  --color-warning: #94661c;
+  --color-warning-bg: #f8f1e4;
+  --color-danger: #b0414c;
+  --color-danger-bg: #f9eced;
+  --color-neutral: var(--color-text-secondary);
+  --color-neutral-bg: var(--color-surface-subtle);
+
+  /* Grafik — seri memakai aksen & sukses; tangga umur piutang = satu rona aksen */
+  --chart-1: var(--color-accent);
+  --chart-2: var(--color-success);
+  --chart-grid: var(--color-border);
+  --chart-axis: var(--color-text-tertiary);
+  --chart-seq-1: color-mix(in srgb, var(--color-accent) 25%, var(--color-surface));
+  --chart-seq-2: color-mix(in srgb, var(--color-accent) 50%, var(--color-surface));
+  --chart-seq-3: color-mix(in srgb, var(--color-accent) 75%, var(--color-surface));
+  --chart-seq-4: var(--color-accent);
+
+  /* Bayangan — HANYA untuk elemen melayang (modal, dropdown, tooltip, popover, lembar menu) */
+  --shadow-float: 0 8px 32px rgb(16 24 40 / 0.10), 0 0 0 1px rgb(16 24 40 / 0.04);
+  --backdrop: rgb(16 24 40 / 0.40);
+}
+
+html.gelap {
+  --color-bg: #0f121a;
+  --color-surface: #161a24;
+  --color-surface-subtle: #1d2230;
+  --color-border: #272d3b;
+  --color-border-strong: #363e50;
+  --color-text-tertiary: #7b8496;
+  --color-text-secondary: #a3abbb;
+  --color-text: #e7eaf0;
+
+  --color-accent: #8b83ff;
+  --color-accent-hover: #a29cff;
+  --color-accent-subtle: #23224a;
+  --color-on-accent: #12103a;
+
+  --color-success: #79c4a2;
+  --color-success-bg: #15281f;
+  --color-warning: #d6b06a;
+  --color-warning-bg: #2a2215;
+  --color-danger: #e5878f;
+  --color-danger-bg: #2e181c;
+
+  --shadow-float: 0 8px 32px rgb(0 0 0 / 0.45), 0 0 0 1px rgb(255 255 255 / 0.04);
+  --backdrop: rgb(0 0 0 / 0.55);
+}

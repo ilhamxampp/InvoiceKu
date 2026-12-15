@@ -18,10 +18,10 @@ const jenisTersisa = [...new Set(dokumenTersisa.map((d) => d.jenis))];
   <div class="heading">
     <div>
       <a class="link" href="/customers">Semua pelanggan</a>
-      <h1 style="margin-top:9px">{customer.name}</h1>
+      <h1 style="margin-top:var(--space-2)">{customer.name}</h1>
       <p>{customer.email || 'Belum ada email'}{customer.phone ? ` · ${customer.phone}` : ''}</p>
     </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <div style="display:flex;gap:var(--space-2);flex-wrap:wrap">
       {<a class="secondary" href="#ubah" data-tombol-ubah-pelanggan onclick="document.getElementById('ubah').open=true">Ubah data</a>}
       <a class="primary" href={`/invoices/new?customer=${customer.id}`}>Buat invoice</a>
     </div>
@@ -40,12 +40,12 @@ const jenisTersisa = [...new Set(dokumenTersisa.map((d) => d.jenis))];
         </label>
         <label class="field">Nama perusahaan atau pelanggan<input name="name" required minlength="2" maxlength="160" value={customer.name}></label>
         <label class="field">Email penagihan<input type="email" name="email" value={customer.email || ''} placeholder="finance@contoh.test" data-email-pelanggan></label>
-        <label class="field">Nomor WhatsApp/telepon<input name="phone" value={customer.phone || ''} placeholder="0812-0000-0000" maxlength="40"></label>
+        <label class="field">Nomor WhatsApp/telepon<input name="phone" value={customer.phone || ''} placeholder="0000-0000-0000" maxlength="40"></label>
         <label class="field">NPWP<input name="npwp" value={customer.npwp || ''} placeholder="Boleh dikosongkan" maxlength="40" inputmode="numeric"></label>
         <label class="field">Alamat<input name="address" value={customer.address || ''} placeholder="Jalan, kota, kode pos" maxlength="400"></label>
         <label class="field full">Catatan internal<textarea name="notes" maxlength="1000" placeholder="Preferensi pembayaran, nama PIC, atau informasi lain.">{customer.notes || ''}</textarea></label>
       </div>
-      <p class="muted" style="font-size:12px;margin:12px 0 0">Invoice yang sudah terbit tidak berubah; email baru dipakai untuk pengiriman berikutnya.</p>
+      <p class="muted kecil" style="margin:var(--space-3) 0 0">Invoice yang sudah terbit tidak berubah; email baru dipakai untuk pengiriman berikutnya.</p>
       <div class="actions"><button class="primary">Simpan perubahan</button></div>
     </form>
   </details>
@@ -63,7 +63,7 @@ const jenisTersisa = [...new Set(dokumenTersisa.map((d) => d.jenis))];
           <option value="company" selected={customer.type !== 'person'}>Perusahaan / instansi</option>
           <option value="person" selected={customer.type === 'person'}>Perorangan</option>
         </select>
-        <noscript><button class="link" style="border:0;background:none;padding:0;margin-top:6px">Simpan jenis</button></noscript>
+        <noscript><button class="link" style="margin-top:var(--space-2)">Simpan jenis</button></noscript>
       </form>
       <small>Menentukan sapaan pada dokumen</small>
     </article>
@@ -73,7 +73,7 @@ const jenisTersisa = [...new Set(dokumenTersisa.map((d) => d.jenis))];
       <form method="post" action={`/api/customers/${customer.id}`} class="jenis-form npwp-form">
         <input type="hidden" name="action" value="npwp">
         <input name="npwp" value={customer.npwp || ''} placeholder="Isi NPWP" maxlength="40" inputmode="numeric">
-        <button class="link" style="border:0;background:none;padding:0;margin-top:6px">Simpan NPWP</button>
+        <button class="link" style="margin-top:var(--space-2)">Simpan NPWP</button>
       </form>
     </article>
     <article class="card pad portal-card">
@@ -84,13 +84,13 @@ const jenisTersisa = [...new Set(dokumenTersisa.map((d) => d.jenis))];
   </section>
 
   <div class="cust-grid">
-    <div style="display:grid;gap:18px;align-content:start">
+    <div style="display:grid;gap:var(--space-4);align-content:start">
       <div class="card">
         <div class="card-head"><div class="card-title">Invoice</div><a class="link" href={`/invoices/new?customer=${customer.id}`}>Buat baru</a></div>
         <div class="table-wrap"><table class="table" style="min-width:520px">
-          <thead><tr><th>Nomor</th><th>Jatuh tempo</th><th>Total</th><th>Sisa</th><th>Status</th></tr></thead>
+          <thead><tr><th>Nomor</th><th>Jatuh tempo</th><th class="num">Total</th><th class="num">Sisa</th><th>Status</th></tr></thead>
           <tbody>{invoices.length ? invoices.map((i) => (
-            <tr><td><a class="link" href={`/invoices/${i.id}`}>{i.number}</a></td><td>{dateId(i.due_date)}</td><td>{money(i.total)}</td><td><b>{money(i.balance)}</b></td><td><span class={`badge ${statusInvoice(i).kelas}`}>{statusInvoice(i).label}</span></td></tr>
+            <tr><td class="tnum"><a class="link" href={`/invoices/${i.id}`}>{i.number}</a></td><td class="tnum">{dateId(i.due_date)}</td><td class="num">{money(i.total)}</td><td class="num"><b>{money(i.balance)}</b></td><td><span class={`badge ${statusInvoice(i).kelas}`}>{statusInvoice(i).label}</span></td></tr>
           )) : <tr><td colspan="5" class="empty">Belum ada invoice.</td></tr>}</tbody>
         </table></div>
       </div>
@@ -99,32 +99,32 @@ const jenisTersisa = [...new Set(dokumenTersisa.map((d) => d.jenis))];
       <div class="card">
         <div class="card-head"><div class="card-title">Pembayaran</div></div>
         <div class="table-wrap"><table class="table" style="min-width:520px">
-          <thead><tr><th>Tanggal</th><th>Nomor</th><th>Metode</th><th>Referensi</th><th>Jumlah</th></tr></thead>
+          <thead><tr><th>Tanggal</th><th>Nomor</th><th>Metode</th><th>Referensi</th><th class="num">Jumlah</th></tr></thead>
           <tbody>{payments.length ? payments.map((p) => (
-            <tr><td>{dateId(p.paid_at)}</td><td><b>{p.number}</b></td><td>{p.method}</td><td class="muted">{p.reference || '—'}</td><td><b>{money(p.amount)}</b></td></tr>
+            <tr><td class="tnum">{dateId(p.paid_at)}</td><td class="tnum"><b>{p.number}</b></td><td>{p.method}</td><td class="muted">{p.reference || '—'}</td><td class="num"><b>{money(p.amount)}</b></td></tr>
           )) : <tr><td colspan="5" class="empty">Belum ada pembayaran.</td></tr>}</tbody>
         </table></div>
       </div>
     </div>
 
-    <aside style="display:grid;gap:18px;align-content:start">
+    <aside style="display:grid;gap:var(--space-4);align-content:start">
       <div class="card">
         <div class="card-head"><div class="card-title">Kontak penagihan</div></div>
         <div class="side-body">
           {contacts.length ? contacts.map((c) => (
             <div class="contact"><span class="round">{initials(c.name)}</span><div><b>{c.name}</b><small>{c.email}</small>{c.phone && <small>{c.phone}</small>}</div></div>
-          )) : <p class="muted" style="margin:0;font-size:12px">Belum ada kontak.</p>}
+          )) : <p class="muted kecil" style="margin:0">Belum ada kontak.</p>}
         </div>
       </div>
 
-      {customer.notes && <div class="card"><div class="card-head"><div class="card-title">Catatan internal</div></div><div class="side-body"><p class="muted" style="margin:0;font-size:12px;line-height:1.55">{customer.notes}</p></div></div>}
+      {customer.notes && <div class="card"><div class="card-head"><div class="card-title">Catatan internal</div></div><div class="side-body"><p class="muted kecil" style="margin:0">{customer.notes}</p></div></div>}
 
       <div class="card">
         <div class="card-head"><div class="card-title">Jejak aktivitas</div></div>
         <div class="side-body">
           {activity.length ? activity.map((a) => (
             <div class="row-line"><div><b>Pelanggan {auditText(a.action)}</b><small>{a.actor_name || 'Sistem'}</small></div><span>{dateTimeId(a.created_at)}</span></div>
-          )) : <p class="muted" style="margin:0;font-size:12px">Belum ada aktivitas tercatat.</p>}
+          )) : <p class="muted kecil" style="margin:0">Belum ada aktivitas tercatat.</p>}
         </div>
       </div>
 
@@ -143,7 +143,7 @@ const jenisTersisa = [...new Set(dokumenTersisa.map((d) => d.jenis))];
                 <label class="field">Ketik <b>{customer.name}</b> untuk konfirmasi
                   <input name="konfirmasi" autocomplete="off" spellcheck="false" data-nama={customer.name} required>
                 </label>
-                <button class="danger" style="width:100%;margin-top:12px" disabled>Hapus pelanggan</button>
+                <button class="danger" style="width:100%;margin-top:var(--space-3)" disabled>Hapus pelanggan</button>
               </form>
             )}
           </div>
@@ -159,9 +159,42 @@ const jenisTersisa = [...new Set(dokumenTersisa.map((d) => d.jenis))];
     isian.addEventListener('input', () => { tombol.disabled = isian.value.trim() !== (isian.dataset.nama || '').trim(); });
   });
 </script>
-<style>.ubah-pelanggan{padding:16px 21px;margin-bottom:18px}.ubah-pelanggan summary{cursor:pointer;font:800 15px 'Plus Jakarta Sans';list-style:none}.ubah-pelanggan summary::-webkit-details-marker{display:none}.ubah-pelanggan summary::before{content:'✎ ';color:var(--brand)}.ubah-pelanggan[open] summary{margin-bottom:16px}.ubah-pelanggan .belum-email{color:var(--orange);font:700 12px 'DM Sans'}</style>
-<style>.penghalang{margin:6px 0 0;padding-left:18px;line-height:1.7}.penghalang .link{font-weight:800}.zona-bahaya{border-color:var(--red-soft)}.zona-bahaya .card-title{color:var(--red)}.peringatan{margin:0 0 13px;font-size:12px;line-height:1.5;color:var(--red)}.danger:disabled{opacity:.45;cursor:not-allowed}</style>
 <style>
-  .npwp-form input{width:100%;margin-top:7px;min-height:36px;border:1px solid var(--line);border-radius:9px;padding:0 9px;background:var(--surface);font:inherit;font-size:12px;color:var(--ink)}
-  .jenis-form select{width:100%;margin-top:7px;min-height:36px;border:1px solid var(--line);border-radius:9px;padding:0 9px;background:var(--surface);font:inherit;font-size:12px;font-weight:700;color:var(--ink)}
-.cust-top{display:grid;grid-template-columns:repeat(3,1fr);gap:15px;margin-bottom:18px}.pad{padding:18px}.pad span,.pad small{display:block;color:var(--muted);font-size:12px}.pad b{display:block;margin:14px 0 5px;font:800 20px 'Plus Jakarta Sans';letter-spacing:-.5px}.portal-card code{display:block;margin:12px 0 8px;padding:9px;background:var(--surface-3);border-radius:8px;font-size:11px;word-break:break-all;color:var(--brand)}.cust-grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px}.side-body{padding:0 20px 18px}.contact{display:flex;gap:11px;align-items:flex-start;padding:11px 0;border-top:1px solid var(--line)}.contact:first-child{border-top:0}.round{width:32px;height:32px;flex:none;display:grid;place-items:center;border-radius:50%;background:var(--brand-soft);color:var(--brand);font-weight:800;font-size:11px}.contact b,.contact small{display:block}.contact b{font-size:13px}.contact small{margin-top:3px;color:var(--muted);font-size:11px}.row-line{display:flex;justify-content:space-between;gap:10px;padding:11px 0;border-top:1px solid var(--line);font-size:12px}.row-line:first-child{border-top:0}.row-line b,.row-line small{display:block}.row-line small{margin-top:3px;color:var(--muted);font-size:10px}.row-line>span{color:var(--muted);font-size:11px;white-space:nowrap}@media(max-width:1100px){.cust-top{grid-template-columns:repeat(2,1fr)}.cust-grid{grid-template-columns:1fr}}@media(max-width:640px){.cust-top{grid-template-columns:1fr}}</style>
+  .heading h1{margin-top:var(--space-1)}
+  .ubah-pelanggan{padding:var(--space-4);margin-bottom:var(--space-5)}
+  .ubah-pelanggan summary{cursor:pointer;list-style:none;font-size:var(--text-md);font-weight:var(--weight-semibold);line-height:var(--leading-heading)}
+  .ubah-pelanggan summary::-webkit-details-marker{display:none}
+  .ubah-pelanggan[open] summary{margin-bottom:var(--space-4)}
+  .ubah-pelanggan .belum-email{font-size:var(--text-xs);font-weight:var(--weight-regular);color:var(--color-warning)}
+
+  /* Ringkasan pelanggan */
+  .cust-top{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--space-4);margin-bottom:var(--space-5)}
+  .pad{padding:var(--space-4)}
+  .pad span,.pad small{display:block;font-size:var(--text-xs);color:var(--color-text-secondary)}
+  .pad b{display:block;margin:var(--space-2) 0 var(--space-1);font-size:var(--text-lg);font-weight:var(--weight-semibold);line-height:var(--leading-heading);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+  .portal-card code{display:block;margin:var(--space-2) 0;padding:var(--space-2);border-radius:var(--radius-control);background:var(--color-surface-subtle);font-size:var(--text-xs);color:var(--color-text-secondary);word-break:break-all}
+  .jenis-form select,.npwp-form input{width:100%;min-height:var(--control-h-sm);margin:var(--space-2) 0 var(--space-1);padding:0 var(--space-2);border:var(--border-width) solid var(--color-border-strong);border-radius:var(--radius-control);background:var(--color-surface);color:var(--color-text);font-size:var(--text-sm);outline:0}
+  .jenis-form select:focus,.npwp-form input:focus{border-color:var(--color-accent);outline:var(--focus-width) solid var(--color-accent);outline-offset:-1px}
+
+  .cust-grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:var(--space-5)}
+  .side-body{padding:0 var(--space-4) var(--space-4)}
+  .contact{display:flex;align-items:flex-start;gap:var(--space-3);padding:var(--space-3) 0;border-top:var(--border-width) solid var(--color-border)}
+  .contact:first-child{border-top:0}
+  .round{width:32px;height:32px;flex:none;display:grid;place-items:center;border-radius:var(--radius-full);background:var(--color-surface-subtle);color:var(--color-text-secondary);font-size:var(--text-xs);font-weight:var(--weight-semibold)}
+  .contact b,.contact small{display:block}
+  .contact small{font-size:var(--text-xs);color:var(--color-text-secondary)}
+  .row-line{display:flex;justify-content:space-between;gap:var(--space-3);padding:var(--space-3) 0;border-top:var(--border-width) solid var(--color-border);font-size:var(--text-sm)}
+  .row-line:first-child{border-top:0}
+  .row-line b,.row-line small{display:block}
+  .row-line small{font-size:var(--text-xs);color:var(--color-text-secondary)}
+  .row-line>span{font-size:var(--text-xs);color:var(--color-text-secondary);white-space:nowrap;font-variant-numeric:tabular-nums}
+
+  .zona-bahaya .card-title{color:var(--color-danger)}
+  .peringatan{margin:0 0 var(--space-3);font-size:var(--text-xs);line-height:var(--leading-body);color:var(--color-danger)}
+  .penghalang{margin:var(--space-2) 0 0;padding-left:var(--space-4);line-height:var(--leading-body)}
+
+  @media(max-width:1100px){.cust-top{grid-template-columns:repeat(2,1fr)}.cust-grid{grid-template-columns:1fr}}
+  @media(max-width:640px){.cust-top{grid-template-columns:1fr}}
+</style>
+
+

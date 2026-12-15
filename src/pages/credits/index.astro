@@ -29,18 +29,18 @@ import TabHalaman from '../../components/TabHalaman.astro';
     <article><span>Jumlah credit</span><b>{credits.length}</b><small>Aktif di bisnis ini</small></article>
   </section>
 
-  <div class="card" style="margin-top:18px">
+  <div class="card jarak-atas">
     <div class="card-head"><div><div class="card-title">Daftar credit</div></div></div>
     <div class="table-wrap"><table class="table">
-      <thead><tr><th>Nomor</th><th>Pelanggan</th><th>Sumber</th><th>Nilai</th><th>Sisa</th><th>Terbit</th><th></th></tr></thead>
+      <thead><tr><th>Nomor</th><th>Pelanggan</th><th>Sumber</th><th class="num">Nilai</th><th class="num">Sisa</th><th>Terbit</th><th></th></tr></thead>
       <tbody>{credits.length ? credits.map((c) => (
         <tr>
-          <td><a class="link" href={`/credits/${c.id}`}>{c.number}</a></td>
+          <td class="tnum"><a class="link" href={`/credits/${c.id}`}>{c.number}</a></td>
           <td>{c.customer_name}</td>
           <td class="muted">{sumberText[c.source] || c.source}</td>
-          <td>{money(c.amount)}</td>
-          <td><b>{money(c.balance)}</b></td>
-          <td class="muted">{dateId(c.created_at)}</td>
+          <td class="num">{money(c.amount)}</td>
+          <td class="num"><b>{money(c.balance)}</b></td>
+          <td class="muted tnum">{dateId(c.created_at)}</td>
           <td style="text-align:right">
             {c.balance > 0
               ? <a class="link" href={`/credits/${c.id}`}>Pakai</a>
@@ -51,8 +51,8 @@ import TabHalaman from '../../components/TabHalaman.astro';
     </table></div>
   </div>
 
-  <div class="card form-card" style="margin-top:18px">
-    <div class="card-title" style="margin-bottom:4px">Terbitkan credit manual</div>
+  <div class="card form-card jarak-atas">
+    <div class="card-title" style="margin-bottom:var(--space-1)">Terbitkan credit manual</div>
     
     <form method="post" action="/api/credits">
       <div class="form-grid">
@@ -70,12 +70,9 @@ import TabHalaman from '../../components/TabHalaman.astro';
   </div>
 </AppLayout>
 <style>
-  .ringkas{display:grid;grid-template-columns:repeat(3,1fr);gap:15px}
-  .ringkas article{padding:18px;background:var(--surface);border-radius:15px;box-shadow:var(--shadow);border-top:3px solid var(--green)}
-  .ringkas article:nth-child(2){border-top-color:var(--brand)}
-  .ringkas article:nth-child(3){border-top-color:var(--orange)}
-  .ringkas span,.ringkas small{display:block;color:var(--muted);font-size:12px}
-  .ringkas b{display:block;margin:14px 0 6px;font:800 21px 'Plus Jakarta Sans';letter-spacing:-.5px;font-variant-numeric:tabular-nums}
-  .ringkas small{font-size:11px}
+  .ringkas{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--space-4)}
+  .ringkas article{padding:var(--space-4);background:var(--color-surface);border:var(--border-width) solid var(--color-border);border-radius:var(--radius-card)}
+  .ringkas span,.ringkas small{display:block;font-size:var(--text-xs);color:var(--color-text-secondary)}
+  .ringkas b{display:block;margin:var(--space-2) 0 var(--space-1);font-size:var(--text-lg);font-weight:var(--weight-semibold);line-height:var(--leading-heading);font-variant-numeric:tabular-nums}
   @media(max-width:900px){.ringkas{grid-template-columns:1fr}}
 </style>

@@ -36,7 +36,7 @@ const { customers, preselect = '', label = 'Penerima', tampilkanEmail = false } 
     <label class="field" data-nama-label>Nama perusahaan
       <input name="penerimaName" data-wajib data-nama placeholder="PT Nusantara Demo" autocomplete="off">
     </label>
-    <label class="field">Telepon<input name="penerimaPhone" placeholder="0851-0000-0000"></label>
+    <label class="field">Telepon<input name="penerimaPhone" placeholder="0000-0000-0000"></label>
     <label class="field">Email<input name="penerimaEmail" type="email" placeholder="opsional"></label>
     <label class="field full">Alamat<textarea name="penerimaAddress" placeholder="Jalan, kota, kode pos — ikut tercetak pada dokumen"></textarea></label>
   </div>
@@ -75,8 +75,8 @@ const { customers, preselect = '', label = 'Penerima', tampilkanEmail = false } 
 </script>
 
 <style>
-  .penerima{border:1px dashed #b9b3f2;border-radius:12px;background:var(--surface-2);padding:15px;gap:13px}
-  .penerima-head b{display:block;font-size:13px;color:var(--brand)}
-  .penerima-head span{display:block;font-weight:400;font-size:11.5px;line-height:1.5;color:var(--muted);margin-top:3px}
-  .penerima .form-grid{gap:13px}
+  .penerima{border:var(--border-width) dashed var(--color-border-strong);border-radius:var(--radius-card);background:var(--color-surface-subtle);padding:var(--space-4);gap:var(--space-3)}
+  .penerima-head b{display:block;font-size:var(--text-sm);font-weight:var(--weight-medium);color:var(--color-text)}
+  .penerima-head span{display:block;font-weight:var(--weight-regular);font-size:var(--text-xs);line-height:var(--leading-body);color:var(--color-text-secondary);margin-top:var(--space-1)}
+  .penerima .form-grid{gap:var(--space-3)}
 </style>
