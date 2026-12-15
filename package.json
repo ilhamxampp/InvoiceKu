@@ -3,30 +3,33 @@
   "type": "module",
   "version": "1.0.0",
   "private": true,
-  "description": "InvoiceKU — sistem informasi manajemen tagihan piutang usaha berbasis web dengan pengingat WhatsApp (salinan akademik, data fiktif).",
+  "description": "InvoiceKU — penagihan, kepegawaian, absensi, dan portal staf dalam satu aplikasi Astro (salinan demo, seluruh data fiktif).",
   "scripts": {
     "dev": "astro dev",
     "check": "astro check",
     "build": "astro build",
     "start": "node ./dist/server/entry.mjs",
     "preview": "astro preview",
+    "fonnte:stub": "node scripts/fonnte-stub.cjs",
+    "test:unit": "node --test scripts/terbilang.test.ts",
+    "test:gaji": "node --experimental-transform-types --no-warnings --import ./scripts/_resolve-ts.mjs --test scripts/gajiOtomatis.test.ts",
     "seed": "node scripts/seed.mjs",
-    "test:unit": "node --test scripts/terbilang.test.ts"
+    "uji:moota": "node scripts/uji-webhook-moota.mjs"
   },
   "dependencies": {
     "@astrojs/check": "^0.9.4",
     "@astrojs/node": "^9.5.5",
-    "@astrojs/react": "^7.1.9",
-    "@types/react": "^19.3.3",
-    "@types/react-dom": "^19.3.0",
     "astro": "^5.13.2",
     "bcryptjs": "^3.0.3",
     "better-sqlite3": "^13.0.3",
     "puppeteer-core": "^25.12.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
     "typescript": "^5.8.3",
-    "zod": "^3.25.76"
+    "zod": "^3.25.76",
+    "@astrojs/react": "^7.1.9",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",

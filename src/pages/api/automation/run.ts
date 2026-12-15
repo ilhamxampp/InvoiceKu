@@ -2,8 +2,8 @@ import type { APIRoute } from 'astro';
 import { formHandler, ok } from '../../../lib/http';
 import { runAutomation } from '../../../lib/db';
 
-/** Menjalankan otomasi sekarang: menandai invoice yang lewat jatuh tempo. */
 export const POST: APIRoute = formHandler('/automation', ({ user }) => {
   const result = runAutomation(user.organization_id, user.id);
-  return ok('/automation', `Scheduler selesai: ${result.overdue} invoice ditandai jatuh tempo`);
+  const detail = result.created.length ? ` (${result.created.join(', ')})` : '';
+  return ok('/automation', `Scheduler selesai: ${result.overdue} invoice ditandai terlambat, ${result.recurringCreated} invoice berulang dibuat${detail}`);
 });

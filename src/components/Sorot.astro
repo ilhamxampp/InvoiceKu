@@ -1,0 +1,22 @@
+---
+/**
+ * Menandai bagian teks yang cocok dengan pencarian (<mark>), tanpa membedakan huruf besar/kecil,
+ * di posisi mana pun. Teks tetap di-escape oleh Astro — tidak ada HTML mentah dari data.
+ */
+interface Props { teks: string | null | undefined; cari?: string | null }
+const teks = String(Astro.props.teks ?? '');
+const q = String(Astro.props.cari ?? '').trim().toLowerCase();
+const potong: { t: string; cocok: boolean }[] = [];
+if (q && teks) {
+  const kecil = teks.toLowerCase();
+  let i = 0;
+  while (i < teks.length) {
+    const j = kecil.indexOf(q, i);
+    if (j < 0) { potong.push({ t: teks.slice(i), cocok: false }); break; }
+    if (j > i) potong.push({ t: teks.slice(i, j), cocok: false });
+    potong.push({ t: teks.slice(j, j + q.length), cocok: true });
+    i = j + q.length;
+  }
+} else potong.push({ t: teks, cocok: false });
+---
+{potong.map((p) => (p.cocok ? <mark class="sorot-cari">{p.t}</mark> : p.t))}

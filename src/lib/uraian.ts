@@ -3,7 +3,8 @@
  *
  * Disimpan sebagai SATU teks dengan baris baru (\n) di kolom `description` — tidak ada
  * kolom terpisah untuk detail. Dengan begitu dokumen lama (satu baris) tetap tampil persis
- * seperti dulu.
+ * seperti dulu, dan menyalin item (penawaran ke invoice, template berulang) membawa
+ * seluruh uraian tanpa perlu tahu bentuknya.
  */
 
 /** Panjang maksimum uraian satu baris tagihan, termasuk seluruh baris detailnya. */

@@ -1,0 +1,172 @@
+---
+/**
+ * Form tambah/ubah karyawan — dipakai admin perusahaan (invoiceku.test), super admin (/admin), dan
+ * superuser (staff.invoiceku.test). Form pintar: isian tidak hilang saat validasi gagal, email
+ * diperiksa saat diisi, syarat kata sandi terlihat saat mengetik.
+ *
+ * Field sensitif (gaji, bonus absensi) hanya ada di form ini; karyawan sendiri tidak pernah
+ * melihat atau mengubahnya.
+ */
+import { LABEL_PERAN } from '../lib/akses';
+import { JABATAN, STATUS_KERJA, LABEL_ZONA, type Karyawan } from '../lib/karyawan';
+import { daftarKantor, saldoCuti } from '../lib/staff';
+import { periodeBelumDibayar } from '../lib/gajiSinkron';
+interface Props {
+  k?: Karyawan | null; action: string; peranBisa: string[]; batal: string;
+  /** Endpoint GET pemeriksa email (lihat statusEmailKaryawan). */
+  cekEmail?: string;
+  /** Selector <select> perusahaan di form (portal super admin), untuk pemeriksaan email. */
+  cekOrg?: string;
+  /** Pilihan divisi; `perusahaan` diisi bila daftarnya dari banyak perusahaan (portal super admin). */
+  divisi?: { id: string; nama: string; organization_id?: string; perusahaan?: string }[];
+  /** Pilihan kantor penempatan; bawaan: kantor perusahaan karyawan `k`. `perusahaan` = banyak perusahaan. */
+  kantor?: { id: string; nama: string; zona: string; organization_id?: string; perusahaan?: string }[];
+  /** Gaji pokok & tunjangan hanya ditampilkan (Pemilik); diubah super admin. Dicek lagi di server. */
+  kunciGaji?: boolean;
+  /**
+   * Portal platform (/admin): rekening, gaji pokok, tunjangan, dan bonus TIDAK dirender sama sekali
+   * (nilainya tidak dikirim ke peramban). Server mengabaikan isian itu dari /admin (karyawanPlatform).
+   */
+  tanpaRahasia?: boolean;
+}
+const { k, action, peranBisa, batal, cekEmail, cekOrg, divisi = [], kunciGaji = false, tanpaRahasia = false } = Astro.props;
+// Kuota cuti diatur di tingkat perusahaan (Pengaturan perusahaan); di sini hanya sisa cutinya.
+const saldo = k ? saldoCuti(k) : null;
+const kantor: NonNullable<Props['kantor']> = Astro.props.kantor ?? (k ? daftarKantor(k.organization_id) : []);
+const grupKantor = kantor.some((x) => x.perusahaan)
+  ? [...new Set(kantor.map((x) => x.perusahaan || ''))].map((nama) => ({ nama, isi: kantor.filter((x) => (x.perusahaan || '') === nama) }))
+  : null;
+const grupDivisi = divisi.some((d) => d.perusahaan)
+  ? [...new Set(divisi.map((d) => d.perusahaan || ''))].map((nama) => ({ nama, isi: divisi.filter((d) => (d.perusahaan || '') === nama) }))
+  : null;
+const baru = !k;
+const peranSekarang = k?.peran_invoiceku || 'admin';
+const rupiah = (n?: number | null) => (n ? new Intl.NumberFormat('id-ID').format(n) : '');
+const peranTerkunci = k?.peran_invoiceku === 'master';
+const minSandi = 8;
+// Konfirmasi bila gaji pokok diubah: berapa periode gaji bulanan belum dibayar yang ikut berubah.
+let belumDibayar = 0;
+try { belumDibayar = k ? periodeBelumDibayar(k.id).length : 0; } catch { /* tabel gaji belum ada */ }
+---
+<form class="card form-card fk-kartu" method="post" action={action} data-form-karyawan data-form-pintar novalidate data-gaji-awal={tanpaRahasia ? undefined : k ? String(k.gaji || 0) : ''} data-gaji-belum={tanpaRahasia ? undefined : belumDibayar} data-nama-karyawan={k?.nama_lengkap || ''}>
+  <div class="form-grid">
+    <slot />
+    <div class="bagian-judul full">Data diri</div>
+    <label class="field"><span>Nama lengkap <span class="wajib">*</span></span><input name="namaLengkap" required minlength="2" maxlength="120" value={k?.nama_lengkap || ''}></label>
+    <label class="field">Nama panggilan<input name="namaPanggilan" maxlength="60" value={k?.nama_panggilan || ''}></label>
+    <label class="field"><span>Email (username login) <span class="wajib">*</span></span><input name="email" type="email" required value={k?.email || ''} autocomplete="off" data-cek-email={cekEmail} data-cek-org={cekOrg} data-kecuali={k?.id}></label>
+    <label class="field"><span>No. HP (WhatsApp) <span class="wajib">*</span></span><input name="noHp" inputmode="tel" required placeholder="0812…" value={k?.no_hp || ''}>
+      {baru && <small class="bantu">Username &amp; kata sandi dikirim ke nomor ini lewat WhatsApp setelah disimpan.</small>}</label>
+    <label class="field">Tanggal lahir<input name="tanggalLahir" type="date" value={k?.tanggal_lahir || ''}></label>
+    <label class="field">Jenis kelamin
+      <select name="jenisKelamin" data-jenis-kelamin>
+        <option value="" selected={!k?.jenis_kelamin}>— Belum diisi —</option>
+        <option value="L" selected={k?.jenis_kelamin === 'L'}>Laki-laki</option>
+        <option value="P" selected={k?.jenis_kelamin === 'P'}>Perempuan</option>
+      </select>
+      <small class="bantu">Menentukan kategori cuti: melahirkan & keguguran (perempuan), mendampingi istri (laki-laki).</small>
+    </label>
+    <label class="field">Tanggal mulai kerja<input name="tanggalMulai" type="date" value={k?.tanggal_mulai || ''}></label>
+    <label class="field">Jabatan
+      <select name="jabatan" data-pilih-jabatan>
+        <option value="">— Pilih jabatan —</option>
+        {JABATAN.map((j) => <option value={j} selected={k?.jabatan === j}>{j}</option>)}
+        {k?.jabatan && !(JABATAN as readonly string[]).includes(k.jabatan) && <option value={k.jabatan} selected>{k.jabatan} (lama)</option>}
+      </select>
+    </label>
+    <label class="field">Divisi
+      <select name="divisiId" data-pilih-divisi>
+        <option value="">— Tanpa divisi —</option>
+        {grupDivisi
+          ? grupDivisi.map((g) => <optgroup label={g.nama}>{g.isi.map((d) => <option value={d.id} data-org={d.organization_id} selected={k?.divisi_id === d.id}>{d.nama}</option>)}</optgroup>)
+          : divisi.map((d) => <option value={d.id} selected={k?.divisi_id === d.id}>{d.nama}</option>)}
+      </select>
+      {!divisi.length && <small class="bantu">Belum ada divisi — tambahkan di menu Divisi &amp; cuti.</small>}
+    </label>
+    <label class="field">Kantor penempatan
+      <select name="kantorId" data-pilih-kantor>
+        <option value="">— Belum ditentukan —</option>
+        {grupKantor
+          ? grupKantor.map((g) => <optgroup label={g.nama}>{g.isi.map((x) => <option value={x.id} data-org={x.organization_id} selected={k?.kantor_id === x.id}>{x.nama} ({LABEL_ZONA[x.zona] || x.zona})</option>)}</optgroup>)
+          : kantor.map((x) => <option value={x.id} selected={k?.kantor_id === x.id}>{x.nama} ({LABEL_ZONA[x.zona] || x.zona})</option>)}
+      </select>
+      <small class="bantu">Kantor tempat karyawan biasa bekerja. Zona jam absen selalu mengikuti lokasi absen (Makassar = WITA, Yogyakarta = WIB).{!kantor.length && ' Belum ada kantor — tambahkan di Absensi → Lokasi kantor.'}</small>
+    </label>
+    <label class="field">Status karyawan
+      <select name="statusKerja">{Object.entries(STATUS_KERJA).map(([v, l]) => <option value={v} selected={(k?.status_kerja || 'tetap') === v}>{l}</option>)}</select>
+    </label>
+    {k?.kode && <label class="field">ID karyawan<input value={k.kode} readonly></label>}
+    <label class="field"><span>{baru ? 'Kata sandi' : 'Kata sandi baru'} {baru && <span class="wajib">*</span>}</span>
+      <input name="password" type="password" autocomplete="new-password" minlength={minSandi} required={baru} placeholder={baru ? 'minimal 8 karakter' : 'kosongkan bila tetap'} data-sandi-karyawan>
+      {baru && <small class="bantu">Bila email ini akun invoiceku.test perusahaan yang sama, akunnya ditautkan dan kata sandinya tidak diubah.</small>}
+    </label>
+
+    {tanpaRahasia ? <div class="bagian-judul full">Data lainnya <span class="muted" style="font-weight:600">— gaji, bonus &amp; rekening diatur di invoiceku.test perusahaan</span></div> : <>
+    <div class="bagian-judul full">Data rahasia <span class="muted" style="font-weight:600">— gaji &amp; bonus hanya untuk admin/superuser</span></div>
+    <label class="field">Nama bank<input name="bankNama" maxlength="60" value={k?.bank_nama || ''} placeholder="mis. BCA, Mandiri"></label>
+    <label class="field">Nomor rekening<input name="bankNomor" inputmode="numeric" maxlength="40" value={k?.bank_nomor || ''} autocomplete="off"></label>
+    <label class="field">Gaji pokok (Rp / bulan)<input name="gaji" inputmode="numeric" value={rupiah(k?.gaji)} placeholder="0" data-rupiah readonly={kunciGaji} data-kunci-gaji={kunciGaji ? '1' : undefined}>
+      {kunciGaji && <small class="bantu">Hanya bisa diubah super admin.</small>}
+    </label>
+    <label class="field">Tunjangan (Rp / bulan)<input name="tunjangan" inputmode="numeric" value={rupiah(k?.tunjangan)} placeholder="0" data-rupiah readonly={kunciGaji}>
+      <small class="bantu">{kunciGaji ? 'Hanya bisa diubah super admin.' : 'Masuk Total gaji bersama gaji pokok.'}</small>
+    </label>
+    <label class="field">Bonus absensi (Rp / hari hadir)<input name="bonusAbsensi" inputmode="numeric" value={rupiah(k?.bonus_absensi)} placeholder="0" data-rupiah>
+      <small class="bantu">Bonus kehadiran = bonus × jumlah hari hadir sebulan — dicatat di luar gaji, tidak masuk Total gaji.</small>
+    </label>
+    </>}
+    <label class="field">NPWP / KTP<input name="npwpKtp" maxlength="40" value={k?.npwp_ktp || ''} autocomplete="off"></label>
+    <div class="field" data-sisa-cuti-form>Sisa cuti tahunan{saldo ? ` ${saldo.tahun}` : ''}
+      <b class="sisa-cuti">{saldo ? `${saldo.sisa} dari ${saldo.kuota} hari` : 'Kuota penuh perusahaan'}</b>
+      <small class="bantu">Kuota cuti mengikuti pengaturan perusahaan (Pengaturan perusahaan → Kuota cuti karyawan), tidak diatur per karyawan.</small>
+    </div>
+    {!baru && k?.pin_hash && <label class="cek full"><input type="checkbox" name="hapusPin" value="yes"><span><b>Reset PIN verifikasi</b><br><small class="bantu">Karyawan lupa PIN: PIN dihapus, ia mengatur PIN baru sendiri di Setting → Profil.</small></span></label>}
+
+    <div class="bagian-judul full">Akses</div>
+    <label class="cek full"><input type="checkbox" name="aksesInvoiceKU" value="yes" checked={Boolean(k?.peran_invoiceku)} disabled={peranTerkunci} data-akses-invoiceku>
+      <span><b>Bisa akses invoiceku.test (admin)</b><br><small class="bantu">Dicentang: boleh masuk invoiceku.test sesuai perannya (mis. admin, direktur). Tidak dicentang: hanya staff.invoiceku.test — ditolak di invoiceku.test. Semua karyawan tetap bisa memakai staff.invoiceku.test.</small></span>
+    </label>
+    {peranTerkunci
+      ? <><input type="hidden" name="aksesInvoiceKU" value="yes"><p class="bantu full">Karyawan ini Super admin invoiceku.test — perannya diatur di menu Pengguna.</p></>
+      : <label class="field" data-peran-invoiceku>Peran di invoiceku.test
+          <select name="peranInvoiceKU">{peranBisa.map((r) => <option value={r} selected={r === peranSekarang}>{LABEL_PERAN[r] || r}</option>)}</select>
+        </label>}
+  </div>
+  <div class="actions"><a class="secondary" href={batal}>Batal</a><button class="primary">{baru ? 'Tambah karyawan' : 'Simpan perubahan'}</button></div>
+</form>
+<style>
+  .fk-kartu input[readonly]{background:var(--surface-2);color:var(--muted);cursor:not-allowed}
+  .full{grid-column:1/-1}
+  .fk-kartu{padding:22px}
+  .fk-kartu .form-grid{align-items:start}
+  .fk-kartu .actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+  .bagian-judul{font-size:var(--text-sm);font-weight:var(--weight-semibold);padding-top:10px;border-top:1px solid var(--line);color:var(--ink)}
+  .bagian-judul:first-child{border-top:0;padding-top:0}
+  .bantu{font-weight:400;font-size:11px;line-height:1.45;color:var(--muted)}
+  .sisa-cuti{display:block;margin-top:6px;font-size:var(--text-md);font-weight:var(--weight-semibold);color:var(--ink)}
+  .wajib{color:var(--red)}
+  .cek{display:flex;gap:10px;align-items:flex-start;font-size:13px;cursor:pointer}.cek input{margin-top:3px;width:16px;height:16px}
+</style>
+{!tanpaRahasia && <script is:inline>
+  // Gaji pokok diubah → konfirmasi berapa periode gaji bulanan belum dibayar yang ikut berubah.
+  document.querySelectorAll('form[data-form-karyawan][data-gaji-awal]').forEach(function (f) {
+    if (f.dataset.gajiAwal === '' || f.__konfirmGaji) return; f.__konfirmGaji = true;
+    f.addEventListener('submit', function (e) {
+      var i = f.querySelector('[name="gaji"]'); if (!i) return;
+      var lama = Number(f.dataset.gajiAwal) || 0, baru = Number(i.value.replace(/\D/g, '')) || 0;
+      if (lama === baru) return;
+      var rp = function (n) { return 'Rp ' + n.toLocaleString('id-ID'); }, n = Number(f.dataset.gajiBelum) || 0;
+      var pesan = 'Gaji pokok ' + f.dataset.namaKaryawan + ' berubah dari ' + rp(lama) + ' menjadi ' + rp(baru) + '. ' +
+        (n ? 'Gaji bulanan bulan berjalan yang belum dibayar ikut diperbarui; bulan sebelumnya tidak berubah. ' : '') + 'Lanjutkan?';
+      if (!confirm(pesan)) { e.preventDefault(); e.stopImmediatePropagation(); }
+    }, true);
+  });
+</script>}
+<script is:inline>
+  document.querySelectorAll('[data-rupiah]').forEach(function (el) {
+    el.addEventListener('input', function () {
+      var d = el.value.replace(/\D/g, '');
+      el.value = d ? Number(d).toLocaleString('id-ID') : '';
+    });
+  });
+</script>

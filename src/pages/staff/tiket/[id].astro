@@ -1,0 +1,88 @@
+---
+/**
+ * Detail tiket (superuser): data tiket, ubah, ubah status, dan tugas yang terhubung.
+ * Bila semua tugas selesai, status TIDAK diubah otomatis — hanya saran "Tandai tiket selesai".
+ * Pengelola (superuser & karyawan selain Teknisi) bisa mengubah; Teknisi hanya MELIHAT tiket yang
+ * terkait tugas yang ia pegang. Tiket perusahaan lain / tidak terkait → 403.
+ */
+import PortalLayout from '../../../layouts/PortalLayout.astro';
+import FormTiket from '../../../components/FormTiket.astro';
+import { penggunaPortal, pengelolaTugas } from '../../../lib/portal';
+import { getTiket, tugasTiket, pelangganTiket, tiketTerkaitKaryawan, LABEL_STATUS_TIKET, LABEL_PRIORITAS_TIKET } from '../../../lib/tiket';
+import { LABEL_STATUS_TUGAS } from '../../../lib/tugas';
+import { zonaPerusahaan } from '../../../lib/karyawan';
+import { formatTanggal, formatTanggalJam, LABEL_ZONA } from '../../../lib/waktu';
+import { db } from '../../../lib/sqlite';
+
+const p = penggunaPortal(Astro.request);
+if (!p) return Astro.redirect('/login');
+const id = String(Astro.params.id || '');
+const teks = (status: number, pesan: string) => new Response(pesan, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+const pt = pengelolaTugas(p);
+const org = pt?.org || p.k?.organization_id || '';
+const t = getTiket(id, org);
+if (!t) return db.prepare('SELECT 1 FROM tiket WHERE id=?').get(id) ? teks(403, 'Tiket ini milik perusahaan lain') : teks(404, 'Tiket tidak ditemukan');
+if (!pt && !(p.k && tiketTerkaitKaryawan(t.id, p.k.id))) return teks(403, 'Tiket ini tidak terkait tugas Anda');
+const tugas = tugasTiket(t.id, org);
+const zona = zonaPerusahaan(org);
+const semuaSelesai = tugas.some((g) => g.status === 'selesai') && tugas.every((g) => g.status === 'selesai' || g.status === 'batal');
+const sarankanSelesai = Boolean(pt) && semuaSelesai && t.status !== 'selesai' && t.status !== 'dibatalkan';
+const WARNA_STATUS: Record<string, string> = { terbuka: 'oranye', diproses: 'biru', selesai: 'hijau', dibatalkan: 'merah' };
+const WARNA_TUGAS: Record<string, string> = { tersedia: 'oranye', dikerjakan: 'biru', selesai: 'hijau', batal: 'merah' };
+---
+<PortalLayout title={t.nomor} sub={t.judul} p={p} aktif="tiket" lebar>
+  <p style="margin:0 0 12px"><a class="link" href="/tiket">← Semua tiket</a></p>
+
+  {sarankanSelesai && <section class="kartu saran" data-saran-selesai>
+    <div><b>Semua tugas tiket ini sudah selesai.</b><div class="muted kecil">Status tiket tidak berubah otomatis — tandai selesai bila memang sudah tuntas.</div></div>
+    <form method="post" action="/api/tiket" style="margin:0"><input type="hidden" name="action" value="status"><input type="hidden" name="id" value={t.id}><input type="hidden" name="status" value="selesai">
+      <button class="tombol" data-tandai-selesai>Tandai tiket selesai</button></form>
+  </section>}
+
+  <section class="kartu" data-detail-tiket={t.id}>
+    <div class="kepala">
+      <div><h2 style="margin:0">{t.nomor} <span class={`lencana ${WARNA_STATUS[t.status]}`} data-status-tiket={t.status}>{LABEL_STATUS_TIKET[t.status]}</span></h2><div class="muted kecil">{t.judul}</div></div>
+      {pt && <form method="post" action="/api/tiket" class="ubah-status"><input type="hidden" name="action" value="status"><input type="hidden" name="id" value={t.id}>
+        <select name="status" aria-label="Status tiket">{Object.entries(LABEL_STATUS_TIKET).map(([v, l]) => <option value={v} selected={v === t.status}>{l}</option>)}</select>
+        <button class="tombol kedua kecil">Ubah status</button></form>}
+    </div>
+    <dl class="data">
+      <div><dt>Pelanggan</dt><dd>{t.nama_pelanggan || '—'}</dd></div>
+      <div><dt>Prioritas</dt><dd>{LABEL_PRIORITAS_TIKET[t.prioritas]}</dd></div>
+      <div><dt>Dibuat oleh</dt><dd>{t.dibuat_nama || '—'}</dd></div>
+      <div><dt>Tanggal dibuat</dt><dd>{formatTanggalJam(t.created_at, zona)} {LABEL_ZONA[zona]}</dd></div>
+      <div><dt>Tanggal selesai</dt><dd data-tanggal-selesai>{t.selesai_at ? `${formatTanggalJam(t.selesai_at, zona)} ${LABEL_ZONA[zona]}` : '—'}</dd></div>
+    </dl>
+    {t.deskripsi && <p class="deskripsi">{t.deskripsi}</p>}
+  </section>
+
+  <section class="card" data-tugas-tiket>
+    <div class="kepala-tugas"><b>Tugas terhubung ({tugas.length})</b>{pt && <a class="link" href="/tugas?tab=kelola">＋ Buat tugas</a>}</div>
+    <div class="table-wrap"><table class="table" style="min-width:620px">
+      <thead><tr><th>Tugas</th><th>Dikerjakan</th><th>Deadline</th><th>Progres</th><th>Status</th></tr></thead>
+      <tbody>{tugas.length ? tugas.map((g) => (
+        <tr data-tugas={g.id} data-status={g.status}>
+          <td><b>{g.judul}</b></td>
+          <td>{g.nama_karyawan || <span class="muted">—</span>}</td>
+          <td>{g.deadline ? formatTanggal(g.deadline) : '—'}</td>
+          <td>{g.progres}%</td>
+          <td><span class={`lencana ${WARNA_TUGAS[g.status]}`}>{LABEL_STATUS_TUGAS[g.status]}</span></td>
+        </tr>
+      )) : <tr><td colspan="5" class="empty">Belum ada tugas. Pilih tiket ini di form "Buat tugas" pada Kelola tugas tim.</td></tr>}</tbody>
+    </table></div>
+  </section>
+
+  {pt && <details class="kartu" style="margin-top:16px" data-ubah-tiket>
+    <summary class="link" style="cursor:pointer">Ubah tiket</summary>
+    <div style="margin-top:12px"><FormTiket t={t} pelanggan={pelangganTiket(org)} /></div>
+  </details>}
+</PortalLayout>
+<style>
+  .saran{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid var(--green);margin-bottom:14px}
+  .ubah-status{display:flex;gap:6px;align-items:center;margin:0}
+  .ubah-status select{min-height:32px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--surface);color:var(--ink)}
+  .data{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:14px 0 0}
+  .data dt{font-size:10.5px;font-weight:var(--weight-semibold);text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}.data dd{margin:3px 0 0;color:var(--ink)}
+  .deskripsi{white-space:pre-line;margin:14px 0 0;color:var(--ink-2);font-size:13px}
+  .kepala-tugas{display:flex;justify-content:space-between;align-items:center;padding:14px 16px}
+</style>

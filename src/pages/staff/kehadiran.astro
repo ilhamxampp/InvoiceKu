@@ -1,0 +1,57 @@
+---
+import { formatTanggal } from '../../lib/waktu';
+import LokasiAbsen from '../../components/LokasiAbsen.astro';
+/** Riwayat kehadiran karyawan per bulan: masuk, pulang, durasi, status, lokasi, aktivitas. */
+import PortalLayout from '../../layouts/PortalLayout.astro';
+import { penggunaPortal } from '../../lib/portal';
+import { hariIniDi, zonaKaryawan, jamZona, bulanValid, namaBulan } from '../../lib/karyawan';
+import { riwayatKehadiran, labelLokasiAbsen, geserHari } from '../../lib/staff';
+
+const p = penggunaPortal(Astro.request);
+if (!p) return Astro.redirect('/login');
+if (!p.k) return Astro.redirect('/?error=' + encodeURIComponent('Riwayat kehadiran untuk akun karyawan'));
+const k = p.k;
+const hariIni = hariIniDi(zonaKaryawan(k));
+const q = Astro.url.searchParams;
+const tahunIni = Number(hariIni.slice(0, 4));
+const tahun = Math.min(tahunIni, Math.max(tahunIni - 5, Number(q.get('tahun')) || tahunIni));
+const bulanAngka = Math.min(12, Math.max(1, Number(q.get('bulan')) || Number(hariIni.slice(5, 7))));
+const bulan = bulanValid(`${tahun}-${String(bulanAngka).padStart(2, '0')}`);
+const baris = riwayatKehadiran(k, bulan);
+const hadir = baris.filter((r) => r.status === 'hadir').length;
+const STATUS: Record<string, [string, string]> = { hadir: ['Hadir', 'hijau'], izin: ['Izin', 'biru'], cuti: ['Cuti', 'biru'], sakit: ['Sakit', 'biru'], alpa: ['Tidak hadir', 'merah'], libur: ['Libur', ''], belum: ['Belum absen', 'oranye'] };
+const NAMA_BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+const hariTanggal = (t: string) => new Intl.DateTimeFormat('id-ID', { timeZone: 'UTC', weekday: 'short' }).format(new Date(`${t}T00:00:00Z`));
+const bisaIsi = (t: string) => t <= hariIni && t >= geserHari(hariIni, -31);
+---
+<PortalLayout title="Riwayat kehadiran" sub="Riwayat presensi Anda per bulan" p={p} aktif="kehadiran">
+  <form method="get" class="saring" data-saring-kehadiran>
+    <label class="kecil muted" style="align-self:center">Bulan</label>
+    <select name="bulan" onchange="this.form.submit()">{NAMA_BULAN.map((n, i) => <option value={i + 1} selected={i + 1 === bulanAngka}>{n}</option>)}</select>
+    <label class="kecil muted" style="align-self:center">Tahun</label>
+    <select name="tahun" onchange="this.form.submit()">{Array.from({ length: 6 }, (_, i) => tahunIni - i).map((t) => <option value={t} selected={t === tahun}>{t}</option>)}</select>
+    <noscript><button class="tombol kecil">Tampilkan</button></noscript>
+    <span class="muted kecil" style="margin-left:auto;align-self:center">{namaBulan(bulan)} · <b data-hadir>{hadir}</b> hari hadir · {baris.length} hari tercatat</span>
+  </form>
+  <section class="card" data-riwayat-kehadiran>
+    <div class="table-wrap"><table class="table" style="min-width:820px">
+      <thead><tr><th>No</th><th>Tanggal</th><th>Masuk</th><th>Pulang</th><th>Durasi</th><th>Status</th><th>Lokasi</th><th>Aktivitas</th><th></th></tr></thead>
+      <tbody>{baris.length ? baris.map((r, i) => (
+        <tr data-tanggal={r.tanggal} data-status={r.status}>
+          <td class="muted">{i + 1}</td>
+          <td><b style="color:var(--ink)">{hariTanggal(r.tanggal)}, {formatTanggal(r.tanggal)}</b></td>
+          <td>{jamZona(r.masuk_at, r.zona) || '--:--'}</td>
+          <td>{jamZona(r.pulang_at, r.zona) || '--:--'}</td>
+          <td>{r.durasi || '—'}</td>
+          <td><span class={`lencana ${STATUS[r.status]![1]}`}>{STATUS[r.status]![0]}</span>{r.sumber === 'admin' && <div class="muted kecil">dikoreksi</div>}</td>
+          <td><LokasiAbsen lokasi={r.lokasi} kantor={r.kantor} lat={r.lat} lng={r.lng} akurasiRendah={r.akurasiRendah} akurasi={r.akurasi} sumber={r.sumber} /></td>
+          <td class="aktv">{r.aktivitas ? <span title={r.aktivitas}>{r.aktivitas}</span> : <span class="muted">—</span>}</td>
+          <td style="text-align:right">{bisaIsi(r.tanggal) && <a class="link" href={`/aktivitas?tanggal=${r.tanggal}`}>{r.aktivitas ? 'Ubah' : 'Isi'} aktivitas</a>}</td>
+        </tr>
+      )) : <tr><td colspan="9" class="empty">Belum ada data untuk {namaBulan(bulan)}.</td></tr>}</tbody>
+    </table></div>
+  </section>
+</PortalLayout>
+<style>
+  .aktv{max-width:280px}.aktv span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+</style>

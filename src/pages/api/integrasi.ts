@@ -4,12 +4,13 @@ import { wajib } from '../../lib/akses';
 import { simpanIntegrasi } from '../../lib/integrasi';
 import { checkbox } from '../../lib/validate';
 
-/** Menyimpan integrasi WhatsApp perusahaan yang sedang aktif. Khusus Master Admin. */
+/** Menyimpan integrasi WhatsApp/Moota perusahaan yang sedang aktif. Khusus admin master. */
 export const POST: APIRoute = formHandler('/pengaturan/integrasi', ({ user, form }) => {
   wajib(user, 'integrasi.kelola');
   const teks = (n: string) => String(form.get(n) || '');
   const hasil = simpanIntegrasi(user.organization_id, {
-    fonnteToken: teks('fonnteToken'), hapusFonnte: checkbox(form, 'hapusFonnte'),
+    fonnteToken: teks('fonnteToken'), mootaSecret: teks('mootaSecret'), mootaApiToken: teks('mootaApiToken'),
+    hapusFonnte: checkbox(form, 'hapusFonnte'), hapusMoota: checkbox(form, 'hapusMoota'), hapusMootaApi: checkbox(form, 'hapusMootaApi'),
   }, user.id);
   return ok('/pengaturan/integrasi', hasil.berubah ? 'Integrasi disimpan' : 'Tidak ada yang diubah');
 });

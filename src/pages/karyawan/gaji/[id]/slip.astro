@@ -1,0 +1,23 @@
+---
+/**
+ * Slip gaji di invoiceku.test — Pemilik & Super admin perusahaan, HANYA perusahaan yang sedang aktif.
+ * Baris gaji perusahaan lain → 403 (dicek di server, bukan sekadar disembunyikan).
+ */
+import CetakLayout from '../../../../layouts/CetakLayout.astro';
+import SlipGaji from '../../../../components/SlipGaji.astro';
+import { currentUser } from '../../../../lib/auth';
+import { boleh } from '../../../../lib/akses';
+import { barisGaji } from '../../../../lib/gajiBulanan';
+import { namaBulan } from '../../../../lib/periode';
+
+const user = currentUser(Astro.request);
+if (!user) return Astro.redirect('/login');
+const tolak = (status: number, pesan: string) => new Response(pesan, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+if (!boleh(user, 'karyawan.kelola')) return tolak(403, 'Anda tidak punya hak melihat data gaji');
+const id = String(Astro.params.id || '');
+const g = barisGaji(id, user.organization_id);
+if (!g) return barisGaji(id) ? tolak(403, 'Data gaji ini milik perusahaan lain') : tolak(404, 'Data gaji tidak ditemukan');
+---
+<CetakLayout title={`Slip gaji ${g.nama} ${namaBulan(g.bulan)}`} kembali={`/karyawan/gaji?bulan=${g.bulan}`}>
+  <SlipGaji g={g} />
+</CetakLayout>

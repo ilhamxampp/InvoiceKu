@@ -1,0 +1,31 @@
+---
+import AuthLayout from '../../layouts/AuthLayout.astro';
+import { jumlahSuperAdmin } from '../../lib/platform';
+import { izinSetupAdmin } from '../../lib/adminAuth';
+import { currentUser } from '../../lib/auth';
+
+// Sekali pakai: begitu ada satu super admin, halaman ini tidak ada lagi.
+if (jumlahSuperAdmin() > 0) return new Response('Tidak ditemukan', { status: 404 });
+const izin = izinSetupAdmin(Astro.request);
+const user = currentUser(Astro.request);
+const pakaiToken = Boolean(process.env.ADMIN_SETUP_TOKEN && process.env.ADMIN_SETUP_TOKEN.length >= 16);
+const error = Astro.url.searchParams.get('error');
+Astro.response.headers.set('Cache-Control', 'no-store');
+---
+<AuthLayout title="Setup Super Admin">
+  <h1>Super admin pertama</h1>
+  <p>Akun ini menjadi <b>super admin utama</b>: pengelola tertinggi platform InvoiceKU, di atas semua perusahaan. Halaman ini hilang setelah akun dibuat.</p>
+  {error && <div class="error">{error}</div>}
+  {izin.boleh || pakaiToken ? (
+    <form method="post" action="/admin/api/setup" data-setup-admin>
+      {!izin.boleh && <label class="field">Token setup (ADMIN_SETUP_TOKEN di server)<input name="token" type="password" required autocomplete="off"></label>}
+      <label class="field">Nama<input name="name" required minlength="2" autocomplete="name" value={user?.name || ''}></label>
+      <label class="field">Email<input name="email" type="email" required autocomplete="username"></label>
+      <label class="field">Kata sandi (minimal 8 karakter)<input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+      <label class="field">Ulangi kata sandi<input name="passwordUlang" type="password" required minlength="8" autocomplete="new-password"></label>
+      <button class="primary">Buat super admin utama</button>
+    </form>
+  ) : (
+    <div class="error" data-setup-terkunci>Untuk membuat super admin pertama, masuk dulu sebagai <b>master utama</b> di <a href="/login" style="color:inherit;font-weight:var(--weight-semibold)">aplikasi perusahaan</a>, lalu buka lagi halaman ini.</div>
+  )}
+</AuthLayout>

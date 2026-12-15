@@ -25,6 +25,8 @@ html.gelap {
   --orange-soft: var(--color-warning-bg);
   --red: var(--color-danger);
   --red-soft: var(--color-danger-bg);
+  --blue: var(--color-accent);
+  --blue-soft: var(--color-accent-subtle);
   --shadow: none;
 }
 html.gelap { color-scheme: dark; }
@@ -526,3 +528,19 @@ dialog::backdrop { background: var(--backdrop); }
 /* Utilitas tata letak */
 .jarak-atas { margin-top: var(--space-5); }
 .lebar-penuh { width: 100%; }
+
+/* Jumlah perusahaan pada chip perusahaan di bilah atas */
+.org-count { padding-left: var(--space-2); margin-left: var(--space-1); border-left: var(--border-width) solid var(--color-border); font-size: var(--text-xs); font-weight: var(--weight-medium); color: var(--color-text-secondary); }
+
+/* Peran NOC & teknisi hanya melihat: tombol dan formulir pengubah data disembunyikan
+   (middleware tetap menolak permintaan POST mereka; ini hanya merapikan tampilan). */
+.lihat-saja .main form[method=post],
+.lihat-saja .main a[href$="/new"],
+.lihat-saja .main a[href*="/new?"],
+.lihat-saja .main a[href*="/edit"],
+.lihat-saja .main a[href^="/quotes"],
+.lihat-saja .main details:has(form[method=post]) { display: none !important; }
+
+/* Tautan beraksen & teks rata tengah (halaman masuk) */
+.tautan-aksen { color: var(--color-accent); font-weight: var(--weight-medium); }
+.tengah { text-align: center; }

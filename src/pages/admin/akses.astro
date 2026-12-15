@@ -1,0 +1,91 @@
+---
+/**
+ * Pengaturan akses — data, bukan kode:
+ *   1. Penyetuju cuti (penyetuju_cuti): siapa menyetujui cuti perusahaan mana. '*' = semua
+ *      perusahaan; "kecualikan" mengeluarkan satu perusahaan dari '*'. Pengelola lama (Super admin
+ *      / Pemilik perusahaan, dan akun portal ini) tetap bisa menyetujui di samping tabel ini.
+ *   2. Akses permukaan (akses_permukaan): akun yang boleh pindah invoiceku.test ⇄ staff ⇄ /admin tanpa keluar.
+ * Semua tingkatan melihat; ubah penyetuju = utama & super admin; ubah akses permukaan = utama.
+ */
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { pilihanPerusahaan, bolehUbahData } from '../../lib/platform';
+import { daftarPenyetuju } from '../../lib/persetujuanCuti';
+import { daftarAkses } from '../../lib/permukaan';
+import { formatTanggalJam } from '../../lib/waktu';
+
+const admin = (Astro.locals as any).superAdmin;
+if (!admin) return Astro.redirect('/admin/login');
+const ubahPenyetuju = bolehUbahData(admin);
+const ubahAkses = Boolean(admin.utama);
+const perusahaan = pilihanPerusahaan().filter((p) => !p.nonaktif_at);
+const penyetuju = daftarPenyetuju();
+const akses = daftarAkses();
+const ya = (v: number) => (v ? '✓' : '–');
+---
+<AdminLayout title="Akses & penyetuju" admin={admin} current="akses">
+  <div class="heading"><div><h1>Akses &amp; penyetuju</h1><p>Siapa menyetujui cuti perusahaan mana, dan akun mana yang boleh berpindah antar-permukaan tanpa keluar.</p></div></div>
+
+  <section class="kartu" data-tabel-penyetuju>
+    <h2>Penyetuju cuti</h2>
+    <p class="muted kecil">Super admin / Pemilik tiap perusahaan dan akun portal platform tetap bisa menyetujui. Tidak ada yang bisa menyetujui cutinya sendiri.</p>
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Penyetuju</th><th>Perusahaan &amp; aturan</th><th>Diubah</th><th></th></tr></thead>
+      <tbody>{penyetuju.length ? penyetuju.map((r) => (
+        <tr data-penyetuju={r.id}>
+          <td><b>{r.nama}</b><div class="muted kecil">{r.email}</div></td>
+          <td>{r.organization_id === '*' ? <b>Semua perusahaan</b> : r.perusahaan || r.organization_id}<div><span class={`lencana ${r.mode === 'kecualikan' ? 'merah' : 'hijau'}`} data-mode={r.mode}>{r.mode === 'kecualikan' ? 'Dikecualikan — tidak menyetujui' : 'Boleh menyetujui'}</span></div></td>
+          <td class="muted kecil">{formatTanggalJam(r.created_at, null, true)}</td>
+          <td style="text-align:right">{ubahPenyetuju && <form method="post" action="/admin/api/akses" style="margin:0"><input type="hidden" name="action" value="penyetuju.hapus"><input type="hidden" name="id" value={r.id}><button class="tombol kedua kecil" onclick="return confirm('Hapus baris penyetuju ini?')">Hapus</button></form>}</td>
+        </tr>
+      )) : <tr><td colspan="4" class="empty">Belum ada pemetaan — hanya pengelola perusahaan yang menyetujui.</td></tr>}</tbody>
+    </table></div>
+    {ubahPenyetuju && (
+      <form method="post" action="/admin/api/akses" class="grid-akses" data-form-pintar data-form-penyetuju>
+        <input type="hidden" name="action" value="penyetuju.simpan">
+        <label class="field">Email akun invoiceku.test<input type="email" name="email" required placeholder="nama@contoh.test"></label>
+        <label class="field">Perusahaan<select name="org" required><option value="*">Semua perusahaan</option>{perusahaan.map((p) => <option value={p.id}>{p.name}</option>)}</select></label>
+        <label class="field">Aturan<select name="mode"><option value="izinkan">Boleh menyetujui</option><option value="kecualikan">Kecualikan (dari "Semua")</option></select></label>
+        <div class="aksi"><button class="tombol">Simpan</button></div>
+      </form>
+    )}
+  </section>
+
+  <section class="kartu" data-tabel-akses>
+    <h2>Akses permukaan</h2>
+    <p class="muted kecil">Tombol "Pindah ke" di menu samping. Tidak menambah hak: di tiap permukaan berlaku peran akun itu sendiri.{!ubahAkses && ' Hanya super admin utama yang bisa mengubah.'}</p>
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Akun invoiceku.test</th><th>Akun portal platform</th><th class="tengah">InvoiceKU</th><th class="tengah">Staff</th><th class="tengah">Admin</th><th></th></tr></thead>
+      <tbody>{akses.length ? akses.map((r) => (
+        <tr data-akses={r.user_id}>
+          <td><b>{r.nama}</b><div class="muted kecil">{r.email}</div></td>
+          <td>{r.admin_nama ? <>{r.admin_nama}<div class="muted kecil">{r.admin_email}</div></> : <span class="muted">—</span>}</td>
+          <td class="tengah">{ya(r.boleh_invoiceku)}</td><td class="tengah">{ya(r.boleh_staff)}</td><td class="tengah">{ya(r.boleh_admin)}</td>
+          <td style="text-align:right">{ubahAkses && <form method="post" action="/admin/api/akses" style="margin:0"><input type="hidden" name="action" value="akses.hapus"><input type="hidden" name="user_id" value={r.user_id}><button class="tombol kedua kecil" onclick="return confirm('Cabut akses pindah permukaan akun ini?')">Cabut</button></form>}</td>
+        </tr>
+      )) : <tr><td colspan="6" class="empty">Belum ada akun dengan akses pindah permukaan.</td></tr>}</tbody>
+    </table></div>
+    {ubahAkses && (
+      <form method="post" action="/admin/api/akses" class="grid-akses" data-form-pintar data-form-akses>
+        <input type="hidden" name="action" value="akses.simpan">
+        <label class="field">Email akun invoiceku.test<input type="email" name="email" required></label>
+        <label class="field">Email akun portal platform (opsional)<input type="email" name="admin_email"></label>
+        <fieldset class="centang"><legend>Boleh membuka</legend>
+          <label><input type="checkbox" name="invoiceku" checked> InvoiceKU</label>
+          <label><input type="checkbox" name="staff" checked> Staff</label>
+          <label><input type="checkbox" name="admin"> Admin</label>
+        </fieldset>
+        <div class="aksi"><button class="tombol">Simpan</button></div>
+      </form>
+    )}
+  </section>
+</AdminLayout>
+<style>
+  .kartu{margin-bottom:18px}
+  .grid-akses{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-items:end;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+  .centang{border:0;margin:0;padding:0;display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:13px}
+  .centang legend{font-size:12px;font-weight:var(--weight-medium);color:var(--muted);margin-bottom:6px}
+  .centang label{display:flex;gap:6px;align-items:center}
+  .tengah{text-align:center}
+  .lencana{margin-top:4px}
+  .lencana.merah{background:var(--red-soft);color:var(--red)}.lencana.hijau{background:var(--green-soft);color:var(--green)}
+</style>

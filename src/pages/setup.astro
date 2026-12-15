@@ -9,7 +9,7 @@ const perusahaanAda = listOrganizations()[0];
 ---
 <AuthLayout title="Setup awal">
   <h1>Setup awal</h1>
-  <p>Buat akun Master Admin pertama.</p>
+  <p>Buat akun master utama pertama.</p>
   {error && <div class="error">{error}</div>}
   <form method="post" action="/api/setup">
     {perusahaanAda
@@ -20,6 +20,6 @@ const perusahaanAda = listOrganizations()[0];
     <label class="field">Email<input name="email" type="email" required autocomplete="username"></label>
     <label class="field">Kata sandi<input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
     <label class="field">Ulangi kata sandi<input name="passwordUlang" type="password" required minlength="8" autocomplete="new-password"></label>
-    <button class="primary">Buat akun Master Admin</button>
+    <button class="primary">Buat akun master utama</button>
   </form>
 </AuthLayout>

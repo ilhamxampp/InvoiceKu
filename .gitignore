@@ -27,3 +27,10 @@ backups/
 npm-debug.log*
 .DS_Store
 Thumbs.db
+
+# Arsip, kunci, dan kredensial lain yang tidak boleh ikut
+*.zip
+*.crt
+*.p12
+.cloudflared/
+data_backup_*/

@@ -1,0 +1,25 @@
+---
+import AdminLayout from '../../../../layouts/AdminLayout.astro';
+import AbsensiKaryawan from '../../../../components/AbsensiKaryawan.astro';
+import { getKaryawanLintas, riwayatAbsensi, bulanValid, namaBulan } from '../../../../lib/karyawan';
+import { bolehUbahData } from '../../../../lib/platform';
+
+const admin = (Astro.locals as any).superAdmin;
+if (!admin) return Astro.redirect('/admin/login');
+// Utama & super admin menambah, mengoreksi, dan menghapus absensi; Owner hanya melihat.
+const k = getKaryawanLintas(String(Astro.params.id));
+if (!k) return Astro.redirect('/admin/karyawan?error=' + encodeURIComponent('Karyawan tidak ditemukan'));
+const bulan = bulanValid(Astro.url.searchParams.get('bulan'));
+const hadir = riwayatAbsensi(k.id, bulan).filter((r) => r.masuk_at).length;
+---
+<AdminLayout title={`Absensi ${k.nama_lengkap}`} admin={admin} current="karyawan">
+  <div class="heading">
+    <div><h1>Absensi {k.nama_lengkap}</h1><p>{k.nama_perusahaan} · {namaBulan(bulan)} · <b data-hadir>{hadir}</b> hari hadir</p></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <form method="get" style="display:flex;gap:8px;margin:0"><input type="month" name="bulan" value={bulan} class="input-bulan"><button class="secondary">Tampilkan</button></form>
+      <a class="secondary" href={`/admin/karyawan/${k.id}`}>Data karyawan</a>
+    </div>
+  </div>
+  <AbsensiKaryawan k={k} bulan={bulan} aksi={`/admin/api/karyawan/${k.id}/absensi`} bisaUbah={bolehUbahData(admin)} bisaBatal={Boolean(admin.utama)} />
+</AdminLayout>
+<style>.input-bulan{min-height:40px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--surface);color:var(--ink)}</style>

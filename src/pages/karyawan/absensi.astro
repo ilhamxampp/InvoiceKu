@@ -1,0 +1,43 @@
+---
+import AppLayout from '../../layouts/AppLayout.astro';
+import TabKaryawan from '../../components/TabKaryawan.astro';
+import { currentUser } from '../../lib/auth';
+import { boleh } from '../../lib/akses';
+import { rekapBulan, bulanValid, namaBulan } from '../../lib/karyawan';
+import { money } from '../../lib/format';
+
+const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
+if (!boleh(user, 'karyawan.kelola')) return Astro.redirect('/?error=' + encodeURIComponent('Anda tidak punya hak mengelola karyawan'));
+const bulan = bulanValid(Astro.url.searchParams.get('bulan'));
+const rekap = rekapBulan(user.organization_id, bulan);
+const totalBonus = rekap.reduce((n, r) => n + r.estimasi_bonus, 0);
+---
+<AppLayout title="Rekap absensi" user={user} current="karyawan">
+  <div class="heading">
+    <div><h1>Rekap absensi</h1><p>{namaBulan(bulan)} · dasar perhitungan bonus absensi</p></div>
+    <form method="get" style="display:flex;gap:8px;align-items:center;margin:0">
+      <input type="month" name="bulan" value={bulan} class="input-bulan">
+      <button class="secondary">Tampilkan</button>
+    </form>
+  </div>
+  <TabKaryawan aktif="absensi" />
+  <div class="card" style="margin-top:4px">
+    <div class="table-wrap"><table class="table" data-rekap-absensi>
+      <thead><tr><th>Karyawan</th><th class="angka">Hari hadir</th><th class="angka">Masuk &amp; pulang lengkap</th><th class="angka">Izin / cuti</th><th class="angka">Bonus / hari</th><th class="angka">Bonus kehadiran (di luar gaji)</th><th></th></tr></thead>
+      <tbody>{rekap.length ? rekap.map((r) => (
+        <tr data-rekap={r.id}>
+          <td><b>{r.nama_lengkap}</b>{r.nonaktif_at && <span class="badge cancelled" style="margin-left:6px">Nonaktif</span>}<div class="muted" style="font-size:11px">{r.jabatan || ''}</div></td>
+          <td class="angka" data-kolom="hadir">{r.hadir}</td>
+          <td class="angka">{r.lengkap}</td>
+          <td class="angka" data-kolom="izin">{r.izin}</td>
+          <td class="angka">{money(r.bonus_absensi)}</td>
+          <td class="angka"><b data-kolom="bonus">{money(r.estimasi_bonus)}</b></td>
+          <td style="text-align:right"><a class="link" href={`/karyawan/${r.id}/absensi?bulan=${bulan}`}>Rincian</a></td>
+        </tr>
+      )) : <tr><td colspan="7" class="empty">Belum ada karyawan.</td></tr>}</tbody>
+      {rekap.length > 0 && <tfoot><tr><td colspan="5">Total bonus kehadiran (di luar gaji)</td><td class="angka">{money(totalBonus)}</td><td></td></tr></tfoot>}
+    </table></div>
+  </div>
+  <p class="muted" style="font-size:12px;margin-top:10px">Hari hadir = hari dengan absen masuk. Izin/cuti = hari izin/cuti yang disetujui (tidak dihitung tidak hadir). Bonus kehadiran = bonus absensi per hari × hari hadir — dicatat di luar gaji, tidak masuk Total gaji maupun Gaji diterima.</p>
+</AppLayout>
+<style>.angka{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.input-bulan{min-height:40px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--surface);color:var(--ink)}</style>

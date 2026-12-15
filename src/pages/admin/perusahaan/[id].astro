@@ -1,0 +1,314 @@
+---
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { detailPerusahaan, invoicePerusahaan, pelangganPerusahaan, bolehUbahData, pemilikPerusahaan, sandiPemilikTersedia } from '../../../lib/platform';
+import { statusInvoice } from '../../../lib/format';
+import { ringkasIntegrasi, ambilSecretSekali, webhookTerakhir } from '../../../lib/integrasi';
+import { formatTanggalJam } from '../../../lib/waktu';
+import { appUrl } from '../../../lib/notify';
+import { LABEL_PERAN, PERAN_PILIHAN } from '../../../lib/akses';
+import { riwayatPeran } from '../../../lib/db';
+import IsianPemilik from '../../../components/IsianPemilik.astro';
+import { money, dateId, dateTimeId } from '../../../lib/format';
+
+const admin = (Astro.locals as any).superAdmin;
+if (!admin) return Astro.redirect('/admin/login');
+const d = detailPerusahaan(String(Astro.params.id), admin);
+if (!d) return Astro.redirect('/admin/perusahaan?error=' + encodeURIComponent('Perusahaan tidak ditemukan'));
+const { org, ringkas: r, pengguna, rekening, jumlahPelanggan, keuangan } = d;
+// Status integrasi HANYA untuk super admin utama (pengaturannya di /admin/integrasi); Owner &
+// super admin lain melihat daftar periksa tanpa integrasi.
+const integrasi = admin.utama ? ringkasIntegrasi(org.id, appUrl()) : null;
+// Moota: secret baru ditampilkan penuh SEKALI (diambil dari memori lalu dihapus).
+const secretBaru = admin.utama ? ambilSecretSekali(admin.id, org.id) : null;
+const webhook = admin.utama ? webhookTerakhir(org.id) : null;
+const tglJam = (t: string | null | undefined) => (t ? `${formatTanggalJam(t)} WIB` : '—');
+const belum = Boolean(org.perlu_dilengkapi_at);
+// Owner: tampilan bersih — tanpa nonaktifkan, hapus data, atau tambah admin.
+const ubah = bolehUbahData(admin);
+const adaMaster = pengguna.some((u: any) => u.role === 'master' && !u.is_master_utama);
+const pemilik = pemilikPerusahaan(org.id);
+const sandiTersimpan = sandiPemilikTersedia(org.id);
+// Ubah peran: hanya super admin platform (utama & super admin). Dicek lagi di server.
+const logPeran = riwayatPeran(org.id, 15);
+const pilihanPeran = (sekarang: string) => [...PERAN_PILIHAN, ...(['noc', 'teknisi'].includes(sekarang) ? [sekarang] : [])];
+// Daftar data yang bisa dihapus (utama & super admin). Hapus permanen wajib konfirmasi diketik.
+const cariInv = (Astro.url.searchParams.get('inv') || '').trim().slice(0, 60);
+const cariPel = (Astro.url.searchParams.get('pel') || '').trim().slice(0, 60);
+const daftarInvoice = invoicePerusahaan(org.id, cariInv, 50);
+const daftarPelanggan = pelangganPerusahaan(org.id, cariPel, 50);
+// Daftar periksa pendaftaran mandiri: apa saja yang sudah diisi perusahaan.
+const periksa = [
+  { label: 'Identitas & kop (nama perusahaan)', ok: !belum },
+  { label: 'Penomoran dokumen', ok: !belum },
+  { label: 'Rekening bank', ok: rekening.length > 0 },
+  ...(admin.utama ? [
+    { label: 'WhatsApp sendiri (Fonnte)', ok: Boolean(integrasi?.fonnte.terpasang), opsional: true },
+    { label: integrasi?.moota.terakhir ? 'Moota terhubung' : 'Moota', ok: Boolean(integrasi?.moota.terpasang), opsional: true },
+  ] : []),
+];
+---
+<AdminLayout title={org.name} admin={admin} current="perusahaan">
+  <div class="heading">
+    <div>
+      <h1>{org.name} {org.nonaktif_at ? <span class="badge nonaktif" style="vertical-align:middle">Nonaktif</span> : <span class="badge aktif" style="vertical-align:middle">Aktif</span>} {belum ? <span class="badge belum" style="vertical-align:middle" data-status-detail="belum">Belum lengkap</span> : null}</h1>
+      <p>Dibuat {dateId(org.created_at)} · awalan {org.invoice_prefix} / {org.quote_prefix} / {org.payment_prefix} · {jumlahPelanggan} pelanggan</p>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <a class="secondary" href="/admin/perusahaan">Kembali</a>
+      {!org.nonaktif_at && belum && <form method="post" action={`/admin/api/masuk/${org.id}`} style="margin:0"><input type="hidden" name="ke" value="/mulai"><button class="primary" data-lengkapi-org={org.id}>Lengkapi data</button></form>}
+      {!org.nonaktif_at && <form method="post" action={`/admin/api/masuk/${org.id}`} style="margin:0"><button class="secondary" data-masuk-perusahaan={org.id}>Masuk ke aplikasi</button></form>}
+      {ubah && <form method="post" action={`/admin/api/perusahaan/${org.id}`} style="margin:0">
+        {org.nonaktif_at
+          ? <><input type="hidden" name="action" value="aktifkan"><button class="primary">Aktifkan kembali</button></>
+          : <><input type="hidden" name="action" value="nonaktifkan"><button class="danger" data-nonaktifkan>Nonaktifkan</button></>}
+      </form>}
+    </div>
+  </div>
+  {org.nonaktif_at && <div class="flash error">Dinonaktifkan {dateTimeId(org.nonaktif_at)}. Pengguna perusahaan ini tidak bisa masuk; datanya tetap utuh.</div>}
+
+  <section class="card periksa" data-periksa>
+    <div>
+      <div class="card-title">{belum ? 'Belum dilengkapi' : 'Pendaftaran selesai'}</div>
+      <div class="muted kecil" style="margin-top:3px">{belum
+        ? `Dibuat ${dateTimeId(org.perlu_dilengkapi_at)}. Kop, penomoran & rekening diisi lewat "Masuk ke aplikasi"${adaMaster ? ' atau oleh admin master-nya' : ''}.`
+        : org.dilengkapi_at ? `Dilengkapi sendiri ${dateTimeId(org.dilengkapi_at)}.` : 'Perusahaan lama (dibuat sebelum pendaftaran mandiri).'}</div>
+    </div>
+    <ul>{periksa.map((p) => <li class={p.ok ? 'ok' : p.opsional ? 'opsional' : 'kurang'}><span>{p.ok ? '✓' : p.opsional ? '–' : '✗'}</span>{p.label}{!p.ok && p.opsional && <small> (opsional)</small>}</li>)}</ul>
+  </section>
+
+  {integrasi && <section class="card moota" id="moota" data-moota-perusahaan>
+    <div class="moota-kepala">
+      <div><div class="card-title">Integrasi Moota</div><div class="muted kecil">Mutasi rekening otomatis dari Moota ke perusahaan ini saja.</div></div>
+      <span class={`moota-status ${integrasi.moota.terpasang ? 'ok' : ''}`} data-status-moota={integrasi.moota.terpasang ? 'tersambung' : 'belum'}>{integrasi.moota.terpasang ? 'Tersambung' : 'Belum tersambung'}</span>
+    </div>
+    <dl class="moota-data">
+      <div><dt>Webhook terakhir diterima</dt><dd>{integrasi.moota.terakhir ? tglJam(integrasi.moota.terakhir) : 'Belum pernah'}</dd></div>
+      <div><dt>URL webhook</dt><dd>{integrasi.moota.webhookUrl
+        ? <span class="moota-salin"><code data-url-webhook>{integrasi.moota.webhookUrl}</code><button type="button" class="secondary kecil" data-salin={integrasi.moota.webhookUrl}>Salin</button></span>
+        : <span class="muted">Dibuat otomatis saat secret pertama dibuat</span>}</dd></div>
+      <div><dt>Secret key</dt><dd>{secretBaru
+        ? <span class="moota-salin baru" data-secret-baru><code>{secretBaru}</code><button type="button" class="primary kecil" data-salin={secretBaru}>Salin</button></span>
+        : integrasi.moota.terpasang ? <code data-secret-samar>{integrasi.moota.samar}</code> : <span class="muted">Belum ada</span>}</dd></div>
+    </dl>
+    {secretBaru && <p class="moota-peringatan" data-peringatan-secret>Salin secret ini sekarang dan tempel di dashboard Moota (Webhook → Secret Token). Setelah halaman ini ditinggalkan, secret tidak bisa ditampilkan lagi — buat yang baru bila hilang.</p>}
+    <div class="moota-aksi">
+      <form method="post" action={`/admin/api/perusahaan/${org.id}`} style="margin:0"><input type="hidden" name="action" value="moota-secret">
+        <button class={integrasi.moota.terpasang ? 'secondary' : 'primary'} data-buat-secret-moota onclick={integrasi.moota.terpasang ? "return confirm('Buat secret Moota BARU? Secret lama langsung tidak berlaku — ganti juga di dashboard Moota.')" : undefined}>{integrasi.moota.terpasang ? 'Buat secret baru' : 'Buat secret'}</button></form>
+      <details class="moota-uji" data-uji-koneksi>
+        <summary class="secondary">Uji koneksi</summary>
+        <div class="moota-uji-isi">
+          <b class="kecil">Webhook terakhir yang diterima</b>
+          {webhook?.diterima ? <>
+            <p class="muted kecil" style="margin:4px 0 6px">{tglJam(webhook.diterima.waktu)} · {webhook.diterima.jumlah} mutasi (masuk {webhook.diterima.masuk ?? 0}, keluar {webhook.diterima.keluar ?? 0}, sudah ada {webhook.diterima.duplicate ?? 0})</p>
+            <div class="table-wrap"><table class="table" style="min-width:560px"><thead><tr><th>Tanggal</th><th>Rekening</th><th>Jenis</th><th class="angka">Nominal</th><th>Keterangan</th></tr></thead>
+              <tbody>{(webhook.diterima.mutasi || []).map((m: any) => <tr><td>{m.tanggal || '—'}</td><td>{m.rekening || '—'}{m.rekening_terdaftar === false && <div class="rek-asing">Rekening belum terdaftar</div>}</td><td>{m.jenis === 'CR' ? 'Masuk' : 'Keluar'}</td><td class="angka">{money(m.nominal || 0)}</td><td>{m.keterangan || '—'}</td></tr>)}</tbody></table></div>
+          </> : <p class="muted kecil" style="margin:4px 0 0" data-belum-ada-webhook>Belum ada webhook yang diterima. Tekan tombol tes di dashboard Moota, lalu muat ulang halaman ini.</p>}
+          {webhook?.ditolak && <p class="moota-tolak kecil" data-webhook-ditolak>Terakhir DITOLAK {tglJam(webhook.ditolak.waktu)}: {webhook.ditolak.alasan} — pastikan secret di Moota sama dengan di sini.</p>}
+        </div>
+      </details>
+    </div>
+  </section>}
+
+  <section class="card pemilik" data-pemilik-perusahaan>
+    {pemilik ? <>
+      <div><div class="card-title">Akun pemilik</div><div class="muted kecil" style="margin-top:3px"><b style="color:var(--ink)">{pemilik.name}</b> · {pemilik.email}{pemilik.phone ? ` · ${pemilik.phone}` : ''}</div></div>
+      {!org.nonaktif_at && <form method="post" action="/admin/api/perusahaan" style="margin:0"><input type="hidden" name="action" value="kirim-login-pemilik"><input type="hidden" name="org" value={org.id}>
+        <button class={sandiTersimpan ? 'primary' : 'secondary'} data-kirim-login-pemilik onclick={sandiTersimpan ? undefined : "return confirm('Kata sandi pemilik akan dibuat BARU lalu dikirim ke WhatsApp-nya; kata sandi lama tidak berlaku lagi. Lanjutkan?')"}>Kirim info login ke WhatsApp</button></form>}
+    </> : <>
+      <div><div class="card-title">Belum ada akun pemilik</div><div class="muted kecil" style="margin-top:3px">Buat akun pemilik supaya perusahaan ini bisa dilengkapi & dikelola pemiliknya sendiri.</div></div>
+      {!org.nonaktif_at && <details class="tambah-pemilik" data-tambah-pemilik>
+        <summary class="primary">＋ Tambah akun pemilik</summary>
+        <form method="post" action={`/admin/api/perusahaan/${org.id}`} data-form-pintar>
+          <input type="hidden" name="action" value="tambah-pemilik">
+          <IsianPemilik />
+          <p class="muted kecil" style="margin:0 0 8px">Peran otomatis <b>Pemilik</b>, dan langsung terdaftar sebagai karyawan.</p>
+          <div style="display:flex;justify-content:flex-end"><button class="primary">Buat akun pemilik</button></div>
+        </form>
+      </details>}
+    </>}
+  </section>
+
+  {keuangan && r && <section class="kpi" data-kpi-detail>
+    <article><span>Total invoice</span><b>{r?.jumlah_invoice ?? 0}</b><small>Nilai {money(r?.nilai_invoice ?? 0)}</small></article>
+    <article class="oranye"><span>Piutang (belum lunas)</span><b data-detail="piutang">{money(r?.piutang ?? 0)}</b><small>{r?.invoice_terbuka ?? 0} invoice terbuka</small></article>
+    <article class="hijau"><span>Diterima bulan ini</span><b>{money(r?.diterima_bulan ?? 0)}</b><small>Pembayaran tercatat</small></article>
+    <article class="ungu"><span>Saldo rekening</span><b>{r?.rekening_bersaldo ? money(r.saldo) : '—'}</b><small>{r?.jumlah_rekening ?? 0} rekening</small></article>
+  </section>}
+
+  <div class="dua-kolom">
+    <section class="card" id="pengguna" data-pengguna-perusahaan>
+      <div class="card-head"><div class="card-title">Pengguna ({pengguna.length})</div></div>
+      <div class="table-wrap"><table class="table" style="min-width:460px">
+        <thead><tr><th>Nama</th><th>Peran</th><th>Sejak</th>{ubah && <th></th>}</tr></thead>
+        <tbody>{pengguna.length ? pengguna.map((u) => (
+          <tr data-pengguna={u.id}><td><b style="color:var(--ink)">{u.name}</b><div class="muted kecil">{u.email}{u.phone ? ` · ${u.phone}` : ''}</div></td>
+            <td><span data-peran={u.role}>{LABEL_PERAN[u.role] || u.role}</span>{u.is_master_utama ? ' · master utama' : ''}</td><td class="muted">{dateId(u.created_at)}</td>
+            {ubah && <td style="text-align:right;white-space:nowrap">{!u.is_master_utama && !u.dari_owner && <details class="ubah-peran" data-ubah-peran={u.id}>
+              <summary class="link">Ubah peran</summary>
+              <form method="post" action={`/admin/api/perusahaan/${org.id}`}>
+                <input type="hidden" name="action" value="ubah-peran"><input type="hidden" name="userId" value={u.id}>
+                <select name="peran" aria-label={`Peran ${u.name}`}>{pilihanPeran(u.role).map((p) => <option value={p} selected={p === u.role}>{LABEL_PERAN[p]}</option>)}</select>
+                <button class="primary kecil">Simpan</button>
+              </form>
+            </details>}</td>}
+          </tr>
+        )) : <tr><td colspan={ubah ? 4 : 3} class="empty">Belum ada pengguna.</td></tr>}</tbody>
+      </table></div>
+      <details class="riwayat-peran" data-riwayat-peran>
+        <summary class="link">Riwayat perubahan peran ({logPeran.length})</summary>
+        {logPeran.length ? <ul>{logPeran.map((l) => <li><b>{l.user_nama || l.user_email}</b>: {LABEL_PERAN[l.peran_lama || ''] || l.peran_lama || '—'} → {LABEL_PERAN[l.peran_baru] || l.peran_baru} <span class="muted">· {l.oleh_nama || l.sumber} · {dateTimeId(l.created_at)}</span></li>)}</ul> : <p class="muted kecil" style="margin:6px 0 0">Belum ada perubahan peran.</p>}
+      </details>
+    </section>
+    <section class="card">
+      <div class="card-head"><div class="card-title">Rekening ({rekening.length})</div></div>
+      <div class="table-wrap"><table class="table" style="min-width:420px">
+        <thead><tr><th>Rekening</th>{keuangan && <th class="angka">Saldo terakhir</th>}</tr></thead>
+        <tbody>{rekening.length ? rekening.map((b) => (
+          <tr><td><b style="color:var(--ink)">{b.bank_name} · {b.account_number}</b><div class="muted kecil">a.n. {b.account_holder}{b.active ? '' : ' · nonaktif'}</div></td>
+          {keuangan && <td class="angka">{b.saldo === null || b.saldo === undefined ? <span class="muted">—</span> : money(b.saldo)}<div class="muted kecil">{b.mutasi_terakhir ? `mutasi ${String(b.mutasi_terakhir).slice(0, 10)}` : 'belum ada mutasi'}</div></td>}</tr>
+        )) : <tr><td colspan={keuangan ? 2 : 1} class="empty">Belum ada rekening.</td></tr>}</tbody>
+      </table></div>
+    </section>
+  </div>
+
+
+  {ubah && !org.nonaktif_at && (
+    <details class="card tambah-admin" open={false} data-tambah-admin-perusahaan>
+      <summary class="card-title">＋ Tambah admin perusahaan <span class="muted kecil">(opsional — akun invoiceku.test untuk pengelola perusahaan ini)</span></summary>
+      <form method="post" action={`/admin/api/perusahaan/${org.id}`} data-form-pintar>
+        <input type="hidden" name="action" value="tambah-admin">
+        <div class="form-grid">
+          <label class="field">Nama admin<input name="adminName" required minlength="2" autocomplete="off" placeholder="Budi Santoso"></label>
+          <label class="field">Nomor HP (WhatsApp)<input name="adminPhone" required inputmode="tel" autocomplete="off" placeholder="0812xxxxxxx"></label>
+          <label class="field">Email untuk login<input name="adminEmail" type="email" required autocomplete="off"></label>
+          <label class="field">Kata sandi (min. 8 karakter)<input name="adminPassword" type="text" required minlength="8" autocomplete="off" spellcheck="false" data-sandi></label>
+        </div>
+        <p class="muted kecil">Akun dibuat sebagai <b>Admin master</b>; info login dikirim ke nomor HP di atas lewat WhatsApp.</p>
+        <div style="display:flex;justify-content:flex-end;gap:8px"><button type="button" class="secondary" data-buat-sandi>Buat kata sandi acak</button><button class="primary">Buat akun & kirim info login</button></div>
+      </form>
+    </details>
+  )}
+
+  {ubah && <section class="card kelola-data" id="invoice" data-hapus-invoice-daftar>
+    <div class="card-head"><div class="card-title">Invoice</div>
+      <form method="get" class="cari" action="#invoice"><input name="inv" value={cariInv} placeholder="Cari nomor / pelanggan"><button class="secondary">Cari</button></form></div>
+    <div class="table-wrap"><table class="table" style="min-width:720px">
+      <thead><tr><th>Nomor</th><th>Pelanggan</th><th>Tanggal</th><th class="angka">Total</th><th>Status</th><th></th></tr></thead>
+      <tbody>{daftarInvoice.length ? daftarInvoice.map((i) => (
+        <tr data-invoice={i.id}>
+          <td><b style="color:var(--ink)">{i.number}</b></td><td>{i.customer_name}</td><td class="muted">{dateId(i.issue_date)}</td>
+          <td class="angka">{money(i.total)}</td><td>{i.deleted_at ? 'Dihapus (arsip)' : statusInvoice(i).label}</td>
+          <td style="text-align:right">
+            <details class="hapus-satu"><summary class="link merah">Hapus</summary>
+              <form method="post" action={`/admin/api/perusahaan/${org.id}/hapus`} data-form-pintar>
+                <input type="hidden" name="jenis" value="invoice"><input type="hidden" name="id" value={i.id}>
+                <label class="field">Ketik nomor <b>{i.number}</b><input name="konfirmasi" required autocomplete="off"></label>
+                <button class="danger" data-hapus-invoice={i.id}>Hapus permanen</button>
+              </form>
+            </details>
+          </td>
+        </tr>
+      )) : <tr><td colspan="6" class="empty">{cariInv ? 'Tidak ada invoice yang cocok.' : 'Belum ada invoice.'}</td></tr>}</tbody>
+    </table></div>
+    <p class="muted kecil catatan-hapus">Menampilkan 50 terbaru. Kwitansi yang hanya melunasi invoice itu ikut terhapus.</p>
+  </section>}
+
+  {ubah && <section class="card kelola-data" id="pelanggan" data-hapus-pelanggan-daftar>
+    <div class="card-head"><div class="card-title">Pelanggan</div>
+      <form method="get" class="cari" action="#pelanggan"><input name="pel" value={cariPel} placeholder="Cari nama pelanggan"><button class="secondary">Cari</button></form></div>
+    <div class="table-wrap"><table class="table" style="min-width:620px">
+      <thead><tr><th>Nama</th><th>Kontak</th><th class="angka">Dokumen</th><th></th></tr></thead>
+      <tbody>{daftarPelanggan.length ? daftarPelanggan.map((c) => (
+        <tr data-pelanggan={c.id}>
+          <td><b style="color:var(--ink)">{c.name}</b></td><td class="muted kecil">{[c.email, c.phone].filter(Boolean).join(' · ') || '—'}</td>
+          <td class="angka">{c.dokumen}</td>
+          <td style="text-align:right">{c.dokumen > 0
+            ? <span class="muted kecil">Hapus invoice-nya dulu</span>
+            : <details class="hapus-satu"><summary class="link merah">Hapus</summary>
+                <form method="post" action={`/admin/api/perusahaan/${org.id}/hapus`} data-form-pintar>
+                  <input type="hidden" name="jenis" value="pelanggan"><input type="hidden" name="id" value={c.id}>
+                  <label class="field">Ketik nama <b>{c.name}</b><input name="konfirmasi" required autocomplete="off"></label>
+                  <button class="danger" data-hapus-pelanggan={c.id}>Hapus permanen</button>
+                </form>
+              </details>}</td>
+        </tr>
+      )) : <tr><td colspan="4" class="empty">{cariPel ? 'Tidak ada pelanggan yang cocok.' : 'Belum ada pelanggan.'}</td></tr>}</tbody>
+    </table></div>
+    <p class="muted kecil catatan-hapus">Karyawan & absensi dihapus di menu <a class="link" href={`/admin/karyawan?org=${org.id}`}>Karyawan &amp; absensi</a>.</p>
+  </section>}
+
+  {ubah && <form class="card zona-bahaya" method="post" action={`/admin/api/perusahaan/${org.id}`} data-form-pintar data-hapus-perusahaan>
+    <input type="hidden" name="action" value="hapus">
+    <div class="card-title">Hapus perusahaan</div>
+    <p class="muted kecil">Menghapus <b>{org.name}</b> PERMANEN beserta seluruh datanya: invoice, kwitansi, pelanggan, karyawan, absensi, izin, mutasi, rekening. Salinan database disimpan otomatis sebelum dihapus. Bila hanya ingin menghentikan akses, gunakan <b>Nonaktifkan</b>.</p>
+    <div class="hapus-isi">
+      <label class="field">Ketik nama perusahaan persis: <b>{org.name}</b><input name="konfirmasi" required autocomplete="off"></label>
+      <button class="danger" data-tombol-hapus-perusahaan>Hapus perusahaan permanen</button>
+    </div>
+  </form>}
+</AdminLayout>
+<script is:inline>
+  document.querySelectorAll('[data-moota-perusahaan] [data-salin]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var asli = b.textContent, ok = function () { b.textContent = 'Tersalin ✓'; setTimeout(function () { b.textContent = asli; }, 1500); };
+      if (navigator.clipboard) navigator.clipboard.writeText(b.dataset.salin).then(ok, function () {}); else ok();
+    });
+  });
+</script>
+<script>
+  document.querySelector('[data-buat-sandi]')?.addEventListener('click', () => {
+    const isi = document.querySelector<HTMLInputElement>('[data-sandi]');
+    if (!isi) return;
+    const huruf = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+    const acak = new Uint8Array(14);
+    crypto.getRandomValues(acak);
+    isi.value = Array.from(acak, (b) => huruf[b % huruf.length]).join('');
+  });
+</script>
+<style>
+  .kelola-data{margin-top:18px}
+  .moota{padding:18px 21px;margin-bottom:18px;display:grid;gap:12px}
+  .moota-kepala{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+  .moota-status{padding:4px 10px;border-radius:99px;font-size:12px;font-weight:var(--weight-semibold);background:var(--surface-3);color:var(--muted);white-space:nowrap}
+  .moota-status.ok{background:var(--green-soft);color:var(--green)}
+  .moota-data{display:grid;gap:10px;margin:0}
+  .moota-data dt{font-size:11px;font-weight:var(--weight-semibold);text-transform:uppercase;letter-spacing:.4px;color:var(--muted)}
+  .moota-data dd{margin:3px 0 0;color:var(--ink);overflow-wrap:anywhere}
+  .moota-salin{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .moota-salin code{padding:4px 8px;border-radius:8px;background:var(--surface-2);border:1px solid var(--line);font-size:12px;overflow-wrap:anywhere}
+  .moota-salin.baru code{border-color:var(--green);background:var(--green-soft);color:var(--ink)}
+  .moota-peringatan{margin:0;padding:10px 12px;border-radius:10px;background:var(--orange-soft);color:var(--orange);font-weight:var(--weight-medium);font-size:12.5px}
+  .moota-aksi{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}
+  .moota-uji summary{list-style:none;cursor:pointer}.moota-uji summary::-webkit-details-marker{display:none}
+  .moota-uji[open]{flex-basis:100%}
+  .moota-uji-isi{margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
+  .moota-tolak{margin:8px 0 0;color:var(--red);font-weight:var(--weight-medium)}
+  .rek-asing{display:inline-block;margin-top:3px;padding:1px 7px;border-radius:99px;background:var(--orange-soft);color:var(--orange);font-size:10.5px;font-weight:var(--weight-semibold)}
+  .ubah-peran summary{cursor:pointer;list-style:none}.ubah-peran form{display:flex;gap:6px;margin-top:6px;justify-content:flex-end}
+  .ubah-peran select{min-height:32px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--surface);color:var(--ink)}
+  .riwayat-peran{padding:10px 21px 16px;font-size:12.5px}.riwayat-peran summary{cursor:pointer}.riwayat-peran ul{margin:8px 0 0;padding-left:18px;display:grid;gap:4px;color:var(--ink-2)}
+  .tambah-admin{margin-top:18px;padding:18px 21px}.tambah-admin summary{cursor:pointer}.tambah-admin form{display:grid;gap:12px;margin-top:14px}.tambah-admin p{margin:0}
+  .cari{display:flex;gap:6px;margin:0}.cari input{min-height:36px;border:1px solid var(--line);border-radius:9px;padding:0 10px;background:var(--surface);color:var(--ink)}
+  .hapus-satu summary{cursor:pointer;list-style:none}.hapus-satu form{display:grid;gap:8px;min-width:240px;text-align:left;margin-top:8px}
+  .merah{color:var(--red)}
+  .catatan-hapus{margin:0;padding:10px 21px 16px}
+  .zona-bahaya{margin-top:18px;padding:20px 22px;border:1px solid var(--red-soft);display:grid;gap:10px}
+  .zona-bahaya .card-title{color:var(--red)}.zona-bahaya p{margin:0}
+  .hapus-isi{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}.hapus-isi .field{flex:1 1 280px}
+  .dua-kolom{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+  .periksa{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap;padding:18px 21px;margin-bottom:18px}
+  .periksa ul{list-style:none;margin:0;padding:0;display:flex;gap:8px;flex-wrap:wrap}
+  .periksa li{display:flex;align-items:center;gap:6px;padding:7px 11px;border-radius:10px;font-size:12px;font-weight:var(--weight-semibold);background:var(--surface-3);color:var(--muted)}
+  .periksa li span{font-size:13px}
+  .periksa li.ok{background:var(--green-soft);color:var(--green)}
+  .periksa li.kurang{background:var(--orange-soft);color:var(--orange)}
+  .periksa li small{font-weight:600}
+  @media(max-width:1000px){.dua-kolom{grid-template-columns:1fr}}
+  .pemilik{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;margin-bottom:16px;padding:16px 18px}
+  .tambah-pemilik{flex:1 1 100%}
+  .tambah-pemilik summary{display:inline-flex;list-style:none;cursor:pointer;min-height:38px;align-items:center;padding:0 14px;border-radius:10px}
+  .tambah-pemilik summary::-webkit-details-marker{display:none}
+  .tambah-pemilik[open] summary{margin-bottom:12px}
+  .pemilik .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+  @media(max-width:640px){.pemilik .form-grid{grid-template-columns:1fr}}
+</style>

@@ -1,0 +1,52 @@
+---
+/**
+ * Daftar "Cicilan menunggu verifikasi" (metode transfer manual) untuk pengelola: pratinjau bukti,
+ * Setujui → Lunas, Tolak (alasan wajib) → kembali "Belum dibayar". Dipakai superuser
+ * (staff.invoiceku.test/pinjaman?tab=tim, perusahaannya saja) dan dashboard admin (/admin/pinjaman).
+ */
+import { menungguVerifikasi } from '../lib/cicilan';
+import { namaBulan } from '../lib/periode';
+import { money, dateTimeId } from '../lib/format';
+interface Props { org: string | null; aksi: string; buktiUrl: string; kembali: string; detail: string; tampilPerusahaan?: boolean }
+const { org, aksi, buktiUrl, kembali, detail, tampilPerusahaan = false } = Astro.props;
+const daftar = menungguVerifikasi(org);
+const ddmm = (t: string | null) => (t ? `${t.slice(8, 10)}/${t.slice(5, 7)}/${t.slice(0, 4)}` : '—');
+---
+<section class="card vc" id="verifikasi" data-verifikasi-cicilan>
+  <div class="vc-kepala"><b>Cicilan menunggu verifikasi ({daftar.length})</b><span class="muted kecil">Bukti transfer dari karyawan — setujui bila dana sudah masuk ke rekening.</span></div>
+  {daftar.length ? <div class="vc-daftar">{daftar.map((c) => (
+    <article class="vc-item" data-menunggu={c.id}>
+      <a class="vc-pratinjau" href={`${buktiUrl}${c.id}`} target="_blank" rel="noopener" title="Buka bukti">
+        {c.bukti_tipe === 'pdf' ? <span class="vc-pdf">PDF<small>Buka bukti</small></span> : <img src={`${buktiUrl}${c.id}`} alt={`Bukti cicilan ${c.urutan} ${c.nama_lengkap}`} loading="lazy">}
+      </a>
+      <div class="vc-isi">
+        <b>{c.nama_lengkap}</b>{tampilPerusahaan && <span class="muted kecil"> · {c.nama_perusahaan}</span>}
+        <div class="kecil">Cicilan {c.urutan} dari {c.jumlah} · {namaBulan(c.bulan)} · <b>{money(c.nominal)}</b></div>
+        <div class="muted kecil">Transfer {ddmm(c.bukti_tanggal)} · dikirim {dateTimeId(c.bukti_at)}{c.bukti_catatan && ` · "${c.bukti_catatan}"`}</div>
+        <a class="link kecil" href={`${detail}${c.pinjaman_id}`}>Detail pinjaman →</a>
+        <div class="vc-aksi">
+          <form method="post" action={aksi}><input type="hidden" name="id" value={c.id}><input type="hidden" name="kembali" value={kembali}>
+            <button class="primary tombol kecil" name="aksi" value="setujui" data-setujui-cicilan={c.id}>Setujui</button></form>
+          <form method="post" action={aksi} class="vc-tolak"><input type="hidden" name="id" value={c.id}><input type="hidden" name="kembali" value={kembali}><input type="hidden" name="aksi" value="tolak">
+            <input name="alasan" required minlength="3" maxlength="300" placeholder="Alasan penolakan (wajib)" aria-label="Alasan penolakan">
+            <button class="danger tombol kedua kecil" data-tolak-cicilan={c.id}>Tolak</button></form>
+        </div>
+      </div>
+    </article>
+  ))}</div> : <p class="muted kecil" style="margin:0" data-tidak-ada-verifikasi>Tidak ada bukti transfer yang menunggu verifikasi.</p>}
+</section>
+<style>
+  .vc{padding:16px 18px;margin-bottom:16px}
+  .vc-kepala{display:grid;gap:2px;margin-bottom:12px}
+  .vc-daftar{display:grid;gap:12px}
+  .vc-item{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
+  .vc-pratinjau{display:grid;place-items:center;width:96px;height:96px;border-radius:10px;overflow:hidden;background:var(--surface);border:1px solid var(--line)}
+  .vc-pratinjau img{width:100%;height:100%;object-fit:cover}
+  .vc-pdf{display:grid;place-items:center;font-size:var(--text-lg);font-weight:var(--weight-semibold);color:var(--red)}.vc-pdf small{font-size:10px;color:var(--muted);font-weight:var(--weight-medium)}
+  .vc-isi{display:grid;gap:3px;min-width:0}
+  .vc-aksi{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px}
+  .vc-aksi form{margin:0}
+  .vc-tolak{display:flex;gap:6px;flex-wrap:wrap}
+  .vc-tolak input{min-height:32px;width:220px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--surface);color:var(--ink)}
+  @media(max-width:560px){.vc-item{grid-template-columns:1fr}.vc-tolak input{width:100%}}
+</style>

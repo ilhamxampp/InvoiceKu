@@ -1,0 +1,89 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { listSuperAdmin, bolehKelolaAdmin, LABEL_PERAN_PLATFORM } from '../../lib/platform';
+import { dateId, dateTimeId } from '../../lib/format';
+
+const admin = (Astro.locals as any).superAdmin;
+if (!admin) return Astro.redirect('/admin/login');
+const daftar = listSuperAdmin();
+// HANYA super admin utama mengelola akun dan peran (middleware juga menolak yang lain).
+const kelola = bolehKelolaAdmin(admin);
+const labelPeran = (a: any) => (a.utama ? 'Super admin utama' : LABEL_PERAN_PLATFORM[a.peran] || 'Super admin');
+---
+<AdminLayout title="Super admin" admin={admin} current="admins">
+  <div class="heading"><div><h1>Super admin</h1><p>Akun pengelola platform. Terpisah dari akun perusahaan.</p></div></div>
+
+  <section class="card" style="margin-bottom:18px">
+    <div class="table-wrap"><table class="table" style="min-width:820px" data-daftar-admin>
+      <thead><tr><th>Nama</th><th>Peran</th><th>Status</th><th>Dibuat</th><th>Login terakhir</th><th></th></tr></thead>
+      <tbody>{daftar.map((a) => (
+        <tr data-admin={a.id}>
+          <td><b style="color:var(--ink)">{a.name}</b>{a.id === admin.id && <span class="muted"> (Anda)</span>}<div class="muted kecil">{a.email}</div>
+            {kelola ? (
+              <form method="post" action={`/admin/api/admins/${a.id}`} class="hp-form" data-form-hp-admin>
+                <input type="hidden" name="action" value="hp">
+                <input name="phone" inputmode="tel" value={a.phone || ''} placeholder="No. HP (WhatsApp)" aria-label={`No. HP ${a.email}`}>
+                <button class="secondary kecil-btn">Simpan</button>
+              </form>
+            ) : a.id === admin.id && <div class="muted kecil">{a.phone || 'No. HP belum diisi'}</div>}
+          </td>
+          <td>
+            {kelola && !a.utama ? (
+              <form method="post" action={`/admin/api/admins/${a.id}`} class="peran-form">
+                <input type="hidden" name="action" value="peran">
+                <select name="peran" aria-label={`Peran ${a.email}`} data-pilih-peran>
+                  <option value="owner" selected={a.peran === 'owner'}>Owner</option>
+                  <option value="admin" selected={a.peran !== 'owner'}>Super admin</option>
+                </select>
+                <button class="secondary kecil-btn" data-simpan-peran>Simpan</button>
+              </form>
+            ) : <span data-peran={a.utama ? 'utama' : a.peran}>{labelPeran(a)}</span>}
+          </td>
+          <td>{a.active ? <span class="badge aktif">Aktif</span> : <span class="badge nonaktif">Nonaktif</span>}</td>
+          <td class="muted">{dateId(a.created_at)}</td>
+          <td class="muted">{a.last_login_at ? dateTimeId(a.last_login_at) : '—'}</td>
+          <td style="text-align:right">{kelola && !a.utama && a.id !== admin.id ? (
+            <form method="post" action={`/admin/api/admins/${a.id}`} style="margin:0">
+              <input type="hidden" name="action" value={a.active ? 'nonaktifkan' : 'aktifkan'}>
+              <button class={a.active ? 'danger' : 'secondary'}>{a.active ? 'Nonaktifkan' : 'Aktifkan'}</button>
+            </form>
+          ) : null}</td>
+        </tr>
+      ))}</tbody>
+    </table></div>
+  </section>
+
+  <div class="card penjelasan">
+    <b>Peran di dashboard admin</b>
+    <ul>
+      <li><b>Super admin utama</b> — superadmin@invoiceku.test. Akses penuh di dashboard admin, invoiceku.test, dan staff.invoiceku.test, termasuk angka keuangan rinci, integrasi, dan pengelolaan akun di halaman ini.</li>
+      <li><b>Owner</b> — pemilik semua perusahaan, tampilan bersih. Melihat semua perusahaan & laporan, menambah perusahaan & karyawan, menyetujui cuti & pinjaman. Tidak mengubah atau menghapus data lain. Masuk ke perusahaan memakai akunnya sendiri (sebagai Pemilik).</li>
+      <li><b>Super admin</b> — mengubah semua data perusahaan, karyawan, divisi, tugas, dan menghapus data (tanpa integrasi & pengelolaan akun). Masuk ke perusahaan memakai akun Admin master-nya, atau sebagai Admin master bila perusahaan belum punya.</li>
+    </ul>
+  </div>
+
+  {kelola && (
+    <form class="card" style="padding:22px;max-width:720px" method="post" action="/admin/api/admins" data-form-admin data-form-pintar>
+      <div class="card-title" style="margin-bottom:6px">Tambah super admin</div>
+      <p class="muted kecil" style="margin:0 0 14px">Kata sandi diketik langsung di sini — jangan dikirim lewat chat. No. HP dipakai untuk “Lupa kata sandi” di halaman masuk.</p>
+      <div class="form-grid">
+        <label class="field">Nama<input name="name" required minlength="2" autocomplete="off"></label>
+        <label class="field">Email<input name="email" type="email" required autocomplete="off"></label>
+        <label class="field">Peran
+          <select name="peran"><option value="admin">Super admin</option><option value="owner">Owner</option></select>
+        </label>
+        <label class="field">No. HP (WhatsApp)<input name="phone" inputmode="tel" placeholder="08xxxxxxxxxx" autocomplete="off"></label>
+        <label class="field">Kata sandi awal (min. 8 karakter)<input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+      </div>
+      <div style="display:flex;justify-content:flex-end;margin-top:16px"><button class="primary">Tambah super admin</button></div>
+    </form>
+  )}
+</AdminLayout>
+<style>
+  .peran-form{display:flex;gap:6px;align-items:center;margin:0}
+  .peran-form select{min-height:34px;border:1px solid var(--line);border-radius:9px;padding:0 8px;background:var(--surface);color:var(--ink)}
+  .hp-form{display:flex;gap:6px;align-items:center;margin:6px 0 0}
+  .hp-form input{min-height:34px;width:170px;max-width:100%;border:1px solid var(--line);border-radius:9px;padding:0 8px;background:var(--surface);color:var(--ink);font:inherit;font-size:12px}
+  .kecil-btn{min-height:34px;padding:0 10px;font-size:12px}
+  .penjelasan{padding:18px 22px;margin-bottom:18px}.penjelasan ul{margin:8px 0;padding-left:18px;line-height:1.7;color:var(--ink-2)}
+</style>

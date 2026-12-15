@@ -1,0 +1,121 @@
+---
+import DokumenKaryawan from '../../components/DokumenKaryawan.astro';
+/**
+ * Setting → Profil (karyawan): foto, ID karyawan, masa kerja, data pribadi & rekening (bisa
+ * diubah sendiri), data kepegawaian (hanya dibaca — diatur admin), kata sandi, dan PIN 6 digit.
+ * Gaji & bonus tidak ditampilkan di sini.
+ */
+import PortalLayout from '../../layouts/PortalLayout.astro';
+import { penggunaPortal } from '../../lib/portal';
+import { STATUS_KERJA } from '../../lib/karyawan';
+import { dateLong } from '../../lib/format';
+
+const p = penggunaPortal(Astro.request);
+if (!p) return Astro.redirect('/login');
+if (!p.k) return Astro.redirect('/?error=' + encodeURIComponent('Profil karyawan untuk akun karyawan'));
+const k = p.k;
+const BANK = ['Bank BCA', 'Bank BNI', 'Bank BRI', 'Bank BTN', 'Bank CIMB Niaga', 'Bank Danamon', 'Bank Kaltimtara', 'Bank Mandiri', 'Bank Permata', 'Bank Syariah Indonesia', 'Bank Jago', 'SeaBank', 'Bank BPD DIY'];
+const bankLain = k.bank_nama && !BANK.includes(k.bank_nama);
+function masaKerja(mulai: string | null) {
+  if (!mulai) return '—';
+  const a = new Date(`${mulai}T00:00:00Z`), b = new Date();
+  let bulan = (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + (b.getUTCMonth() - a.getUTCMonth());
+  if (b.getUTCDate() < a.getUTCDate()) bulan -= 1;
+  if (bulan < 0) return '—';
+  return `${Math.floor(bulan / 12) ? `${Math.floor(bulan / 12)} tahun ` : ''}${bulan % 12} bln`;
+}
+const inisial = k.nama_lengkap.split(' ').map((x) => x[0]).join('').slice(0, 2).toUpperCase();
+const foto = k.foto_berkas ? `/api/foto?v=${encodeURIComponent(k.updated_at || '')}` : null;
+---
+<PortalLayout title="Profil karyawan" sub="Data pribadi & kepegawaian" p={p} aktif="profil" lebar>
+  <div class="kolom-2b">
+    <section class="kartu profil-kiri" data-kartu-profil>
+      <div class="foto-besar">{foto ? <img src={foto} alt="Foto profil" data-foto-profil> : inisial}</div>
+      <b class="nama">{k.nama_lengkap}</b>
+      <span class="muted kecil">{[k.jabatan, k.divisi_nama].filter(Boolean).join(' · ') || 'Karyawan'}</span>
+      <span class="lencana hijau" style="margin-top:6px">● {STATUS_KERJA[k.status_kerja] || 'Karyawan tetap'}</span>
+      <dl class="info">
+        <dt>ID karyawan</dt><dd data-kode-karyawan>{k.kode || '—'}</dd>
+        <dt>Bergabung</dt><dd>{k.tanggal_mulai ? dateLong(k.tanggal_mulai) : '—'}</dd>
+        <dt>Masa kerja</dt><dd>{masaKerja(k.tanggal_mulai)}</dd>
+      </dl>
+      <form method="post" action="/api/foto" enctype="multipart/form-data" data-form-pintar class="unggah">
+        <label class="tombol kedua kecil" style="display:inline-grid;place-items:center;cursor:pointer">Unggah foto<input type="file" name="foto" accept="image/jpeg,image/png,image/webp" hidden onchange="this.form.requestSubmit()"></label>
+        <small class="muted">JPG/PNG/WEBP, maks 2 MB</small>
+      </form>
+    </section>
+
+    <div>
+      <form class="kartu" method="post" action="/api/profil" data-form-pintar data-form-profil>
+        <h2>Data pribadi</h2>
+        <p class="muted kecil" style="margin:-6px 0 12px">Nama, No. HP, dan rekening bisa diubah sendiri.</p>
+        <div class="grid">
+          <label class="field"><span>Nama lengkap <span class="wajib">*</span></span><input name="namaLengkap" required minlength="2" maxlength="120" value={k.nama_lengkap}></label>
+          <label class="field">Nama panggilan<input name="namaPanggilan" maxlength="60" value={k.nama_panggilan || ''}></label>
+          <label class="field">Username (email)<input value={k.email} readonly></label>
+          <label class="field"><span>No. HP (WhatsApp) <span class="wajib">*</span></span><input name="noHp" inputmode="tel" required value={k.no_hp || ''} placeholder="08xxxxxxxxxx"></label>
+          <label class="field">Tanggal lahir<input name="tanggalLahir" type="date" value={k.tanggal_lahir || ''}></label>
+          <label class="field">NPWP / KTP<input name="npwpKtp" maxlength="40" value={k.npwp_ktp || ''} autocomplete="off"></label>
+        </div>
+        <h2 style="margin-top:18px">Rekening &amp; payroll</h2>
+        <div class="grid">
+          <label class="field">Nama bank<select name="bankNama"><option value="">— Pilih bank —</option>{BANK.map((b) => <option value={b} selected={b === k.bank_nama}>{b}</option>)}{bankLain && <option value={k.bank_nama!} selected>{k.bank_nama}</option>}</select></label>
+          <label class="field">Nomor rekening<input name="bankNomor" inputmode="numeric" maxlength="40" value={k.bank_nomor || ''} autocomplete="off"></label>
+        </div>
+        <div class="aksi"><button class="tombol">Simpan data</button></div>
+      </form>
+
+      <section class="kartu" id="dokumen" data-dokumen-identitas>
+        <h2>Dokumen identitas</h2>
+        <p class="muted kecil" style="margin:-6px 0 12px">Unggah foto KTP dan NPWP Anda.</p>
+        <DokumenKaryawan k={k as any} src="/api/dokumen" unggah="/api/dokumen" />
+      </section>
+
+      <section class="kartu" data-kepegawaian>
+        <h2>Data kepegawaian</h2>
+        <p class="muted kecil" style="margin:-6px 0 12px">Jabatan &amp; divisi dikelola admin lewat Data karyawan.</p>
+        <dl class="dua-kolom">
+          <div><dt>Divisi</dt><dd>{k.divisi_nama || '—'}</dd></div>
+          <div><dt>Jabatan</dt><dd>{k.jabatan || '—'}</dd></div>
+          <div><dt>Perusahaan</dt><dd>{(k as any).nama_perusahaan}</dd></div>
+          <div><dt>Status</dt><dd>{STATUS_KERJA[k.status_kerja] || '—'}</dd></div>
+        </dl>
+      </section>
+
+      <section class="kartu" data-keamanan>
+        <h2>Keamanan akun</h2>
+        <details class="aman" id="sandi">
+          <summary><div><b>Kata sandi</b><small class="muted">Ganti kata sandi login staff</small></div><span class="tombol kedua kecil">Ubah password</span></summary>
+          <form method="post" action="/api/sandi" data-form-pintar class="grid" style="margin-top:12px">
+            <label class="field penuh">Kata sandi lama<input name="lama" type="password" required autocomplete="current-password"></label>
+            <label class="field">Kata sandi baru<input name="baru" type="password" required minlength="8" autocomplete="new-password"></label>
+            <label class="field">Ulangi kata sandi baru<input name="ulang" type="password" required minlength="8" autocomplete="new-password"></label>
+            <div class="aksi penuh" style="margin:0"><button class="tombol">Simpan kata sandi</button></div>
+          </form>
+        </details>
+        <details class="aman" id="pin" open={!k.pin_hash && Astro.url.hash === '#pin'}>
+          <summary><div><b>PIN verifikasi</b><small class="muted">6 digit angka · dipakai saat mengajukan pinjaman</small></div><span class={`lencana ${k.pin_hash ? 'hijau' : 'oranye'}`} data-status-pin={k.pin_hash ? 'ada' : 'belum'}>{k.pin_hash ? 'Sudah diatur' : 'Belum diatur'}</span></summary>
+          <form method="post" action="/api/pin" data-form-pintar class="grid" style="margin-top:12px">
+            <label class="field">PIN baru<input name="pin" type="password" inputmode="numeric" maxlength="6" pattern="\d{6}" required autocomplete="off"></label>
+            <label class="field">Ulangi PIN<input name="ulang" type="password" inputmode="numeric" maxlength="6" pattern="\d{6}" required autocomplete="off"></label>
+            <label class="field penuh">Kata sandi akun (konfirmasi)<input name="sandi" type="password" required autocomplete="current-password"></label>
+            <div class="aksi penuh" style="margin:0"><button class="tombol">{k.pin_hash ? 'Ganti PIN' : 'Atur PIN'}</button></div>
+          </form>
+        </details>
+      </section>
+    </div>
+  </div>
+</PortalLayout>
+<style>
+  .profil-kiri{display:grid;justify-items:center;text-align:center;gap:4px}
+  .foto-besar{width:96px;height:96px;border-radius:50%;background:var(--brand);color:var(--color-on-accent);display:grid;place-items:center;font-size:var(--text-xl);font-weight:var(--weight-semibold);overflow:hidden;margin-bottom:8px}
+  .foto-besar img{width:100%;height:100%;object-fit:cover}
+  .nama{font-size:var(--text-md);font-weight:var(--weight-semibold)}
+  .info{width:100%;display:grid;grid-template-columns:1fr auto;gap:8px 10px;margin:16px 0 10px;padding-top:14px;border-top:1px solid var(--line);text-align:left;font-size:13px}
+  .info dt{color:var(--muted)}.info dd{margin:0;font-weight:var(--weight-semibold);color:var(--ink)}
+  .unggah{display:grid;gap:4px;justify-items:center}
+  .dua-kolom{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0}.dua-kolom dt{font-size:10px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);font-weight:var(--weight-semibold)}.dua-kolom dd{margin:3px 0 0;font-weight:var(--weight-semibold);color:var(--ink)}
+  .aman{border-top:1px solid var(--line);padding:12px 0}.aman:first-of-type{border-top:0;padding-top:0}
+  .aman summary{display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer;list-style:none}.aman summary::-webkit-details-marker{display:none}
+  .aman summary div{display:grid}.aman summary small{font-size:12px}
+</style>

@@ -1,0 +1,159 @@
+---
+import InputTanggal from '../../components/InputTanggal.astro';
+import { isoDariIsian } from '../../lib/waktu';
+import { formatTanggal } from '../../lib/waktu';
+/**
+ * Beranda staff.invoiceku.test.
+ *   KARYAWAN   absen hari ini, bonus aktivitas bulan ini, pengumuman, saldo cuti, jumlah tugas,
+ *              dan Data kehadiran: siapa saja yang sudah absen masuk pada tanggal yang dipilih
+ *              (bawaan hari ini) di SEMUA perusahaan (keputusan pemilik, 2026-11-05) — bisa disaring
+ *              ke satu perusahaan; urut jam masuk paling awal lintas perusahaan.
+ *   SUPERUSER  ringkasan tim hari ini: sudah/belum absen, pengajuan cuti & pinjaman menunggu.
+ * Super admin utama (mode pantau) langsung ke papan absensi.
+ */
+import PortalLayout from '../../layouts/PortalLayout.astro';
+import KartuAbsen from '../../components/KartuAbsen.astro';
+import { penggunaPortal, superAdminPortal } from '../../lib/portal';
+import { listPengumuman, saldoCuti, bonusAktivitasBulan, papanHariIni, izinPerusahaan, dataKehadiran, petaTitik } from '../../lib/staff';
+import { hitungTugas } from '../../lib/tugas';
+import { daftarPinjaman } from '../../lib/pinjaman';
+import { hariIniDi, zonaKaryawan, zonaPerusahaan, jamZona } from '../../lib/karyawan';
+import { dateLong, money } from '../../lib/format';
+import { pilihanPerusahaan } from '../../lib/platform';
+
+if (superAdminPortal(Astro.request)) return Astro.redirect('/absen');
+const p = penggunaPortal(Astro.request);
+if (!p) return Astro.redirect('/login');
+const k = p.k;
+const org = k?.organization_id || p.su!.org;
+const pengumuman = listPengumuman(org, 3);
+const saldo = k ? saldoCuti(k) : null;
+const bonus = k ? bonusAktivitasBulan(k, hariIniDi(zonaKaryawan(k)).slice(0, 7)) : null;
+const tugas = k ? hitungTugas(k) : null;
+// Data kehadiran: tanggal dipilih (dd/mm/yyyy, ?tgl=), bawaan hari ini menurut zona perusahaan.
+const hariIniOrg = hariIniDi(zonaPerusahaan(org));
+const tglParam = (Astro.url.searchParams.get('tgl') || '').trim();
+// ?tgl= dari pemilih tanggal (yyyy-mm-dd) atau tautan lama (dd/mm/yyyy); masa depan tidak dipakai.
+const tglIso = isoDariIsian(tglParam) || '';
+const tanggalHadir = tglIso && !Number.isNaN(Date.parse(`${tglIso}T00:00:00Z`)) && new Date(`${tglIso}T00:00:00Z`).toISOString().slice(0, 10) === tglIso ? tglIso : hariIniOrg;
+// Saring perusahaan (?org=); bawaan semua perusahaan aktif.
+const daftarOrg = pilihanPerusahaan().filter((o) => !o.nonaktif_at);
+const orgHadir = daftarOrg.find((o) => o.id === Astro.url.searchParams.get('org'))?.id || null;
+const kehadiran = dataKehadiran(orgHadir, tanggalHadir);
+const urlHadir = (t: string) => `/?${new URLSearchParams({ tgl: keDdmm(t), ...(orgHadir ? { org: orgHadir } : {}) })}`;
+const geser = (t: string, n: number) => { const d = new Date(`${t}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const keDdmm = (t: string) => `${t.slice(8, 10)}/${t.slice(5, 7)}/${t.slice(0, 4)}`;
+const lokasiBekerja = (r: { masuk_lokasi: string | null; masuk_kantor: string | null; catatan: string | null }) =>
+  r.masuk_lokasi === 'lapangan' || r.masuk_lokasi === 'rumah'
+    ? `Lapangan${r.catatan ? ` · ${r.catatan}` : ''}`
+    : r.masuk_kantor || (r.masuk_lokasi === 'kantor' ? 'Kantor' : '—');
+const tim = p.su ? papanHariIni(p.su.org, hariIniDi(zonaPerusahaan(p.su.org))) : null;
+const izinMenunggu = p.su ? izinPerusahaan(p.su.org).filter((i) => i.status === 'menunggu').length : 0;
+const pinjamanMenunggu = p.su ? daftarPinjaman(p.su.org, 'diajukan').length : 0;
+const STATUS: Record<string, [string, string]> = { hadir: ['Hadir', 'hijau'], izin: ['Izin', 'biru'], cuti: ['Cuti', 'biru'], sakit: ['Sakit', 'biru'], alpa: ['Tidak hadir', 'merah'], libur: ['Libur', ''], belum: ['Belum absen', 'oranye'] };
+const hariPendek = (t: string) => `${new Intl.DateTimeFormat('id-ID', { timeZone: 'UTC', weekday: 'short' }).format(new Date(`${t}T00:00:00Z`))}, ${formatTanggal(t)}`;
+const persen = (a: number, b: number) => (b > 0 ? Math.min(100, Math.round((a / b) * 100)) : 0);
+---
+<PortalLayout title="Beranda" sub={k ? 'Ringkasan aktivitas & absensi hari ini' : 'Ringkasan tim hari ini'} p={p} aktif="beranda">
+  <h1>Halo, {p.nama.split(' ')[0]}</h1>
+  <p class="sub">{k ? [k.jabatan, k.divisi_nama].filter(Boolean).join(' · ') || 'Karyawan' : `Superuser · ${p.su!.namaPerusahaan}`}</p>
+
+  {k && <div class="beranda-grid">
+    <div class="kiri">
+      <KartuAbsen k={k} kembali="/" tombolLain />
+    </div>
+    <div class="kanan">
+      <div class="dua">
+        <section class="kartu mini" data-bonus-aktivitas>
+          <span class="mini-judul">¤ Bonus aktivitas</span>
+          <b class="angka-besar">{money(bonus!.total)}</b>
+          <span class="muted kecil">{bonus!.jumlah} hari dapat bonus bulan ini{bonus!.perHari ? ` · ${money(bonus!.perHari)}/hari` : ''}</span>
+        </section>
+        <section class="kartu mini" data-pengumuman-ringkas>
+          <span class="mini-judul">✉ Pengumuman</span>
+          {pengumuman.length ? <div><b class="kecil">{pengumuman[0]!.judul}</b><p class="muted kecil satu-baris">{pengumuman[0]!.isi}</p><a class="link" href="#pengumuman">Semua ({pengumuman.length})</a></div> : <span class="muted kecil"><i>Tidak ada pengumuman</i></span>}
+        </section>
+      </div>
+      <section class="kartu" data-saldo-cuti>
+        <div class="kepala"><h2>Saldo cuti {saldo!.tahun}</h2><a class="link" href="/izin">Ajukan →</a></div>
+        <div class="saldo-baris"><span>Cuti tahunan</span><b><span data-cuti-terpakai>{saldo!.terpakai}</span> / {saldo!.kuota} hari</b></div>
+        <div class="batang"><i style={`width:${persen(saldo!.terpakai, saldo!.kuota)}%`}></i></div>
+        {saldo!.lain.map((x, n) => <div class="saldo-baris" style={n === 0 ? 'margin-top:12px' : undefined} data-saldo-lain={x.jenis}><span>{x.label}</span><b>{x.terpakai}{x.kuota != null ? ` / ${x.kuota}` : ''} hari{x.menunggu ? ` (+${x.menunggu} menunggu)` : ''}</b></div>)}
+        <p class="muted kecil" style="margin:8px 0 0">Sisa cuti tahunan <b data-sisa-cuti>{saldo!.sisa}</b> hari{saldo!.menunggu ? ` · ${saldo!.menunggu} hari menunggu persetujuan` : ''}.</p>
+      </section>
+      <div class="dua">
+        <a class="kartu mini" href="/tugas#tersedia" data-jumlah-tugas-tersedia><span class="mini-judul">☑ Tugas tersedia</span><b class="angka-besar">{tugas!.tersedia}</b><span class="muted kecil">Menunggu diambil</span></a>
+        <a class="kartu mini" href="/tugas" data-jumlah-tugas-saya><span class="mini-judul">◷ Tugas saya</span><b class="angka-besar">{tugas!.saya}</b><span class="muted kecil">Sedang dikerjakan</span></a>
+      </div>
+    </div>
+  </div>}
+
+  <section class="kartu" data-data-kehadiran>
+    <div class="kepala kepala-hadir">
+      <h2>Data kehadiran</h2>
+      <div class="pilih-tgl">
+        <a class="tombol kedua kecil" href={urlHadir(geser(tanggalHadir, -1))} aria-label="Hari sebelumnya">‹</a>
+        <form method="get" class="pilih-hadir" data-pilih-tanggal-hadir>
+          <select name="org" aria-label="Perusahaan" onchange="this.form.submit()" data-saring-perusahaan><option value="">Semua perusahaan</option>{daftarOrg.map((o) => <option value={o.id} selected={o.id === orgHadir} title={o.name}>{o.pendek}</option>)}</select>
+          <span class="pilih-tgl"><InputTanggal name="tgl" value={tanggalHadir} label="Tanggal" maks="hari-ini" kirimSaatBerubah /></span>
+        </form>
+        {tanggalHadir < hariIniOrg && <a class="tombol kedua kecil" href={urlHadir(geser(tanggalHadir, 1))} aria-label="Hari berikutnya">›</a>}
+        <a class="tombol kedua kecil" href="/kehadiran">▤ Lihat semua</a>
+      </div>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>No</th><th>Nama karyawan</th><th>Perusahaan</th><th>Jam kehadiran</th><th>Lokasi bekerja</th></tr></thead>
+      <tbody>{kehadiran.baris.length ? kehadiran.baris.map((r, i) => (
+        <tr data-hadir={r.id}>
+          <td class="muted">{i + 1}</td>
+          <td><b>{r.nama_lengkap}</b></td>
+          <td data-perusahaan-hadir title={r.nama_perusahaan}>{r.perusahaan_pendek}</td>
+          <td data-jam-hadir>{jamZona(r.masuk_at, r.zona)}</td>
+          <td data-lokasi-bekerja>{lokasiBekerja(r)}{(r.masuk_lokasi === 'lapangan' || r.masuk_lokasi === 'rumah') && petaTitik(r.masuk_lat, r.masuk_lng) && <> · <a class="link" href={petaTitik(r.masuk_lat, r.masuk_lng)!} target="_blank" rel="noopener">peta</a></>}</td>
+        </tr>
+      )) : <tr><td colspan="5" class="empty" data-belum-ada-absen>Belum ada yang absen pada tanggal ini</td></tr>}</tbody>
+    </table></div>
+    <p class="muted kecil ringkas-hadir" data-ringkas-hadir><b>{kehadiran.baris.length}</b> dari <b>{kehadiran.aktif}</b> karyawan sudah absen{orgHadir ? '' : ' (semua perusahaan)'} · {formatTanggal(tanggalHadir)} · jam menurut zona waktu kantor masing-masing</p>
+  </section>
+
+  {!k && <section class="kartu" data-bukan-karyawan><h2>Absen</h2><p class="muted kecil" style="margin:0">Akun Anda belum terdaftar sebagai karyawan, jadi tidak bisa absen. Pantau tim di menu Papan tim.</p></section>}
+
+  {tim && <section class="kartu" data-ringkas-tim>
+    <div class="kepala"><h2>Tim hari ini · {p.su!.namaPerusahaan}</h2><a class="link" href="/absen?tab=tim">Papan tim →</a></div>
+    <div class="empat">
+      <a href="/absen?tab=tim" class="angka-kotak hijau"><b>{tim.sudah.length}</b><span>Sudah absen</span></a>
+      <a href="/absen?tab=tim" class="angka-kotak oranye"><b>{tim.belum.length}</b><span>Belum absen</span></a>
+      <a href="/absen?tab=tim#cuti-tim" class="angka-kotak"><b>{izinMenunggu}</b><span>Cuti menunggu</span></a>
+      <a href="/pinjaman?tab=tim" class="angka-kotak"><b>{pinjamanMenunggu}</b><span>Pinjaman menunggu</span></a>
+    </div>
+  </section>}
+
+  <section class="kartu" id="pengumuman" data-list-pengumuman>
+    <div class="kepala"><h2>Pengumuman</h2>{p.su && <a class="link" href="/pengumuman" data-kelola-pengumuman>Kelola</a>}</div>
+    {pengumuman.length ? <ul class="daftar">{pengumuman.map((g) => (
+      <li><div><b>{g.judul}</b><div class="muted kecil">{dateLong(g.tanggal)}</div><p class="isi-pengumuman">{g.isi}</p></div></li>
+    ))}</ul> : <p class="muted kecil" style="margin:0">Belum ada pengumuman.</p>}
+  </section>
+</PortalLayout>
+<style>
+  .kepala-hadir{flex-wrap:wrap;gap:8px}
+  .pilih-tgl{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  .pilih-hadir{display:flex;gap:6px;margin:0;flex-wrap:wrap}
+  .pilih-hadir select{min-height:32px;max-width:170px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px}
+  .pilih-tgl input{width:118px;min-height:32px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px}
+  .ringkas-hadir{margin:10px 0 0}
+  .beranda-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:start}
+  .dua{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .mini{display:grid;gap:6px;align-content:start;padding:14px;color:inherit;font-weight:400}
+  a.mini:hover{border-color:var(--brand)}
+  .mini-judul{font-size:10px;font-weight:var(--weight-semibold);letter-spacing:.7px;text-transform:uppercase;color:var(--muted)}
+  .angka-besar{font-size:var(--text-lg);font-weight:var(--weight-semibold);color:var(--ink)}
+  .satu-baris{margin:2px 0 4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .saldo-baris{display:flex;justify-content:space-between;gap:10px;font-size:13px;margin-bottom:6px}.saldo-baris b{color:var(--ink)}
+  .empat{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+  .angka-kotak{display:grid;gap:2px;padding:12px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);color:var(--ink-2);font-weight:var(--weight-medium);font-size:12px}
+  .angka-kotak b{font-size:var(--text-lg);font-weight:var(--weight-semibold);color:var(--ink)}.angka-kotak.hijau b{color:var(--green)}.angka-kotak.oranye b{color:var(--orange)}
+  .isi-pengumuman{margin:6px 0 0;white-space:pre-line;line-height:1.5;color:var(--ink-2)}
+  @media(max-width:980px){.beranda-grid{grid-template-columns:1fr}}
+  @media(max-width:560px){.empat{grid-template-columns:1fr 1fr}}
+</style>

@@ -37,7 +37,7 @@ export const addDays = (date: Date, days: number) => hariIni(undefined, new Date
  *
  * Bukan sekadar label: surat ke badan usaha disapa lewat jabatan ('Pimpinan PT ...'),
  * sedangkan ke perorangan disapa langsung ('Bapak/Ibu ...'). Menyapa PT dengan
- * 'Bapak/Ibu' membuat dokumen terbaca sembrono.
+ * 'Bapak/Ibu' membuat surat penawaran terbaca sembrono.
  */
 export type CustomerType = 'company' | 'person';
 
@@ -66,8 +66,11 @@ export function audit(organizationId: string, entityType: string, entityId: stri
  */
 const LIFECYCLE_TABLES = {
   customer: 'customers',
+  product: 'products',
+  quote: 'quotes',
   invoice: 'invoices',
   payment: 'payments',
+  recurring: 'recurring_templates',
   credit: 'credits',
 } as const;
 
@@ -83,7 +86,7 @@ const AKTIF = (alias: string) => `${alias}.deleted_at IS NULL AND ${alias}.archi
 const TERHITUNG = (alias: string) => `${alias}.deleted_at IS NULL`;
 
 /** Tabel yang mencatat SIAPA yang menghapus (kolom deleted_by, v43). */
-const CATAT_PENGHAPUS = new Set(['invoices', 'payments', 'credits']);
+const CATAT_PENGHAPUS = new Set(['quotes', 'invoices', 'payments', 'credits']);
 
 /**
  * Menghapus (lunak) kwitansi = MEMBATALKAN pembayarannya: sisa tagihan invoice yang dilunasinya
@@ -157,11 +160,13 @@ export const deleteRecord = (entity: LifecycleEntity, id: string, org: string, a
   setLifecycle(entity, id, org, 'delete', actorId);
 
 const LIFECYCLE_LABEL_COLUMN: Record<LifecycleEntity, string> = {
-  customer: 'name', invoice: 'number', payment: 'number', credit: 'number',
+  customer: 'name', product: 'name', recurring: 'name',
+  quote: 'number', invoice: 'number', payment: 'number', credit: 'number',
 };
 
 export const LIFECYCLE_TITLE: Record<LifecycleEntity, string> = {
-  customer: 'Pelanggan', invoice: 'Invoice', payment: 'Pembayaran', credit: 'Credit',
+  customer: 'Pelanggan', product: 'Produk', recurring: 'Template berulang',
+  quote: 'Penawaran', invoice: 'Invoice', payment: 'Pembayaran', credit: 'Credit',
 };
 
 /** Semua dokumen yang diarsip atau dihapus lunak, untuk halaman pemulihan. */
@@ -244,6 +249,9 @@ export const jumlahBaris = (item: { quantity: number; unitPrice: number }) =>
  * Menghitung PPN dari subtotal — bukan menjumlahkan PPN tiap baris — membuat angkanya
  * sama persis dengan yang didapat pelanggan saat memeriksa sendiri dengan kalkulator.
  */
+/** Total akhir penawaran sebelum disimpan (untuk peringatan penawaran kembar). */
+export const totalDokumen = (items: LineInput[], ppn?: PpnInput) => totals(items, ppn).total;
+
 /**
  * Jumlah set: hanya BARANG yang dikali (jasa seperti pengiriman tidak bertambah karena barangnya
  * digandakan) — subtotal = barang × set + jasa. Berlaku untuk invoice yang dibuat / diedit sejak
@@ -290,7 +298,7 @@ export function rekapDokumen(dokumen: any, items: any[]) {
     jasa,
     // Jumlah set & rumusnya: 'barang' (sejak v45) = barang × set + jasa; 'semua' (invoice lama)
     // = (barang + jasa) × set. Hanya menentukan baris ringkasan — subtotal tetap yang tersimpan.
-    jumlahSet: Math.max(1, Number(dokumen?.jumlah_set ?? 1) || 1),
+    jumlahSet: Math.max(1, Number(dokumen?.jumlah_set ?? (dokumen?.dua_set ? 2 : 1)) || 1),
     rumusSet: (dokumen?.rumus_set === 'barang' ? 'barang' : 'semua') as 'barang' | 'semua',
     harga1Set: barang + jasa,
     subtotal: Number(dokumen?.subtotal ?? barang + jasa),
@@ -327,9 +335,9 @@ export function barisRingkasSet(r: { barang: number; jasa: number; jumlahSet?: n
   return baris;
 }
 
-type DocType = 'invoice' | 'payment' | 'credit';
-const NUMBER_PREFIX = { invoice: 'INV', payment: 'KWT', credit: 'CR' } as const;
-const NUMBER_TABLE = { invoice: 'invoices', payment: 'payments', credit: 'credits' } as const;
+type DocType = 'invoice' | 'quote' | 'payment' | 'credit';
+const NUMBER_PREFIX = { invoice: 'INV', quote: 'QTE', payment: 'PAY', credit: 'CR' } as const;
+const NUMBER_TABLE = { invoice: 'invoices', quote: 'quotes', payment: 'payments', credit: 'credits' } as const;
 
 /**
  * Nomor dokumen berikutnya, diambil dari pencacah khusus di `document_counters`.
@@ -347,7 +355,7 @@ const NUMBER_TABLE = { invoice: 'invoices', payment: 'payments', credit: 'credit
  * Tahun memakai kalender zona perusahaan, sama seperti isoDay(), supaya nomor dokumen
  * sejalan dengan tanggal yang tercetak di dokumen itu sendiri.
  */
-const PREFIX_COLUMN = { invoice: 'invoice_prefix', payment: 'payment_prefix', credit: 'credit_prefix' } as const;
+const PREFIX_COLUMN = { invoice: 'invoice_prefix', quote: 'quote_prefix', payment: 'payment_prefix', credit: 'credit_prefix' } as const;
 
 /**
  * Awalan nomor milik organisasi. Tiap bisnis boleh punya awalannya sendiri, sehingga
@@ -385,7 +393,8 @@ export function previewNumber(organizationId: string, type: DocType) {
 
 /**
  * Pola nomor per perusahaan. Bawaan: 5 digit, urutan kembali ke 00001 setiap tahun. Perusahaan
- * yang penomorannya dirapikan (organizations.invoice_digit / invoice_berlanjut) memakai digitnya sendiri dan urutan BERLANJUT lintas tahun: pencacahnya disimpan
+ * yang penomorannya dirapikan (organizations.invoice_digit / invoice_berlanjut — saat ini hanya
+ * invoice PCS) memakai digitnya sendiri dan urutan BERLANJUT lintas tahun: pencacahnya disimpan
  * di document_counters dengan period '*', sedangkan tahun pada nomor tetap tahun berjalan.
  * padStart tidak memotong: urutan 1000 pada pola 3 digit menjadi 4 digit.
  */
@@ -445,7 +454,7 @@ function manualNumber(organizationId: string, type: DocType, diminta: string) {
  *
  * Dua hal yang ditangani:
  *
- *  - Nomor invoice bergaya bebas (mis. "ABC/2026/X-0457") tetap bisa dipakai: yang diambil
+ *  - Nomor invoice bergaya bebas (mis. "PCS/2026/X-0457") tetap bisa dipakai: yang diambil
  *    adalah kelompok angka TERAKHIR pada nomor itu.
  *  - Pembayaran bertahap menghasilkan beberapa kwitansi untuk satu invoice. Yang kedua dan
  *    seterusnya diberi akhiran -2, -3, karena kolom nomor unik menyeluruh dan tabrakan di
@@ -494,6 +503,8 @@ export const getInvoice = (id: string) => db.prepare('SELECT i.*,c.name customer
 /** Urutan baris dokumen: kolom urutan, atau urutan sisip untuk baris lama yang belum punya. */
 const URUT_ITEM = 'ORDER BY urutan IS NULL, urutan, rowid';
 export const getInvoiceItems = (id: string) => db.prepare(`SELECT * FROM invoice_items WHERE invoice_id=? ${URUT_ITEM}`).all(id) as any[];
+export const getQuote = (id: string) => db.prepare('SELECT q.*,c.name customer_name,c.email customer_email,c.phone customer_phone,c.address customer_address,c.type customer_type FROM quotes q JOIN customers c ON c.id=q.customer_id WHERE q.id=?').get(id) as any;
+export const getQuoteItems = (id: string) => db.prepare(`SELECT * FROM quote_items WHERE quote_id=? ${URUT_ITEM}`).all(id) as any[];
 export const getInvoicePayments = (id: string) => db.prepare('SELECT p.*,a.amount allocated FROM payment_allocations a JOIN payments p ON p.id=a.payment_id WHERE a.invoice_id=? ORDER BY p.paid_at DESC').all(id) as any[];
 
 /**
@@ -544,7 +555,7 @@ export function riwayatKeterangan(org: string) {
   return { email: ambil('keterangan_email'), wa: ambil('keterangan_wa') };
 }
 
-export function createInvoice(input: { organizationId: string; customerId: string; items: LineInput[]; issueDate?: string; dueDate: string; lokasi?: string; notes?: string; status?: 'draft' | 'sent'; number?: string; bankAccountId?: string; ppn?: PpnInput; jumlahSet?: number; signerName?: string; signerTitle?: string; keteranganEmail?: string; keteranganWa?: string; actorId?: string }) {
+export function createInvoice(input: { organizationId: string; customerId: string; items: LineInput[]; issueDate?: string; dueDate: string; lokasi?: string; notes?: string; status?: 'draft' | 'sent'; quoteId?: string; number?: string; bankAccountId?: string; ppn?: PpnInput; jumlahSet?: number; signerName?: string; signerTitle?: string; keteranganEmail?: string; keteranganWa?: string; actorId?: string }) {
   if (!input.items.length) throw new Error('Invoice harus memiliki minimal satu item');
   const id = uid('inv');
   const ppn = ppnYangDiizinkan(input.organizationId, input.ppn);
@@ -559,15 +570,41 @@ export function createInvoice(input: { organizationId: string; customerId: strin
     ? (db.prepare('SELECT id FROM bank_accounts WHERE id=? AND organization_id=?').get(input.bankAccountId, input.organizationId) as any)?.id ?? null
     : null;
   writeTx(() => {
-    // Tanpa isian (mis. data contoh): pakai kontak terakhir perusahaan.
+    // Tanpa isian (invoice berulang, konversi penawaran, skrip): pakai kontak terakhir perusahaan.
     const ket = input.keteranganEmail === undefined && input.keteranganWa === undefined ? keteranganTerakhir(input.organizationId) : { email: input.keteranganEmail || '', wa: input.keteranganWa || '' };
-    db.prepare('INSERT INTO invoices (id,organization_id,customer_id,number,status,issue_date,due_date,subtotal,tax_total,total,balance,notes,public_token,bank_account_id,ppn_enabled,ppn_rate,jumlah_set,rumus_set,signer_name,signer_title,sent_at,keterangan_email,keterangan_wa,lokasi,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-      .run(id, input.organizationId, input.customerId, number, status, input.issueDate?.trim() || isoDay(), input.dueDate, sum.subtotal, sum.taxTotal, sum.total, sum.total, input.notes || null, uid('public'), bankAccountId, ppn?.enabled ? 1 : 0, sum.rate || bersihkanTarifPpn(ppn?.rate), jumlahSet, 'barang', input.signerName?.trim() || null, input.signerTitle?.trim() || null, status === 'sent' ? now() : null, ket.email.trim() || null, ket.wa.trim() || null, input.lokasi?.trim().slice(0, 60) || null, now());
+    db.prepare('INSERT INTO invoices (id,organization_id,customer_id,quote_id,number,status,issue_date,due_date,subtotal,tax_total,total,balance,notes,public_token,bank_account_id,ppn_enabled,ppn_rate,dua_set,jumlah_set,rumus_set,signer_name,signer_title,sent_at,keterangan_email,keterangan_wa,lokasi,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .run(id, input.organizationId, input.customerId, input.quoteId || null, number, status, input.issueDate?.trim() || isoDay(), input.dueDate, sum.subtotal, sum.taxTotal, sum.total, sum.total, input.notes || null, uid('public'), bankAccountId, ppn?.enabled ? 1 : 0, sum.rate || bersihkanTarifPpn(ppn?.rate), jumlahSet > 1 ? 1 : 0, jumlahSet, 'barang', input.signerName?.trim() || null, input.signerTitle?.trim() || null, status === 'sent' ? now() : null, ket.email.trim() || null, ket.wa.trim() || null, input.lokasi?.trim().slice(0, 60) || null, now());
     const stmt = db.prepare('INSERT INTO invoice_items (id,invoice_id,description,quantity,unit_price,tax_rate,category,unit,grup,urutan,line_total) VALUES (?,?,?,?,?,?,?,?,?,?,?)');
     input.items.forEach((item, urutan) => stmt.run(uid('item'), id, item.description, item.quantity, item.unitPrice, 0, kategoriValid(item.category), item.unit || null, item.grup || null, urutan, jumlahBaris(item)));
   });
   audit(input.organizationId, 'invoice', id, 'created', { status, items: input.items.length, total: sum.total, number, manual: Boolean(input.number?.trim()), jumlahSet }, input.actorId);
   return getInvoice(id)!;
+}
+
+export function createQuote(input: { organizationId: string; customerId: string; items: LineInput[]; expiryDate?: string; notes?: string; subject?: string; ppn?: PpnInput; actorId?: string }) {
+  if (!input.items.length) throw new Error('Penawaran harus memiliki minimal satu item');
+  const id = uid('qte');
+  const ppn = ppnYangDiizinkan(input.organizationId, input.ppn);
+  const sum = totals(input.items, ppn);
+  writeTx(() => {
+    db.prepare('INSERT INTO quotes (id,organization_id,customer_id,number,status,issue_date,expiry_date,subtotal,tax_total,total,notes,subject,ppn_enabled,ppn_rate,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .run(id, input.organizationId, input.customerId, nextNumber(input.organizationId, 'quote'), 'draft', isoDay(), input.expiryDate || addDays(new Date(), 14), sum.subtotal, sum.taxTotal, sum.total, input.notes || null, input.subject || null, ppn?.enabled ? 1 : 0, sum.rate || bersihkanTarifPpn(ppn?.rate), now());
+    const stmt = db.prepare('INSERT INTO quote_items (id,quote_id,description,quantity,unit_price,tax_rate,category,unit,grup,urutan,line_total) VALUES (?,?,?,?,?,?,?,?,?,?,?)');
+    input.items.forEach((item, urutan) => stmt.run(uid('qitem'), id, item.description, item.quantity, item.unitPrice, 0, kategoriValid(item.category), item.unit || null, item.grup || null, urutan, jumlahBaris(item)));
+  });
+  audit(input.organizationId, 'quote', id, 'created', { items: input.items.length, total: sum.total }, input.actorId);
+  return getQuote(id)!;
+}
+
+export function convertQuote(id: string, org: string, actorId?: string) {
+  const quote = getQuote(id);
+  if (!quote || quote.organization_id !== org) throw new Error('Penawaran tidak ditemukan');
+  if (quote.status === 'converted') throw new Error('Penawaran ini sudah pernah dikonversi');
+  const items = getQuoteItems(id).map((i) => ({ description: i.description, quantity: i.quantity, unitPrice: i.unit_price, category: kategoriValid(i.category), unit: i.unit, grup: i.grup }));
+  const invoice = createInvoice({ organizationId: org, customerId: quote.customer_id, items, dueDate: addDays(new Date(), 14), notes: quote.notes, status: 'draft', quoteId: id, ppn: { enabled: Boolean(quote.ppn_enabled), rate: Number(quote.ppn_rate ?? PPN_RATE_DEFAULT) }, actorId });
+  db.prepare("UPDATE quotes SET status='converted' WHERE id=?").run(id);
+  audit(org, 'quote', id, 'converted', { invoiceId: invoice.id }, actorId);
+  return invoice;
 }
 
 export function sendInvoice(id: string, org: string, actorId?: string) {
@@ -577,8 +614,14 @@ export function sendInvoice(id: string, org: string, actorId?: string) {
   if (invoice.status === 'cancelled') throw new Error('Invoice yang dibatalkan tidak bisa dikirim');
   db.prepare("UPDATE invoices SET status=CASE WHEN status='draft' THEN 'sent' ELSE status END,sent_at=COALESCE(sent_at,?) WHERE id=?").run(now(), id);
 
-  // Nominal yang ditagih = total apa adanya (tanpa kode unik). Pelunasan dicatat manual
-  // lalu diverifikasi admin.
+  // Tidak ada nominal berkode unik yang dibuat di sini.
+  //
+  // Dulu setiap invoice yang dikirim mendapat tambahan beberapa rupiah supaya mutasi bank
+  // bisa dicocokkan otomatis oleh Moota. Mekanisme itu dicopot atas permintaan pemilik
+  // bisnis: pelanggan membayar TEPAT sebesar total tagihan, dan pencocokan dikerjakan
+  // manusia lewat halaman Mutasi bank bila suatu saat Moota dinyalakan kembali.
+  //
+  // Nominal yang ditagih = total apa adanya. Jangan tambahkan apa pun di sini.
 
   queueJob(id, 'email', 'invoice');
   if (invoice.customer_phone) queueJob(id, 'whatsapp', 'invoice');
@@ -592,7 +635,6 @@ export function cancelInvoice(id: string, org: string, actorId?: string) {
   if (invoice.status === 'paid') throw new Error('Invoice yang sudah lunas tidak bisa dibatalkan');
   if (invoice.status === 'cancelled') throw new Error('Invoice ini sudah dibatalkan');
   if (invoice.total !== invoice.balance) throw new Error('Invoice yang sudah menerima pembayaran tidak bisa dibatalkan');
-  if (jumlahMenungguInvoice(id) > 0) throw new Error('Masih ada pembayaran yang menunggu verifikasi. Verifikasi atau tolak dulu pembayaran itu.');
   writeTx(() => {
     db.prepare("UPDATE invoices SET status='cancelled',balance=0,cancelled_at=? WHERE id=?").run(now(), id);
     db.prepare("UPDATE notification_jobs SET status='cancelled' WHERE invoice_id=? AND status='queued'").run(id);
@@ -616,7 +658,7 @@ export function invoiceBisaDibatalkan(invoice: { status: string; total: number; 
 }
 
 /**
- * Mengubah invoice: pelanggan, tanggal, nomor, rekening, item, PPN, jumlah set, penanda tangan,
+ * Mengubah invoice: pelanggan, tanggal, nomor, rekening, item, PPN, 2 set, penanda tangan,
  * catatan.
  *
  * Uang yang sudah diterima (pembayaran + credit) TETAP: sisa tagihan = total baru dikurangi
@@ -660,8 +702,8 @@ export function updateInvoice(id: string, org: string, input: { customerId: stri
       db.prepare('UPDATE invoices SET keterangan_email=?, keterangan_wa=? WHERE id=?').run(input.keteranganEmail?.trim() || null, input.keteranganWa?.trim() || null, id);
     }
     if (input.lokasi !== undefined) db.prepare('UPDATE invoices SET lokasi=? WHERE id=?').run(input.lokasi.trim().slice(0, 60) || null, id);
-    db.prepare('UPDATE invoices SET customer_id=?,number=?,status=?,paid_at=?,issue_date=?,due_date=?,subtotal=?,tax_total=?,total=?,balance=?,notes=?,bank_account_id=?,ppn_enabled=?,ppn_rate=?,jumlah_set=?,rumus_set=?,signer_name=?,signer_title=? WHERE id=?')
-      .run(input.customerId, number, status, paidAt, input.issueDate?.trim() || lama.issue_date, input.dueDate, sum.subtotal, sum.taxTotal, sum.total, balance, input.notes || null, bankAccountId, ppn?.enabled ? 1 : 0, sum.rate || bersihkanTarifPpn(ppn?.rate), jumlahSet, 'barang', input.signerName?.trim() || null, input.signerTitle?.trim() || null, id);
+    db.prepare('UPDATE invoices SET customer_id=?,number=?,status=?,paid_at=?,issue_date=?,due_date=?,subtotal=?,tax_total=?,total=?,balance=?,notes=?,bank_account_id=?,ppn_enabled=?,ppn_rate=?,dua_set=?,jumlah_set=?,rumus_set=?,signer_name=?,signer_title=? WHERE id=?')
+      .run(input.customerId, number, status, paidAt, input.issueDate?.trim() || lama.issue_date, input.dueDate, sum.subtotal, sum.taxTotal, sum.total, balance, input.notes || null, bankAccountId, ppn?.enabled ? 1 : 0, sum.rate || bersihkanTarifPpn(ppn?.rate), jumlahSet > 1 ? 1 : 0, jumlahSet, 'barang', input.signerName?.trim() || null, input.signerTitle?.trim() || null, id);
     db.prepare('DELETE FROM invoice_items WHERE invoice_id=?').run(id);
     const stmt = db.prepare('INSERT INTO invoice_items (id,invoice_id,description,quantity,unit_price,tax_rate,category,unit,grup,urutan,line_total) VALUES (?,?,?,?,?,?,?,?,?,?,?)');
     input.items.forEach((item, urutan) => stmt.run(uid('item'), id, item.description, item.quantity, item.unitPrice, 0, kategoriValid(item.category), item.unit || null, item.grup || null, urutan, jumlahBaris(item)));
@@ -674,14 +716,17 @@ export function updateInvoice(id: string, org: string, input: { customerId: stri
  * Menghapus invoice SECARA PERMANEN — barisnya benar-benar hilang dari database.
  *
  * Ini kebalikan sadar dari aturan hapus-lunak di bagian atas berkas, dan karena itu dijaga
- * tiga lapis: hanya role yang diizinkan akses.ts (Master Admin dan Admin), nomor invoice harus
+ * tiga lapis: hanya role yang diizinkan akses.ts (admin master dan admin), nomor invoice harus
  * diketik ulang persis, dan semuanya terjadi dalam satu transaksi.
  *
  * Relasi yang ditangani, dari yang paling jauh:
  *   credit yang DIPAKAI untuk invoice ini  saldonya dikembalikan ke credit asalnya
  *   kwitansi yang HANYA melunasi invoice ini  ikut dihapus, beserta credit kelebihan
  *                                           bayarnya bila credit itu belum terpakai
- *   antrean pesan dan baris item           dihapus
+ *   mutasi bank yang tercocok              dilepas dan kembali "belum cocok", supaya uang
+ *                                           masuknya tetap terlihat dan bisa dicocokkan lagi
+ *   tagihan berkode unik, antrean pesan,   dihapus
+ *   baris item
  *
  * Dua keadaan DITOLAK alih-alih ditebak: kwitansi yang juga melunasi invoice lain (menghapus
  * sebagiannya mengubah kwitansi yang sudah diterima pelanggan lain), dan credit kelebihan
@@ -738,17 +783,26 @@ function hapusIsiInvoice(invoice: any) {
       db.prepare('DELETE FROM credits WHERE id=?').run(c.id);
       creditDihapus.push(c.number);
     }
+    db.prepare('UPDATE bank_mutations SET matched_payment_id=NULL WHERE matched_payment_id=?').run(p.id);
     db.prepare('DELETE FROM payment_allocations WHERE payment_id=?').run(p.id);
     db.prepare('DELETE FROM payments WHERE id=?').run(p.id);
     kwitansiDihapus.push(p.number);
   }
 
-  // 3. Isi invoice itu sendiri.
+  // 3. Mutasi bank yang dulu tercocok (sebelum mutasi menjadi catatan saja): lepaskan tautannya.
+  const mutasi = db.prepare(
+    `UPDATE bank_mutations SET status='masuk', matched_invoice_id=NULL, matched_payment_id=NULL, note=?
+     WHERE matched_invoice_id=?`
+  ).run(`Invoice ${invoice.number} dihapus permanen`, invoice.id).changes;
+  db.prepare('UPDATE payment_intents SET matched_mutation_id=NULL WHERE invoice_id=?').run(invoice.id);
+  db.prepare('DELETE FROM payment_intents WHERE invoice_id=?').run(invoice.id);
+
+  // 4. Isi invoice itu sendiri.
   db.prepare('DELETE FROM notification_jobs WHERE invoice_id=?').run(invoice.id);
   db.prepare('DELETE FROM invoice_items WHERE invoice_id=?').run(invoice.id);
   db.prepare('DELETE FROM invoices WHERE id=?').run(invoice.id);
 
-  return { kwitansiDihapus, creditDihapus, creditDikembalikan: pemakaian.length };
+  return { kwitansiDihapus, creditDihapus, creditDikembalikan: pemakaian.length, mutasiDilepas: mutasi };
 }
 
 export type DokumenPenghalang = { jenis: string; id: string; nomor: string; href: string | null };
@@ -756,20 +810,23 @@ export type DokumenPenghalang = { jenis: string; id: string; nomor: string; href
 /**
  * Dokumen AKTIF yang menghalangi penghapusan pelanggan, lengkap dengan nomor & tautannya.
  *
- * Aktif = belum dihapus lunak. Dokumen non-aktif (di Arsip) TIDAK menghalangi — ia ikut dihapus
- * permanen bersama pelanggannya. Selalu dibatasi perusahaan + pelanggan.
+ * Aktif = belum dihapus lunak; penawaran juga belum dikonversi; template berulang yang masih
+ * jalan. Dokumen non-aktif (di Arsip / dikonversi) TIDAK menghalangi — ia ikut dihapus permanen
+ * bersama pelanggannya (keputusan pemilik 19/11/2026). Selalu dibatasi perusahaan + pelanggan.
  */
 export function dokumenAktifPelanggan(organizationId: string, customerId: string): DokumenPenghalang[] {
   const ambil = (jenis: string, sql: string, href: (id: string) => string | null) =>
     (db.prepare(sql).all(organizationId, customerId) as { id: string; nomor: string }[]).map((r) => ({ jenis, id: r.id, nomor: r.nomor, href: href(r.id) }));
   return [
     ...ambil('invoice', 'SELECT id, number nomor FROM invoices WHERE organization_id=? AND customer_id=? AND deleted_at IS NULL ORDER BY issue_date', (id) => `/invoices/${id}`),
+    ...ambil('penawaran', "SELECT id, number nomor FROM quotes WHERE organization_id=? AND customer_id=? AND deleted_at IS NULL AND status<>'converted' ORDER BY issue_date", (id) => `/quotes/${id}`),
     ...ambil('kwitansi', 'SELECT id, number nomor FROM payments WHERE organization_id=? AND customer_id=? AND deleted_at IS NULL ORDER BY paid_at', (id) => `/payments/${id}`),
     ...ambil('credit', 'SELECT id, number nomor FROM credits WHERE organization_id=? AND customer_id=? AND deleted_at IS NULL ORDER BY created_at', (id) => `/credits/${id}`),
+    ...ambil('template berulang', "SELECT id, coalesce(nullif(trim(name),''), id) nomor FROM recurring_templates WHERE organization_id=? AND customer_id=? AND deleted_at IS NULL AND active=1", () => '/recurring'),
   ];
 }
 
-/** "2 invoice aktif: INV/2026/00001, INV/2026/00002; 1 kwitansi aktif: …" */
+/** "1 penawaran aktif: TTQ/2026/00003; 2 invoice aktif: …" */
 export function teksDokumenPenghalang(daftar: DokumenPenghalang[]) {
   const kelompok = new Map<string, string[]>();
   for (const d of daftar) kelompok.set(d.jenis, [...(kelompok.get(d.jenis) ?? []), d.nomor]);
@@ -780,9 +837,10 @@ export function teksDokumenPenghalang(daftar: DokumenPenghalang[]) {
  * Menghapus pelanggan SECARA PERMANEN beserta kontaknya.
  *
  * Ditolak selama pelanggan masih punya dokumen AKTIF (lihat dokumenAktifPelanggan); pesannya
- * menyebut jenis & nomor tiap dokumen. Dokumen NON-aktif — invoice/kwitansi/credit yang sudah
- * di Arsip — ikut dihapus permanen dalam transaksi yang sama (foreign key menuntutnya).
- * Invoice memakai aturan hapusIsiInvoice (kwitansi dan credit ikut dirapikan).
+ * menyebut jenis & nomor tiap dokumen. Dokumen NON-aktif — invoice/penawaran/kwitansi/credit/
+ * template yang sudah di Arsip, penawaran yang sudah dikonversi, template yang dijeda — ikut
+ * dihapus permanen dalam transaksi yang sama (foreign key menuntutnya; keputusan pemilik
+ * 19/11/2026). Invoice memakai aturan hapusIsiInvoice (kwitansi, credit, mutasi ikut dirapikan).
  *
  * Konfirmasinya nama pelanggan yang diketik ulang persis. Pemanggil wajib memeriksa
  * izin pelanggan.hapus (akses.ts).
@@ -799,14 +857,21 @@ export function hapusPelangganPermanen(input: { customerId: string; organization
   const org = input.organizationId;
   const ringkasan = writeTx(() => {
     const id = pelanggan.id;
+    const nomor = (sql: string) => (db.prepare(sql).all(org, id) as { number: string }[]).map((r) => r.number);
     // Invoice non-aktif (di Arsip) — beserta kwitansi/credit yang hanya melunasinya.
     const invoice = db.prepare('SELECT * FROM invoices WHERE organization_id=? AND customer_id=?').all(org, id) as any[];
     for (const inv of invoice) hapusIsiInvoice(inv);
+    // Penawaran non-aktif (di Arsip / dikonversi).
+    const penawaran = nomor('SELECT number FROM quotes WHERE organization_id=? AND customer_id=?');
+    db.prepare('UPDATE invoices SET quote_id=NULL WHERE quote_id IN (SELECT id FROM quotes WHERE organization_id=? AND customer_id=?)').run(org, id);
+    db.prepare('DELETE FROM quote_items WHERE quote_id IN (SELECT id FROM quotes WHERE organization_id=? AND customer_id=?)').run(org, id);
+    db.prepare('DELETE FROM quotes WHERE organization_id=? AND customer_id=?').run(org, id);
     // Kwitansi non-aktif yang tersisa (tidak lagi melunasi invoice mana pun).
     const kwitansi = db.prepare('SELECT id, number FROM payments WHERE organization_id=? AND customer_id=?').all(org, id) as any[];
     for (const k of kwitansi) {
       const lain = db.prepare('SELECT count(*) c FROM payment_allocations WHERE payment_id=?').get(k.id) as any;
       if (lain.c > 0) throw new Error(`Kwitansi ${k.number} masih melunasi invoice pelanggan lain. Rapikan kwitansi itu lebih dulu.`);
+      db.prepare('UPDATE bank_mutations SET matched_payment_id=NULL WHERE matched_payment_id=?').run(k.id);
       db.prepare('UPDATE credits SET payment_id=NULL WHERE payment_id=?').run(k.id);
       db.prepare('DELETE FROM payments WHERE id=?').run(k.id);
     }
@@ -817,11 +882,14 @@ export function hapusPelangganPermanen(input: { customerId: string; organization
       if (dipakai.c > 0) throw new Error(`Credit ${c.number} sudah dipakai di invoice lain. Rapikan credit itu lebih dulu.`);
       db.prepare('DELETE FROM credits WHERE id=?').run(c.id);
     }
+    // Template berulang yang di Arsip / dijeda.
+    db.prepare('DELETE FROM recurring_items WHERE template_id IN (SELECT id FROM recurring_templates WHERE organization_id=? AND customer_id=?)').run(org, id);
+    const template = db.prepare('DELETE FROM recurring_templates WHERE organization_id=? AND customer_id=?').run(org, id).changes;
     const kontak = db.prepare('DELETE FROM contacts WHERE customer_id=?').run(id).changes;
     db.prepare('DELETE FROM customers WHERE id=? AND organization_id=?').run(id, org);
     return {
-      kontakDihapus: kontak, invoiceArsipDihapus: invoice.map((i) => i.number),
-      kwitansiDihapus: kwitansi.map((k) => k.number), creditDihapus: credit.map((c) => c.number),
+      kontakDihapus: kontak, invoiceArsipDihapus: invoice.map((i) => i.number), penawaranDihapus: penawaran,
+      kwitansiDihapus: kwitansi.map((k) => k.number), creditDihapus: credit.map((c) => c.number), templateDihapus: template,
     };
   });
   audit(org, 'customer', pelanggan.id, 'hard_deleted', { name: pelanggan.name, email: pelanggan.email, phone: pelanggan.phone, ...ringkasan }, input.actorId);
@@ -1046,7 +1114,7 @@ export function applyCredit(input: { creditId: string; invoiceId: string; amount
   return { credit: getCredit(input.creditId), invoice: getInvoice(input.invoiceId), applied: jumlah };
 }
 
-/* ---------- rekening bank ---------- */
+/* ---------- rekening bank & mutasi (Moota) ---------- */
 
 export const listBankAccounts = (org: string) => db.prepare(
   `SELECT * FROM bank_accounts b WHERE organization_id=? AND ${AKTIF('b')} AND active=1 ORDER BY created_at`
@@ -1080,8 +1148,27 @@ export function setBankAccountActive(id: string, org: string, active: boolean, a
   return getBankAccount(id);
 }
 
+/**
+ * Organisasi pemilik rekening yang disebut sebuah mutasi.
+ *
+ * Moota tidak mengirim id organisasi, jadi kepemilikan disimpulkan dari rekeningnya.
+ * Bila rekeningnya tidak dikenali, mutasi tetap harus tercatat di suatu tempat agar
+ * bisa dicocokkan manual — organisasi tertua yang dipakai sebagai penampung.
+ */
+export function findOrganizationForMutation(bankId: string | null, accountNumber: string | null) {
+  const bank = db.prepare(
+    `SELECT organization_id FROM bank_accounts WHERE deleted_at IS NULL
+     AND ((? IS NOT NULL AND moota_bank_id=?) OR (? IS NOT NULL AND replace(account_number,'-','')=replace(?,'-','')))
+     LIMIT 1`
+  ).get(bankId, bankId, accountNumber, accountNumber) as any;
+  if (bank) return bank.organization_id as string;
+  const pertama = db.prepare('SELECT id FROM organizations ORDER BY created_at LIMIT 1').get() as any;
+  return (pertama?.id as string) || null;
+}
+
 export function createBankAccount(input: {
-  organizationId: string; bankName: string; accountNumber: string; accountHolder: string; actorId?: string;
+  organizationId: string; bankName: string; accountNumber: string; accountHolder: string;
+  mootaBankId?: string; actorId?: string;
 }) {
   const bankName = input.bankName?.trim();
   const accountNumber = input.accountNumber?.trim();
@@ -1089,10 +1176,119 @@ export function createBankAccount(input: {
   if (!bankName || !accountNumber || !accountHolder) throw new Error('Nama bank, nomor rekening, dan nama pemilik wajib diisi');
 
   const id = uid('bank');
-  db.prepare('INSERT INTO bank_accounts (id,organization_id,bank_name,account_number,account_holder,created_at) VALUES (?,?,?,?,?,?)')
-    .run(id, input.organizationId, bankName, accountNumber, accountHolder, now());
+  db.prepare('INSERT INTO bank_accounts (id,organization_id,moota_bank_id,bank_name,account_number,account_holder,created_at) VALUES (?,?,?,?,?,?,?)')
+    .run(id, input.organizationId, input.mootaBankId?.trim() || null, bankName, accountNumber, accountHolder, now());
   audit(input.organizationId, 'bank_account', id, 'created', { bankName, accountNumber }, input.actorId);
   return getBankAccount(id);
+}
+
+/* ---------- mutasi bank (Moota) ---------- */
+
+/**
+ * Mutasi rekening dari Moota dipakai sebagai CATATAN, bukan sebagai pembayaran.
+ *
+ * Setiap mutasi disimpan apa adanya (beserta payload mentahnya) dengan status:
+ *   masuk   uang masuk (kredit)
+ *   keluar  uang keluar (debit)
+ *
+ * Tidak ada pencocokan ke invoice, otomatis maupun manual, dan tidak ada kode unik.
+ * Invoice tetap hanya lunas lewat "Catat pembayaran" di halaman invoice — sehingga tidak
+ * ada jalan dari internet untuk mengubah status tagihan. Mutasi masuk yang belum dilihat
+ * ditandai sebagai notifikasi di aplikasi, dan bila nomornya diisi, dikabarkan lewat
+ * WhatsApp.
+ */
+export function listMutations(org: string, opts: { type?: 'CR' | 'DB'; dari?: string; sampai?: string; cari?: string; limit?: number } = {}) {
+  const syarat = ['m.organization_id=?'];
+  const nilai: any[] = [org];
+  if (opts.type) { syarat.push('m.type=?'); nilai.push(opts.type); }
+  // Tanggal mutasi menurut bank (mutation_at); bila Moota tidak menyebutnya, waktu diterima.
+  if (opts.dari) { syarat.push('substr(COALESCE(m.mutation_at, m.received_at),1,10)>=?'); nilai.push(opts.dari); }
+  if (opts.sampai) { syarat.push('substr(COALESCE(m.mutation_at, m.received_at),1,10)<=?'); nilai.push(opts.sampai); }
+  if (opts.cari?.trim()) { syarat.push('m.description LIKE ? COLLATE NOCASE'); nilai.push(`%${opts.cari.trim()}%`); }
+  nilai.push(opts.limit ?? 500);
+  return db.prepare(
+    `SELECT m.*, b.bank_name, b.account_number bank_account_number FROM bank_mutations m
+     LEFT JOIN bank_accounts b ON b.id=m.bank_account_id
+     WHERE ${syarat.join(' AND ')}
+     ORDER BY COALESCE(m.mutation_at, m.received_at) DESC, m.received_at DESC LIMIT ?`
+  ).all(...nilai) as any[];
+}
+
+export const getMutation = (id: string) => db.prepare('SELECT * FROM bank_mutations WHERE id=?').get(id) as any;
+
+/** Uang masuk yang belum dilihat siapa pun di bisnis ini — angka notifikasi di aplikasi. */
+export const countMutasiBaru = (org: string) => (db.prepare(
+  "SELECT count(*) c FROM bank_mutations WHERE organization_id=? AND type='CR' AND dilihat_at IS NULL"
+).get(org) as any).c as number;
+
+/** Rekap uang masuk dalam rentang tanggal terima (YYYY-MM-DD), untuk ringkasan halaman. */
+export const rekapUangMasuk = (org: string, dari: string, tipe: 'CR' | 'DB' = 'CR') => db.prepare(
+  "SELECT count(*) jumlah, COALESCE(sum(amount),0) total FROM bank_mutations WHERE organization_id=? AND type=? AND substr(COALESCE(mutation_at, received_at),1,10)>=?"
+).get(org, tipe, dari) as { jumlah: number; total: number };
+
+/** Saldo rekening menurut mutasi Moota yang paling akhir (yang menyertakan saldo). */
+export const saldoTerakhir = (org: string) => db.prepare(
+  `SELECT m.balance, m.mutation_at, m.received_at, b.bank_name, b.account_number bank_account_number FROM bank_mutations m
+   LEFT JOIN bank_accounts b ON b.id=m.bank_account_id
+   WHERE m.organization_id=? AND m.balance IS NOT NULL
+   ORDER BY m.received_at DESC, COALESCE(m.mutation_at, m.received_at) DESC LIMIT 1`
+).get(org) as any;
+
+/** Dipanggil saat halaman Mutasi bank dibuka: semua uang masuk dianggap sudah dilihat. */
+export function tandaiMutasiDilihat(org: string) {
+  return db.prepare("UPDATE bank_mutations SET dilihat_at=? WHERE organization_id=? AND dilihat_at IS NULL").run(now(), org).changes;
+}
+
+/** Hasil pengiriman notifikasi WhatsApp untuk satu mutasi, supaya terlihat di halaman. */
+export function catatNotifMutasi(id: string, detail: string) {
+  db.prepare('UPDATE bank_mutations SET notif_detail=? WHERE id=?').run(detail.slice(0, 500), id);
+}
+
+/** Nomor WhatsApp penerima kabar uang masuk; boleh beberapa, dipisah koma. Kosong = mati. */
+export function setNotifMutasiWa(org: string, nilai: string, userId: string) {
+  if (!bolehMembuka(userId, org)) throw new Error('Anda tidak punya akses ke perusahaan itu');
+  const bersih = String(nilai || '').split(/[,;\n]/).map((x) => x.trim()).filter(Boolean).slice(0, 5).join(', ');
+  if (bersih.length > 200) throw new Error('Daftar nomor terlalu panjang');
+  db.prepare('UPDATE organizations SET notif_mutasi_wa=? WHERE id=?').run(bersih || null, org);
+  audit(org, 'organization', org, 'notif_mutasi_diubah', { nomor: bersih ? bersih.split(', ').length : 0 }, userId);
+  return getOrganization(org);
+}
+
+export type MutationInput = {
+  mutationId: string; bankId: string | null; accountNumber: string | null;
+  type: 'CR' | 'DB'; amount: number; description: string; balance: number | null;
+  mutationAt: string | null; raw: unknown;
+};
+
+export type MutationOutcome = 'masuk' | 'keluar' | 'duplicate';
+
+/**
+ * Menyimpan satu mutasi dari Moota.
+ *
+ * Idempoten lewat UNIQUE pada moota_mutation_id: Moota mengirim ulang webhook yang gagal,
+ * dan kiriman ulang tidak boleh tercatat (atau dikabarkan) dua kali.
+ */
+export function ingestMutation(org: string, m: MutationInput): { outcome: MutationOutcome; mutationId: string; bank?: any } {
+  const sudahAda = db.prepare('SELECT id FROM bank_mutations WHERE moota_mutation_id=?').get(m.mutationId) as any;
+  if (sudahAda) return { outcome: 'duplicate', mutationId: sudahAda.id };
+
+  // Rekening dikenali dari id Moota atau nomor rekeningnya.
+  const bank = db.prepare(
+    `SELECT * FROM bank_accounts WHERE organization_id=? AND deleted_at IS NULL
+     AND (moota_bank_id=? OR replace(replace(replace(account_number,'-',''),' ',''),'.','')=replace(replace(replace(?,'-',''),' ',''),'.',''))`
+  ).get(org, m.bankId, m.accountNumber) as any;
+
+  const id = uid('mut');
+  const status: MutationOutcome = m.type === 'CR' ? 'masuk' : 'keluar';
+  db.prepare('INSERT INTO bank_mutations (id,organization_id,bank_account_id,moota_mutation_id,type,amount,description,balance,mutation_at,raw,status,note,received_at,dilihat_at,nomor_rekening) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .run(id, org, bank?.id || null, m.mutationId, m.type, m.amount, m.description, m.balance, m.mutationAt,
+         JSON.stringify(m.raw), status, bank ? null : 'Rekening belum terdaftar di aplikasi', now(),
+         // Uang keluar tidak perlu diberitahukan, jadi langsung dianggap sudah dilihat.
+         status === 'keluar' ? now() : null,
+         // Nomor rekening dari Moota — tampil di penanda "rekening belum terdaftar".
+         String(m.accountNumber || '').slice(0, 40) || null);
+  audit(org, 'mutation', id, status, { mutasi: m.mutationId, nominal: m.amount });
+  return { outcome: status, mutationId: id, bank };
 }
 
 /* ---------- antrean notifikasi ---------- */
@@ -1104,16 +1300,17 @@ export const MAX_ATTEMPTS = 5;
 /**
  * Berapa lama pengingat untuk invoice yang sama tidak boleh diulang.
  *
- * Tanpa jendela ini, menekan "Tagih semua" berulang kali akan mengantrekan pengingat baru untuk
- * SETIAP invoice belum lunas setiap kali — pelanggan dibanjiri dan nomor WhatsApp pengirim
- * berisiko diblokir.
+ * Tanpa jendela ini, `queueReminders` yang dipanggil scheduler harian akan mengantrekan
+ * pengingat baru untuk SETIAP invoice belum lunas, setiap hari — pelanggan dibanjiri dan
+ * nomor WhatsApp pengirim berisiko diblokir.
  */
 const reminderCooldownHours = () => Number(process.env.REMINDER_COOLDOWN_HOURS || 72) || 72;
 
 const jamLalu = (hours: number) => new Date(Date.now() - hours * 3600_000).toISOString();
 
 export type JobChannel = 'email' | 'whatsapp';
-export type JobType = 'invoice' | 'reminder';
+/** 'berulang' = invoice berulang yang terbit otomatis (WhatsApp memakai template WA otomatis perusahaan). */
+export type JobType = 'invoice' | 'reminder' | 'berulang';
 
 /**
  * Mengantrekan satu pesan. Idempoten: bila pekerjaan yang sama masih menunggu kirim,
@@ -1177,10 +1374,7 @@ export const listQueuedJobs = (org: string) => db.prepare(
  * Mengantrekan pengingat untuk seluruh invoice yang masih terbuka.
  *
  * Invoice yang baru saja diingatkan dilewati (lihat REMINDER_COOLDOWN_HOURS), sehingga
- * pelanggan yang sama tidak ditagih berulang kali dalam waktu singkat.
- *
- * Catatan: penjadwalan otomatis H-3 / Hari-H / H+3 BELUM diimplementasikan. Pengingat
- * dikirim manual per invoice atau massal lewat fungsi ini.
+ * scheduler harian tidak menagih pelanggan yang sama berulang kali setiap hari.
  */
 export function queueReminders(org: string, actorId?: string) {
   const rows = db.prepare(
@@ -1221,16 +1415,81 @@ export function queueSummary(org: string) {
   return { byStatus, due, waiting: (byStatus.queued || 0) - due, cooldownHours: reminderCooldownHours() };
 }
 
-/* ---------- scheduler ---------- */
+/* ---------- recurring ---------- */
+export const FREQUENCY_DAYS: Record<string, number> = { weekly: 7, monthly: 30, quarterly: 90, yearly: 365 };
+
+export function createRecurring(input: { organizationId: string; customerId: string; name: string; frequency: string; nextRunAt: string; dueDays: number; autoSend: boolean; notes?: string; items: LineInput[]; ppn?: PpnInput; actorId?: string }) {
+  if (!input.items.length) throw new Error('Template harus memiliki minimal satu item');
+  if (!FREQUENCY_DAYS[input.frequency]) throw new Error('Frekuensi tidak dikenal');
+  const id = uid('rec');
+  writeTx(() => {
+    db.prepare('INSERT INTO recurring_templates (id,organization_id,customer_id,name,frequency,next_run_at,due_days,auto_send,notes,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
+      .run(id, input.organizationId, input.customerId, input.name, input.frequency, input.nextRunAt, input.dueDays, input.autoSend ? 1 : 0, input.notes || null, now());
+    const stmt = db.prepare('INSERT INTO recurring_items (id,template_id,description,quantity,unit_price,tax_rate,category,unit,grup,urutan) VALUES (?,?,?,?,?,?,?,?,?,?)');
+    input.items.forEach((item, urutan) => stmt.run(uid('ritem'), id, item.description, item.quantity, item.unitPrice, 0, kategoriValid(item.category), item.unit || null, item.grup || null, urutan));
+  });
+  audit(input.organizationId, 'recurring', id, 'created', { name: input.name, frequency: input.frequency }, input.actorId);
+  return id;
+}
+
+export const listRecurring = (org: string) => db.prepare(`
+  SELECT r.*, c.name customer_name,
+         (SELECT COALESCE(SUM(ROUND(quantity*unit_price)+ROUND(quantity*unit_price*tax_rate/100)),0) FROM recurring_items WHERE template_id=r.id) total,
+         (SELECT count(*) FROM recurring_items WHERE template_id=r.id) item_count
+  FROM recurring_templates r JOIN customers c ON c.id=r.customer_id WHERE r.organization_id=? AND ${AKTIF('r')} ORDER BY r.active DESC, r.next_run_at`).all(org) as any[];
+export const getRecurringItems = (id: string) => db.prepare(`SELECT * FROM recurring_items WHERE template_id=? ORDER BY urutan IS NULL, urutan, rowid`).all(id) as any[];
+
+export function setRecurringActive(id: string, org: string, active: boolean, actorId?: string) {
+  const row = db.prepare('SELECT * FROM recurring_templates WHERE id=? AND organization_id=? AND deleted_at IS NULL').get(id, org) as any;
+  if (!row) throw new Error('Template tidak ditemukan');
+  db.prepare('UPDATE recurring_templates SET active=? WHERE id=?').run(active ? 1 : 0, id);
+  audit(org, 'recurring', id, active ? 'activated' : 'paused', null, actorId);
+  return row;
+}
+
 /**
- * Tugas otomatis berkala: menandai invoice yang lewat jatuh tempo sebagai 'overdue'
- * (status "Jatuh Tempo" di tampilan). Pengingat terjadwal H-3/Hari-H/H+3 belum ada.
+ * Menghapus template berulang. Hapus LUNAK: barisnya tetap ada supaya invoice yang
+ * sudah pernah diterbitkan darinya masih punya asal-usul yang bisa ditelusuri, dan
+ * supaya template yang terhapus karena salah klik bisa dipulihkan.
  */
+export function deleteRecurring(id: string, org: string, actorId?: string) {
+  const row = db.prepare('SELECT * FROM recurring_templates WHERE id=? AND organization_id=? AND deleted_at IS NULL').get(id, org) as any;
+  if (!row) throw new Error('Template tidak ditemukan');
+  deleteRecord('recurring', id, org, actorId);
+  return row;
+}
+
+/* ---------- scheduler ---------- */
 export function runAutomation(org: string, actorId?: string) {
   const today = isoDay();
   const overdue = db.prepare("UPDATE invoices SET status='overdue' WHERE organization_id=? AND deleted_at IS NULL AND status IN ('sent','partial') AND balance>0 AND due_date<?").run(org, today).changes;
-  audit(org, 'automation', 'scheduler', 'run', { overdue }, actorId);
-  return { overdue };
+  const templates = db.prepare('SELECT * FROM recurring_templates WHERE organization_id=? AND deleted_at IS NULL AND archived_at IS NULL AND active=1 AND next_run_at<=?').all(org, today) as any[];
+  const created: string[] = [];
+  for (const template of templates) {
+    const items = getRecurringItems(template.id).map((i) => ({ description: i.description, quantity: i.quantity, unitPrice: i.unit_price, category: kategoriValid(i.category), unit: i.unit, grup: i.grup }));
+    if (!items.length) continue;
+    const invoice = createInvoice({
+      organizationId: org, customerId: template.customer_id, items,
+      dueDate: addDays(new Date(), template.due_days), notes: template.notes || `Dibuat otomatis dari template "${template.name}"`,
+      status: template.auto_send ? 'sent' : 'draft', actorId,
+    });
+    if (template.auto_send) {
+      queueJob(invoice.id, 'email', 'invoice');
+      // WhatsApp ke pelanggan memakai template "Invoice berulang terbit" (bisa dimatikan Owner).
+      const waAktif = (db.prepare("SELECT aktif FROM wa_template_otomatis WHERE organization_id=? AND jenis='invoice_berulang'").get(org) as { aktif: number } | undefined)?.aktif ?? 1;
+      const hp = (db.prepare('SELECT phone FROM customers WHERE id=?').get(template.customer_id) as { phone: string | null } | undefined)?.phone;
+      if (waAktif && hp) queueJob(invoice.id, 'whatsapp', 'berulang');
+    }
+    created.push(invoice.number);
+    // Majukan jadwal sampai melewati hari ini agar template yang lama tidak aktif tidak membuat invoice bertumpuk.
+    let next = template.next_run_at;
+    const step = FREQUENCY_DAYS[template.frequency] || 30;
+    do { next = addDays(new Date(next), step); } while (next <= today);
+    db.prepare('UPDATE recurring_templates SET next_run_at=?,last_run_at=? WHERE id=?').run(next, now(), template.id);
+    audit(org, 'recurring', template.id, 'generated', { invoice: invoice.number }, actorId);
+  }
+  audit(org, 'automation', 'scheduler', 'run', { overdue, recurringCreated: created.length }, actorId);
+  return { overdue, recurringCreated: created.length, created };
 }
 
 /* ---------- daftar ---------- */
@@ -1315,7 +1574,9 @@ export const listCustomers = (org: string, cari?: string) => {
      GROUP BY c.id ORDER BY c.created_at DESC`
   ).all(...(kata ? [org, `%${kata}%`, `%${kata}%`, `%${kata}%`] : [org])) as any[];
 };
-export const listPayments = (org: string) => db.prepare(`SELECT p.*,c.name customer_name,(SELECT i.number FROM payment_allocations a JOIN invoices i ON i.id=a.invoice_id WHERE a.payment_id=p.id LIMIT 1) invoice_number,(SELECT a.invoice_id FROM payment_allocations a WHERE a.payment_id=p.id LIMIT 1) invoice_id FROM payments p JOIN customers c ON c.id=p.customer_id WHERE p.organization_id=? AND ${AKTIF('p')} ORDER BY p.paid_at DESC`).all(org) as any[];
+export const listProducts = (org: string) => db.prepare(`SELECT * FROM products p WHERE organization_id=? AND active=1 AND ${AKTIF('p')} ORDER BY name`).all(org) as any[];
+export const listQuotes = (org: string) => db.prepare(`SELECT q.*,c.name customer_name FROM quotes q JOIN customers c ON c.id=q.customer_id WHERE q.organization_id=? AND ${AKTIF('q')} ORDER BY q.created_at DESC`).all(org) as any[];
+export const listPayments = (org: string) => db.prepare(`SELECT p.*,c.name customer_name,(SELECT i.number FROM payment_allocations a JOIN invoices i ON i.id=a.invoice_id WHERE a.payment_id=p.id LIMIT 1) invoice_number FROM payments p JOIN customers c ON c.id=p.customer_id WHERE p.organization_id=? AND ${AKTIF('p')} ORDER BY p.paid_at DESC`).all(org) as any[];
 export const listJobs = (org: string) => db.prepare('SELECT n.*,i.number invoice_number,c.name customer_name FROM notification_jobs n JOIN invoices i ON i.id=n.invoice_id JOIN customers c ON c.id=i.customer_id WHERE i.organization_id=? ORDER BY n.scheduled_at DESC LIMIT 50').all(org) as any[];
 export const listAudit = (org: string, entityType?: string, entityId?: string, limit = 40) => db.prepare(
   `SELECT a.*,u.name actor_name FROM audit_events a LEFT JOIN users u ON u.id=a.actor_id WHERE a.organization_id=?${entityType ? ' AND a.entity_type=?' : ''}${entityId ? ' AND a.entity_id=?' : ''} ORDER BY a.created_at DESC, a.rowid DESC LIMIT ?`
@@ -1505,6 +1766,7 @@ export function getCustomerDetail(id: string, org: string) {
     customer,
     contacts: listContacts(id),
     invoices: invoices.filter((i) => !i.archived_at),
+    quotes: db.prepare(`SELECT * FROM quotes q WHERE customer_id=? AND ${AKTIF('q')} ORDER BY created_at DESC`).all(id) as any[],
     payments: db.prepare(`SELECT * FROM payments p WHERE customer_id=? AND ${AKTIF('p')} ORDER BY paid_at DESC`).all(id) as any[],
     activity: listAudit(org, 'customer', id, 10),
     outstanding: invoices.filter((i) => i.status !== 'cancelled').reduce((s, i) => s + i.balance, 0),
@@ -1591,85 +1853,173 @@ export function getPortalData(token: string) {
 
 /* ---------- autentikasi ---------- */
 export const getUserByEmail = (email: string) => db.prepare('SELECT * FROM users WHERE lower(email)=lower(?)').get(email) as any;
-export const getUser = (id: string) => db.prepare('SELECT id,organization_id,name,email,role FROM users WHERE id=?').get(id) as any;
+export const getUser = (id: string) => db.prepare('SELECT id,organization_id,name,email,role,customer_id FROM users WHERE id=?').get(id) as any;
 export function createSession(userId: string) {
   const days = Number(process.env.SESSION_DAYS || 14) || 14;
   const id = uid('ses');
   const expires = new Date(Date.now() + days * 86400000).toISOString();
-  const org = (db.prepare('SELECT organization_id FROM users WHERE id=?').get(userId) as any)?.organization_id ?? null;
-  db.prepare('INSERT INTO sessions (id,user_id,organization_id,expires_at,created_at) VALUES (?,?,?,?,?)').run(id, userId, org, expires, now());
+  db.prepare('INSERT INTO sessions (id,user_id,expires_at,created_at) VALUES (?,?,?,?)').run(id, userId, expires, now());
   db.prepare('DELETE FROM sessions WHERE expires_at<?').run(now());
   return { id, expires };
 }
-
 /**
- * Pengguna sesi beserta perannya di perusahaan. Keanggotaan diperiksa ulang pada SETIAP
- * permintaan: akun yang dikeluarkan dari perusahaan langsung kehilangan akses walau sesinya
- * belum kedaluwarsa. Peran: 'master' (Master Admin) atau 'admin'.
+ * Pengguna sesi, perusahaan yang AKTIF pada sesi itu, dan role-nya DI perusahaan tersebut.
+ *
+ * Perusahaan aktif melekat pada sesi, bukan pada pengguna, sehingga dua peramban milik
+ * orang yang sama bisa membuka dua perusahaan berbeda.
+ *
+ * Keanggotaan diperiksa ulang pada SETIAP permintaan, bukan hanya saat berpindah
+ * perusahaan. Tanpa itu, akun yang dikeluarkan dari sebuah perusahaan tetap melihat
+ * seluruh datanya selama sesinya belum kedaluwarsa — karena seluruh query aplikasi
+ * mempercayai organization_id yang dikembalikan fungsi ini. Bila perusahaan pada sesi
+ * tidak lagi sah, sesi jatuh ke keanggotaan lain milik akun itu; bila tidak ada sama
+ * sekali, sesinya dianggap tidak berlaku.
+ *
+ * `role` di sini adalah role keanggotaan ('master' | 'owner' | 'admin'), bukan kolom
+ * users.role lama. Master utama bertindak sebagai 'master' di perusahaan mana pun.
  */
 export function getSessionUser(id: string) {
   const baris = db.prepare(
-    `SELECT u.id, u.name, u.email, u.job_title, u.is_master_utama, m.organization_id, m.role
-     FROM sessions s JOIN users u ON u.id=s.user_id
-     JOIN user_organizations m ON m.user_id=u.id AND m.organization_id=u.organization_id
-     WHERE s.id=? AND s.expires_at>?`
+    `SELECT u.id, u.name, u.email, u.job_title, u.customer_id, u.is_master_utama,
+            s.organization_id sesi_org, s.oleh_super_admin, u.organization_id bawaan_org
+     FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id=? AND s.expires_at>?`
   ).get(id, now()) as any;
   if (!baris) return null;
-  return {
-    id: baris.id as string,
-    organization_id: baris.organization_id as string,
-    name: baris.name as string,
-    email: baris.email as string,
-    role: baris.role as string,
-    job_title: baris.job_title as string | null,
-    is_master_utama: baris.is_master_utama ? 1 : 0,
-  };
+
+  // Perusahaan yang dinonaktifkan super admin (organizations.nonaktif_at) tidak bisa dibuka
+  // siapa pun dari aplikasi perusahaan; perusahaan aktif tidak terpengaruh.
+  const peranDi = db.prepare('SELECT m.role FROM user_organizations m JOIN organizations o ON o.id=m.organization_id WHERE m.user_id=? AND m.organization_id=? AND o.nonaktif_at IS NULL');
+  const organisasiAda = db.prepare('SELECT 1 FROM organizations WHERE id=? AND nonaktif_at IS NULL');
+  const utama = Boolean(baris.is_master_utama);
+
+  for (const calon of [baris.sesi_org, baris.bawaan_org]) {
+    if (!calon) continue;
+    const anggota = peranDi.get(baris.id, calon) as { role: string } | undefined;
+    if (anggota) return sesiDengan(baris, calon, anggota.role);
+    if (utama && organisasiAda.get(calon)) return sesiDengan(baris, calon, 'master');
+  }
+
+  const lain = db.prepare('SELECT m.organization_id, m.role FROM user_organizations m JOIN organizations o ON o.id=m.organization_id WHERE m.user_id=? AND o.nonaktif_at IS NULL ORDER BY m.created_at LIMIT 1')
+    .get(baris.id) as { organization_id: string; role: string } | undefined;
+  if (lain) return sesiDengan(baris, lain.organization_id, lain.role);
+  if (utama) {
+    const pertama = db.prepare('SELECT id FROM organizations WHERE nonaktif_at IS NULL ORDER BY created_at LIMIT 1').get() as any;
+    if (pertama) return sesiDengan(baris, pertama.id, 'master');
+  }
+  return null;
 }
+
+const sesiDengan = (baris: any, organizationId: string, role: string) => ({
+  id: baris.id as string,
+  organization_id: organizationId,
+  name: baris.name as string,
+  email: baris.email as string,
+  role,
+  job_title: baris.job_title as string | null,
+  customer_id: baris.customer_id as string | null,
+  is_master_utama: baris.is_master_utama ? 1 : 0,
+  /** Id super admin bila sesi ini dibuat lewat "masuk sebagai perusahaan" di portal /admin. */
+  oleh_super_admin: (baris.oleh_super_admin as string | null) || null,
+});
 export const deleteSession = (id: string) => db.prepare('DELETE FROM sessions WHERE id=?').run(id);
 export const getOrganization = (id: string) => db.prepare('SELECT * FROM organizations WHERE id=?').get(id) as any;
-export const listOrganizations = () => db.prepare('SELECT * FROM organizations ORDER BY created_at').all() as any[];
-export const isMember = (userId: string, org: string) =>
-  Boolean(db.prepare('SELECT 1 FROM user_organizations WHERE user_id=? AND organization_id=?').get(userId, org));
 
 /**
- * Akun yang masih memakai kata sandi DEMO (lihat README). Hanya diperiksa saat
- * NODE_ENV=production: di mesin lokal kata sandi demo memang dipakai, sedangkan di server
- * publik akun berkata sandi umum adalah pintu terbuka. Di-cache karena bcrypt sengaja lambat.
+ * Apakah masih ada akun yang memakai kata sandi bawaan dari data contoh?
+ *
+ * Data contoh selalu membuat admin@invoiceku.test dengan kata sandi "admin123", dan
+ * aplikasi belum punya halaman ganti kata sandi. Tanpa peringatan yang terlihat, sangat
+ * mungkin aplikasi ini dipasang ke domain publik dengan kredensial yang diketahui umum.
+ *
+ * Hasilnya di-cache sebentar karena bcrypt sengaja lambat — terlalu mahal bila dihitung
+ * ulang pada setiap permintaan halaman.
  */
-const SANDI_DEMO = ['Master#2026', 'Admin#2026'];
 const DEFAULT_PASSWORD_TTL_MS = 60_000;
 let sandiBawaanCache: { nilai: string[]; sampai: number } | null = null;
+
 export function akunBerSandiBawaan(): string[] {
-  if (process.env.NODE_ENV !== 'production') return [];
   if (sandiBawaanCache && Date.now() < sandiBawaanCache.sampai) return sandiBawaanCache.nilai;
   let nilai: string[] = [];
   try {
     const rows = db.prepare('SELECT email,password_hash FROM users').all() as any[];
-    nilai = rows.filter((u) => SANDI_DEMO.some((p) => bcrypt.compareSync(p, u.password_hash))).map((u) => u.email);
+    nilai = rows.filter((u) => bcrypt.compareSync('admin123', u.password_hash)).map((u) => u.email);
   } catch {
     nilai = [];
   }
   sandiBawaanCache = { nilai, sampai: Date.now() + DEFAULT_PASSWORD_TTL_MS };
   return nilai;
 }
-const lupakanCacheSandiBawaan = () => { sandiBawaanCache = null; };
+export const listOrganizations = () => db.prepare('SELECT * FROM organizations ORDER BY created_at').all() as any[];
 
-/* ---------- identitas perusahaan (kop) ---------- */
+/* ---------- banyak organisasi (multi-company) ---------- */
+
+const RINGKAS_ORGANISASI = `
+          (SELECT count(*) FROM invoices i WHERE i.organization_id=o.id AND i.deleted_at IS NULL) invoice_count,
+          (SELECT count(*) FROM customers c WHERE c.organization_id=o.id AND c.deleted_at IS NULL) customer_count,
+          (SELECT count(*) FROM user_organizations x WHERE x.organization_id=o.id) member_count`;
+
+const isMasterUtama = (userId: string) =>
+  Boolean((db.prepare('SELECT is_master_utama v FROM users WHERE id=?').get(userId) as any)?.v);
 
 /**
- * Identitas perusahaan terbagi dua:
+ * Perusahaan yang boleh dibuka seorang pengguna, berikut ringkasan isinya.
+ * Master utama melihat seluruh perusahaan; pengguna lain hanya keanggotaannya.
+ */
+export function listUserOrganizations(userId: string) {
+  if (isMasterUtama(userId)) {
+    return db.prepare(
+      `SELECT o.*, COALESCE((SELECT m.role FROM user_organizations m WHERE m.user_id=? AND m.organization_id=o.id),'master') role,
+              ${RINGKAS_ORGANISASI}
+       FROM organizations o ORDER BY o.created_at`
+    ).all(userId) as any[];
+  }
+  return db.prepare(
+    `SELECT o.*, m.role, ${RINGKAS_ORGANISASI}
+     FROM user_organizations m JOIN organizations o ON o.id=m.organization_id
+     WHERE m.user_id=? ORDER BY o.created_at`
+  ).all(userId) as any[];
+}
+
+/** Apakah pengguna ini benar-benar anggota organisasi tersebut. */
+export const isMember = (userId: string, org: string) =>
+  Boolean(db.prepare('SELECT 1 FROM user_organizations WHERE user_id=? AND organization_id=?').get(userId, org));
+
+/** Boleh membuka perusahaan ini: anggotanya, atau master utama. */
+const bolehMembuka = (userId: string, org: string) =>
+  !getOrganization(org)?.nonaktif_at && (isMember(userId, org) || (isMasterUtama(userId) && Boolean(getOrganization(org))));
+
+/**
+ * Memindahkan organisasi aktif sebuah sesi.
+ *
+ * Keanggotaan WAJIB diperiksa di sini. Tanpa pemeriksaan ini, siapa pun yang sudah masuk
+ * bisa menebak id organisasi lain lalu melihat seluruh invoice dan pelanggannya — karena
+ * setiap query di aplikasi ini mempercayai organization_id yang dikembalikan sesi.
+ */
+export function switchOrganization(sessionId: string, userId: string, org: string) {
+  if (!bolehMembuka(userId, org)) throw new Error('Anda tidak punya akses ke bisnis itu');
+  db.prepare('UPDATE sessions SET organization_id=? WHERE id=? AND user_id=?').run(org, sessionId, userId);
+  return getOrganization(org);
+}
+
+/**
+ * Identitas perusahaan terbagi dua menurut siapa yang boleh mengubahnya:
+ *
  *   KOP          yang tercetak di kepala dokumen — nama, logo, alamat, kontak, kota surat,
- *                NIB, NPWP, status PKP. Hanya Master Admin.
- *   OPERASIONAL  penomoran dokumen, tempo pembayaran, penanda tangan bawaan.
+ *                NIB, NPWP, status PKP. Hanya admin master.
+ *   OPERASIONAL  penomoran dokumen, tempo pembayaran, penanda tangan bawaan. Admin master
+ *                dan pemilik.
+ *
+ * Status PKP masuk kop, bukan operasional: ia menentukan boleh tidaknya perusahaan
+ * memungut PPN, dan salah menyetelnya adalah pelanggaran pajak, bukan salah ketik.
  */
 export type KopInput = {
   name: string; email?: string; phone?: string; address?: string;
   letterCity?: string; nib?: string; npwp?: string; taxStatus?: string;
-  /** Opsional; undefined = tidak diubah. */
+  /** Opsional; undefined = tidak diubah. Singkatan untuk tempat sempit, zona untuk dokumen. */
   singkatan?: string; zona?: string;
 };
 export type OperasionalInput = {
-  invoicePrefix?: string; paymentPrefix?: string; paymentTerms?: number;
+  invoicePrefix?: string; quotePrefix?: string; paymentPrefix?: string; paymentTerms?: number;
   signerName?: string; signerTitle?: string; lokasiBawaan?: string;
 };
 export type OrganizationInput = KopInput & OperasionalInput;
@@ -1697,32 +2047,79 @@ function bersihkanOperasional(input: OperasionalInput) {
     if (!PREFIX_POLA.test(v)) throw new Error(`Awalan ${label} harus 2–8 huruf/angka dan diawali huruf (contoh: ${bawaan})`);
     return v;
   };
+
   const terms = Number(input.paymentTerms ?? 14);
   if (!Number.isInteger(terms) || terms < 0 || terms > 365) throw new Error('Tempo pembayaran harus 0–365 hari');
-  const invoicePrefix = prefiks(input.invoicePrefix, 'INV', 'invoice');
-  const paymentPrefix = prefiks(input.paymentPrefix, 'KWT', 'kwitansi');
-  if (invoicePrefix === paymentPrefix) throw new Error('Awalan invoice dan kwitansi harus berbeda');
+
   return {
-    invoicePrefix, paymentPrefix, paymentTerms: terms,
+    invoicePrefix: prefiks(input.invoicePrefix, 'INV', 'invoice'),
+    quotePrefix: prefiks(input.quotePrefix, 'QTE', 'penawaran'),
+    paymentPrefix: prefiks(input.paymentPrefix, 'PAY', 'pembayaran'),
+    paymentTerms: terms,
     signerName: input.signerName?.trim().slice(0, 120) || null,
     signerTitle: input.signerTitle?.trim().slice(0, 120) || null,
   };
 }
 
-/** Membuat perusahaan baru (dipakai setup awal dan data demo). */
+/**
+ * Awalan nomor wajib berbeda antar bisnis.
+ *
+ * Kolom `number` pada invoices/quotes/payments unik secara GLOBAL, bukan per organisasi.
+ * Kalau dua bisnis sama-sama memakai "INV", keduanya akan memperebutkan INV/2026/00001
+ * dan urutan mereka saling menyela. Mewajibkan awalan yang berbeda menyelesaikan itu
+ * tanpa membongkar constraint pada tabel yang sudah berisi data — dan sebagai bonus,
+ * nomor dokumen langsung menunjukkan berasal dari bisnis mana.
+ */
+function pastikanPrefiksUnik(v: ReturnType<typeof bersihkanOperasional>, kecualiOrgId?: string) {
+  const pemeriksaan: [string, string, string][] = [
+    ['invoice_prefix', v.invoicePrefix, 'invoice'],
+    ['quote_prefix', v.quotePrefix, 'penawaran'],
+    ['payment_prefix', v.paymentPrefix, 'pembayaran'],
+  ];
+  for (const [kolom, nilai, label] of pemeriksaan) {
+    const bentrok = db.prepare(`SELECT name FROM organizations WHERE ${kolom}=? AND id IS NOT ?`)
+      .get(nilai, kecualiOrgId ?? null) as any;
+    if (bentrok) {
+      throw new Error(`Awalan ${label} "${nilai}" sudah dipakai bisnis "${bentrok.name}". Pilih awalan lain agar nomor dokumen tiap bisnis tetap terpisah.`);
+    }
+  }
+}
+
+/**
+ * Membuat perusahaan baru. Isinya kosong, bukan data contoh.
+ *
+ * Pembuatnya (master utama) TIDAK dijadikan anggota: master utama sudah bisa membuka
+ * perusahaan mana pun, dan menambahkannya sebagai anggota hanya membuatnya ikut terhitung
+ * sebagai pengguna perusahaan itu. Admin master pertamanya dibuat lewat buatPerusahaan().
+ */
 export function createOrganization(input: OrganizationInput, userId: string) {
   const kop = bersihkanKop(input);
   const op = bersihkanOperasional(input);
+  pastikanPrefiksUnik(op);
   const id = uid('org');
-  db.prepare('INSERT INTO organizations (id,name,email,phone,address,currency,invoice_prefix,payment_prefix,payment_terms,letter_city,nib,npwp,tax_status,signer_name,signer_title,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-    .run(id, kop.name, kop.email, kop.phone, kop.address, 'IDR', op.invoicePrefix, op.paymentPrefix, op.paymentTerms, kop.letterCity, kop.nib, kop.npwp, kop.taxStatus, op.signerName, op.signerTitle, now());
+  db.prepare('INSERT INTO organizations (id,name,email,phone,address,currency,invoice_prefix,quote_prefix,payment_prefix,payment_terms,letter_city,nib,npwp,tax_status,signer_name,signer_title,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .run(id, kop.name, kop.email, kop.phone, kop.address, 'IDR', op.invoicePrefix, op.quotePrefix, op.paymentPrefix, op.paymentTerms, kop.letterCity, kop.nib, kop.npwp, kop.taxStatus, op.signerName, op.signerTitle, now());
   audit(id, 'organization', id, 'created', { name: kop.name }, userId);
   return getOrganization(id);
 }
 
-/** Kop perusahaan. Pemanggil wajib memeriksa izin kop.ubah. */
+/**
+ * Perusahaan baru beserta admin master pertamanya, dalam satu transaksi.
+ *
+ * Satu transaksi supaya tidak pernah ada perusahaan tanpa pengelola: bila akun admin
+ * master gagal dibuat (mis. email sudah terpakai), perusahaannya ikut batal.
+ */
+export function buatPerusahaan(input: OrganizationInput, admin: { name: string; email: string; password: string; jobTitle?: string }, actorId: string) {
+  return writeTx(() => {
+    const org = createOrganization(input, actorId);
+    const akun = buatPengguna({ organizationId: org.id, name: admin.name, email: admin.email, password: admin.password, role: 'master', jobTitle: admin.jobTitle, actorId });
+    return { org, akun };
+  });
+}
+
+/** Kop perusahaan: yang tercetak di kepala dokumen. Pemanggil wajib memeriksa izin kop.ubah. */
 export function updateKop(id: string, input: KopInput, userId: string) {
-  if (!isMember(userId, id)) throw new Error('Anda tidak punya akses ke perusahaan itu');
+  if (!bolehMembuka(userId, id)) throw new Error('Anda tidak punya akses ke perusahaan itu');
   const v = bersihkanKop(input);
   db.prepare('UPDATE organizations SET name=?,email=?,phone=?,address=?,letter_city=?,nib=?,npwp=?,tax_status=? WHERE id=?')
     .run(v.name, v.email, v.phone, v.address, v.letterCity, v.nib, v.npwp, v.taxStatus, id);
@@ -1738,18 +2135,27 @@ export function updateKop(id: string, input: KopInput, userId: string) {
 
 /** Penomoran, tempo, penanda tangan bawaan. Pemanggil wajib memeriksa pengaturan.operasional. */
 export function updateOperasional(id: string, input: OperasionalInput, userId: string) {
-  if (!isMember(userId, id)) throw new Error('Anda tidak punya akses ke perusahaan itu');
+  if (!bolehMembuka(userId, id)) throw new Error('Anda tidak punya akses ke perusahaan itu');
   const v = bersihkanOperasional(input);
-  db.prepare('UPDATE organizations SET invoice_prefix=?,payment_prefix=?,payment_terms=?,signer_name=?,signer_title=? WHERE id=?')
-    .run(v.invoicePrefix, v.paymentPrefix, v.paymentTerms, v.signerName, v.signerTitle, id);
+  pastikanPrefiksUnik(v, id);
+  db.prepare('UPDATE organizations SET invoice_prefix=?,quote_prefix=?,payment_prefix=?,payment_terms=?,signer_name=?,signer_title=? WHERE id=?')
+    .run(v.invoicePrefix, v.quotePrefix, v.paymentPrefix, v.paymentTerms, v.signerName, v.signerTitle, id);
+  // Lokasi bawaan invoice baru (opsional, ≤ 60 karakter); undefined = form tidak memuatnya.
   if (input.lokasiBawaan !== undefined) db.prepare('UPDATE organizations SET lokasi_bawaan=? WHERE id=?').run(String(input.lokasiBawaan).trim().slice(0, 60) || null, id);
   audit(id, 'organization', id, 'operasional_updated', null, userId);
   return getOrganization(id);
 }
 
-/** Logo kop surat (data URI), disimpan terpisah agar simpan alamat tidak menghapus logo. */
+/**
+ * Logo kop surat, disimpan terpisah dari penyimpanan identitas bisnis.
+ *
+ * Sengaja tidak ikut di updateOrganization: form pengaturan dikirim tanpa berkas setiap
+ * kali pengguna hanya mengubah alamat atau telepon. Kalau logo ikut ditulis di sana,
+ * setiap penyimpanan biasa akan menghapusnya diam-diam. Menghapus logo harus berupa
+ * tindakan yang disengaja — itulah arti nilai null di sini.
+ */
 export function setOrganizationLogo(id: string, dataUri: string | null, userId: string) {
-  if (!isMember(userId, id)) throw new Error('Anda tidak punya akses ke perusahaan itu');
+  if (!bolehMembuka(userId, id)) throw new Error('Anda tidak punya akses ke perusahaan itu');
   db.prepare('UPDATE organizations SET logo=? WHERE id=?').run(dataUri, id);
   audit(id, 'organization', id, dataUri ? 'logo_diganti' : 'logo_dihapus', undefined, userId);
   return getOrganization(id);
@@ -1757,7 +2163,10 @@ export function setOrganizationLogo(id: string, dataUri: string | null, userId: 
 
 /* ---------- kunci tugas terjadwal ---------- */
 
-/** Mengambil kunci bernama; false bila sedang dipegang pihak lain dan belum kedaluwarsa. */
+/**
+ * Mencoba mengambil kunci bernama untuk jangka waktu tertentu.
+ * Mengembalikan false bila kunci sedang dipegang pihak lain dan belum kedaluwarsa.
+ */
 export function acquireLock(name: string, leaseMs: number) {
   const sekarang = now();
   const sampai = new Date(Date.now() + leaseMs).toISOString();
@@ -1784,17 +2193,42 @@ export function ranRecently(name: string, intervalMs: number) {
   return Date.now() - Date.parse(row.last_run_at) < intervalMs;
 }
 
+/* ---------- data contoh ---------- */
+
+/**
+ * Data demo TIDAK diisi di sini. Seluruh data contoh (fiktif) ada di lib/seed.ts dan diisi lewat
+ * "npm run seed", atau otomatis oleh middleware saat mode pengembangan menemukan basis data kosong
+ * (lib/seed.ts → pastikanDataDemo). Di produksi basis data kosong tidak pernah diisi akun contoh.
+ */
+
+
+export { db };
+
 /* ---------- profil pengguna ---------- */
+
+/**
+ * Peringatan "kata sandi bawaan masih aktif" dibaca dari cache 60 detik. Setelah kata
+ * sandi benar-benar diganti, peringatan itu harus langsung hilang — menunggu satu menit
+ * membuat pengguna mengira gantinya gagal dan mencoba lagi.
+ */
+const lupakanCacheSandiBawaan = () => { sandiBawaanCache = null; };
 
 export const getUserById = (id: string) =>
   db.prepare('SELECT id,organization_id,name,email,role,created_at,phone,job_title FROM users WHERE id=?').get(id) as any;
 
-/** Mengubah nama, email login, dan jabatan sendiri. */
+/**
+ * Mengubah nama dan email login.
+ *
+ * Email adalah identitas untuk masuk dan UNIQUE di basis data. Tabrakan ditangkap di sini
+ * agar pengguna melihat kalimat yang bisa dipahami, bukan pesan constraint SQLite.
+ */
 export function updateProfile(input: { userId: string; name: string; email: string; jobTitle?: string; actorId?: string }) {
   const sekarang = getUserById(input.userId);
   if (!sekarang) throw new Error('Pengguna tidak ditemukan');
+
   const bentrok = db.prepare('SELECT id FROM users WHERE email=? AND id<>?').get(input.email, input.userId) as any;
   if (bentrok) throw new Error(`Email ${input.email} sudah dipakai pengguna lain`);
+
   writeTx(() => {
     db.prepare('UPDATE users SET name=?, email=?, job_title=? WHERE id=?').run(input.name, input.email, input.jobTitle?.trim().slice(0, 120) || null, input.userId);
     audit(sekarang.organization_id, 'user', input.userId, 'profile_updated',
@@ -1806,13 +2240,19 @@ export function updateProfile(input: { userId: string; name: string; email: stri
 }
 
 /**
- * Mengganti kata sandi sendiri. Kata sandi lama tetap diminta, dan seluruh sesi lain
- * dihapus kecuali sesi yang sedang dipakai.
+ * Mengganti kata sandi sendiri.
+ *
+ * Kata sandi lama tetap diminta walau pengguna sudah masuk: sesi yang dicuri tidak boleh
+ * cukup untuk mengunci pemilik aslinya keluar dari akunnya sendiri.
+ *
+ * Seluruh sesi lain dihapus, kecuali sesi yang sedang dipakai. Mengganti kata sandi karena
+ * curiga ada yang membobol tidak ada gunanya bila sesi si pembobol tetap hidup.
  */
 export function changePassword(input: { userId: string; current: string; next: string; keepSessionId?: string }) {
   const baris = db.prepare('SELECT id,organization_id,password_hash FROM users WHERE id=?').get(input.userId) as any;
   if (!baris) throw new Error('Pengguna tidak ditemukan');
   if (!bcrypt.compareSync(input.current, baris.password_hash)) throw new Error('Kata sandi saat ini salah');
+
   const hash = bcrypt.hashSync(input.next, 10);
   const terhapus = writeTx(() => {
     db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(hash, input.userId);
@@ -1826,10 +2266,18 @@ export function changePassword(input: { userId: string; current: string; next: s
   return { sesiLainDihapus: terhapus };
 }
 
-/* ---------- pengguna (Master Admin & Admin) ---------- */
+/* ---------- pengguna per perusahaan ---------- */
 
-const PERAN_PENGGUNA = ['master', 'admin'] as const;
+const PERAN_PENGGUNA = ['master', 'owner', 'admin', 'staf', 'noc', 'teknisi'] as const;
 type PeranPengguna = (typeof PERAN_PENGGUNA)[number];
+
+/**
+ * Nilai untuk kolom users.role lama, yang masih dibatasi CHECK('owner','admin','staff',
+ * 'customer') di skema awal. Kolom itu tidak lagi dipakai untuk hak akses — role yang
+ * berlaku ada di user_organizations — tetapi tetap harus berisi nilai yang sah.
+ */
+const peranLama = (role: PeranPengguna) => (role === 'admin' ? 'admin' : role === 'noc' || role === 'teknisi' || role === 'staf' ? 'staff' : 'owner');
+
 const POLA_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function bersihkanAkun(input: { name: string; email: string; password?: string; jobTitle?: string }, wajibSandi: boolean) {
@@ -1842,19 +2290,28 @@ function bersihkanAkun(input: { name: string; email: string; password?: string; 
   return { name, email, password, jobTitle: input.jobTitle?.trim().slice(0, 120) || null };
 }
 
-/** Anggota perusahaan berikut perannya. */
+/** Anggota sebuah perusahaan, berikut role-nya di sana. */
 export const listAnggota = (org: string) => db.prepare(
   `SELECT u.id, u.name, u.email, u.job_title, u.is_master_utama, u.created_at, m.role
    FROM user_organizations m JOIN users u ON u.id=m.user_id
-   WHERE m.organization_id=? ORDER BY CASE m.role WHEN 'master' THEN 0 ELSE 1 END, u.name`
+   WHERE m.organization_id=? ORDER BY CASE m.role WHEN 'master' THEN 0 WHEN 'owner' THEN 1 ELSE 2 END, u.name`
 ).all(org) as any[];
 
-export const jumlahPengguna = () => (db.prepare('SELECT count(*) c FROM users').get() as { c: number }).c;
-const jumlahMaster = (org: string) => (db.prepare(
-  "SELECT count(*) c FROM user_organizations WHERE organization_id=? AND role='master'"
-).get(org) as { c: number }).c;
+export const listMasterUtama = () => db.prepare(
+  'SELECT id, name, email, job_title, created_at FROM users WHERE is_master_utama=1 ORDER BY created_at'
+).all() as any[];
 
-/** Membuat akun baru di perusahaan. Kata sandi disimpan sebagai hash bcrypt. */
+export const jumlahPengguna = () => (db.prepare('SELECT count(*) c FROM users').get() as { c: number }).c;
+
+/**
+ * Membuat akun baru dan mendaftarkannya ke satu perusahaan.
+ *
+ * Satu akun = satu perusahaan (kecuali master utama). Email yang sudah terdaftar ditolak,
+ * bukan diam-diam ditambahkan ke perusahaan kedua: pemilik perusahaan A tidak boleh bisa
+ * "mengundang" akun milik perusahaan B lalu melihatnya muncul di daftarnya.
+ *
+ * Pemanggil WAJIB sudah memastikan aktornya boleh memberikan role ini (akses.ts).
+ */
 export function buatPengguna(input: {
   organizationId: string; name: string; email: string; password: string; role: PeranPengguna;
   jobTitle?: string; masterUtama?: boolean; actorId?: string;
@@ -1867,49 +2324,85 @@ export function buatPengguna(input: {
   const id = uid('usr');
   writeTx(() => {
     db.prepare('INSERT INTO users (id,organization_id,name,email,password_hash,role,job_title,is_master_utama,created_at) VALUES (?,?,?,?,?,?,?,?,?)')
-      .run(id, input.organizationId, v.name, v.email, bcrypt.hashSync(v.password, 10), input.role, v.jobTitle, input.masterUtama ? 1 : 0, now());
+      .run(id, input.organizationId, v.name, v.email, bcrypt.hashSync(v.password, 10), peranLama(input.role), v.jobTitle, input.masterUtama ? 1 : 0, now());
     db.prepare('INSERT INTO user_organizations (user_id,organization_id,role,created_at) VALUES (?,?,?,?)')
       .run(id, input.organizationId, input.role, now());
   });
-  audit(input.organizationId, 'user', id, 'created', { email: v.email, role: input.role }, input.actorId);
+  audit(input.organizationId, 'user', id, 'created', { email: v.email, role: input.role, masterUtama: Boolean(input.masterUtama) }, input.actorId);
   lupakanCacheSandiBawaan();
   return getUserById(id);
 }
 
 /** Satu anggota perusahaan; undefined bila akun itu bukan anggota perusahaan tersebut. */
 export const getAnggota = (userId: string, org: string) => db.prepare(
-  `SELECT u.id, u.name, u.email, u.job_title, u.is_master_utama, m.role
+  `SELECT u.id, u.name, u.email, u.job_title, u.is_master_utama, m.role, COALESCE(m.dari_owner,0) dari_owner
    FROM user_organizations m JOIN users u ON u.id=m.user_id WHERE m.user_id=? AND m.organization_id=?`
 ).get(userId, org) as any;
 
+/** Jumlah Pemilik asli perusahaan (keanggotaan Owner dashboard admin tidak dihitung). */
+export const jumlahPemilik = (org: string) => (db.prepare(
+  "SELECT count(*) c FROM user_organizations WHERE organization_id=? AND role='owner' AND COALESCE(dari_owner,0)=0"
+).get(org) as { c: number }).c;
+
+export type PelakuPeran = { oleh: string | null; nama: string | null; sumber: 'admin' | 'invoiceku' | 'skrip' };
+
 /**
- * Mengubah anggota perusahaan: nama, email, jabatan, peran, dan (opsional) kata sandi baru.
- * Perusahaan tidak boleh kehilangan Master Admin terakhirnya.
+ * Ganti peran satu anggota perusahaan + catat ke peran_log. Pemanggil WAJIB sudah memastikan
+ * aktornya berhak (super admin platform, atau Pemilik perusahaan itu). Perusahaan tidak boleh
+ * kehilangan Pemilik terakhirnya. Mengembalikan null bila perannya tidak berubah.
+ */
+export function gantiPeranAnggota(input: { userId: string; organizationId: string; peran: string; pelaku: PelakuPeran }) {
+  if (!PERAN_PENGGUNA.includes(input.peran as PeranPengguna)) throw new Error('Peran tidak dikenal');
+  const anggota = getAnggota(input.userId, input.organizationId);
+  if (!anggota) throw new Error('Pengguna tidak ditemukan di perusahaan ini');
+  if (anggota.role === input.peran) return null;
+  writeTx(() => {
+    if (anggota.role === 'owner' && !anggota.dari_owner && jumlahPemilik(input.organizationId) <= 1) {
+      throw new Error('Perusahaan harus punya minimal satu Pemilik — jadikan pengguna lain Pemilik dulu');
+    }
+    db.prepare('UPDATE users SET role=? WHERE id=?').run(peranLama(input.peran as PeranPengguna), input.userId);
+    db.prepare('UPDATE user_organizations SET role=? WHERE user_id=? AND organization_id=?').run(input.peran, input.userId, input.organizationId);
+    db.prepare('INSERT INTO peran_log (id,organization_id,user_id,user_nama,user_email,oleh,oleh_nama,sumber,peran_lama,peran_baru,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+      .run(uid('prl'), input.organizationId, input.userId, anggota.name, anggota.email, input.pelaku.oleh, input.pelaku.nama, input.pelaku.sumber, anggota.role, input.peran, now());
+  });
+  audit(input.organizationId, 'user', input.userId, 'peran', { dari: anggota.role, ke: input.peran, sumber: input.pelaku.sumber }, input.pelaku.oleh || undefined);
+  return { ...anggota, peran_lama: anggota.role as string, role: input.peran };
+}
+
+/** Riwayat perubahan peran satu perusahaan (terbaru dulu). */
+export const riwayatPeran = (org: string, limit = 20) => db.prepare(
+  'SELECT * FROM peran_log WHERE organization_id=? ORDER BY created_at DESC LIMIT ?'
+).all(org, limit) as { id: string; user_nama: string | null; user_email: string | null; oleh_nama: string | null; sumber: string; peran_lama: string | null; peran_baru: string; created_at: string }[];
+
+/**
+ * Mengubah anggota perusahaan: nama, jabatan, role, dan (opsional) kata sandi baru.
+ *
+ * `bolehDikelola` adalah daftar role yang boleh disentuh aktor. Role LAMA dan role BARU
+ * sama-sama harus ada di daftar itu — pemilik tidak boleh menurunkan admin master, dan
+ * tidak boleh menaikkan admin menjadi pemilik.
  */
 export function ubahPengguna(input: {
   userId: string; organizationId: string; name: string; email: string; role: PeranPengguna;
   jobTitle?: string; password?: string; bolehDikelola: readonly string[]; aktorMasterUtama: boolean; actorId: string;
+  /** Aktor boleh mengubah PERAN (Pemilik / master utama); selain itu peran wajib tetap. */
   bolehUbahPeran?: boolean; namaAktor?: string;
 }) {
   const anggota = getAnggota(input.userId, input.organizationId);
   if (!anggota) throw new Error('Pengguna tidak ditemukan di perusahaan ini');
-  if (!PERAN_PENGGUNA.includes(input.role)) throw new Error('Role tidak dikenal');
+  if (anggota.is_master_utama && !input.aktorMasterUtama) throw new Error('Akun master utama hanya bisa diubah oleh master utama');
   if (!input.bolehDikelola.includes(anggota.role) || !input.bolehDikelola.includes(input.role)) {
     throw new Error('Anda tidak punya hak untuk mengelola role itu');
   }
   if (input.userId === input.actorId && input.role !== anggota.role) throw new Error('Role akun sendiri tidak bisa diubah');
-  if (input.role !== anggota.role && input.bolehUbahPeran === false) throw new Error('Hanya Master Admin yang bisa mengubah peran pengguna');
-  if (anggota.role === 'master' && input.role !== 'master' && jumlahMaster(input.organizationId) <= 1) {
-    throw new Error('Perusahaan harus punya minimal satu Master Admin');
-  }
+  if (input.role !== anggota.role && input.bolehUbahPeran === false) throw new Error('Hanya Pemilik perusahaan yang bisa mengubah peran pengguna');
 
   const v = bersihkanAkun(input, false);
   const bentrok = db.prepare('SELECT id FROM users WHERE lower(email)=? AND id<>?').get(v.email, input.userId);
   if (bentrok) throw new Error(`Email ${v.email} sudah dipakai pengguna lain`);
 
   writeTx(() => {
-    db.prepare('UPDATE users SET name=?, email=?, job_title=?, role=? WHERE id=?').run(v.name, v.email, v.jobTitle, input.role, input.userId);
-    db.prepare('UPDATE user_organizations SET role=? WHERE user_id=? AND organization_id=?').run(input.role, input.userId, input.organizationId);
+    db.prepare('UPDATE users SET name=?, email=?, job_title=? WHERE id=?').run(v.name, v.email, v.jobTitle, input.userId);
+    gantiPeranAnggota({ userId: input.userId, organizationId: input.organizationId, peran: input.role, pelaku: { oleh: input.actorId, nama: input.namaAktor ?? null, sumber: 'invoiceku' } });
     if (v.password) {
       db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(bcrypt.hashSync(v.password, 10), input.userId);
       // Kata sandi yang direset pengelola mengakhiri semua sesi akun itu.
@@ -1921,24 +2414,53 @@ export function ubahPengguna(input: {
   return getAnggota(input.userId, input.organizationId);
 }
 
-/** Menghapus akun dari perusahaan (sesinya ikut hilang lewat ON DELETE CASCADE). */
+/**
+ * Mengeluarkan akun dari perusahaan.
+ *
+ * Akun yang setelah ini tidak lagi menjadi anggota perusahaan mana pun ikut dihapus
+ * seluruhnya (sesinya hilang lewat ON DELETE CASCADE). Riwayat audit tetap ada:
+ * actor_id tidak berelasi, jadi jejak "siapa membuat invoice ini" tidak ikut lenyap.
+ */
 export function hapusPengguna(input: { userId: string; organizationId: string; bolehDikelola: readonly string[]; aktorMasterUtama: boolean; actorId: string }) {
   if (input.userId === input.actorId) throw new Error('Akun sendiri tidak bisa dihapus');
   const anggota = getAnggota(input.userId, input.organizationId);
   if (!anggota) throw new Error('Pengguna tidak ditemukan di perusahaan ini');
+  if (anggota.is_master_utama && !input.aktorMasterUtama) throw new Error('Akun master utama hanya bisa dihapus oleh master utama');
   if (!input.bolehDikelola.includes(anggota.role)) throw new Error('Anda tidak punya hak untuk menghapus akun ini');
-  if (anggota.role === 'master' && jumlahMaster(input.organizationId) <= 1) throw new Error('Master Admin terakhir tidak bisa dihapus');
+  if (anggota.role === 'owner' && !anggota.dari_owner && jumlahPemilik(input.organizationId) <= 1) throw new Error('Pemilik terakhir perusahaan tidak bisa dihapus');
+
   writeTx(() => {
     db.prepare('DELETE FROM user_organizations WHERE user_id=? AND organization_id=?').run(input.userId, input.organizationId);
-    db.prepare('DELETE FROM users WHERE id=?').run(input.userId);
+    db.prepare('UPDATE sessions SET organization_id=NULL WHERE user_id=? AND organization_id=?').run(input.userId, input.organizationId);
+    const sisa = db.prepare('SELECT organization_id FROM user_organizations WHERE user_id=? LIMIT 1').get(input.userId) as any;
+    if (sisa) {
+      db.prepare('UPDATE users SET organization_id=? WHERE id=? AND organization_id=?').run(sisa.organization_id, input.userId, input.organizationId);
+    } else if (db.prepare('SELECT 1 FROM karyawan WHERE user_id=?').get(input.userId)) {
+      // Masih karyawan: akunnya tetap untuk staff.invoiceku.test.
+      db.prepare("UPDATE users SET role='staff' WHERE id=?").run(input.userId);
+    } else if (!anggota.is_master_utama) {
+      db.prepare('DELETE FROM users WHERE id=?').run(input.userId);
+    }
+    db.prepare('UPDATE karyawan SET akses_invoiceku=0, updated_at=? WHERE user_id=? AND organization_id=?').run(now(), input.userId, input.organizationId);
   });
   audit(input.organizationId, 'user', input.userId, 'deleted', { email: anggota.email, role: anggota.role }, input.actorId);
   return anggota;
 }
 
 /**
- * Akun pertama di sistem, dari halaman /setup. Pemeriksaan "belum ada akun" dan pembuatannya
- * terjadi dalam SATU transaksi immediate, sehingga dua permintaan bersamaan tidak sama-sama lolos.
+ * Akun master utama tambahan, supaya akun pertama tidak menjadi satu-satunya kunci.
+ * Ia terdaftar sebagai admin master di perusahaan tempat ia dibuat, dan bisa membuka
+ * perusahaan lain mana pun.
+ */
+export const buatMasterUtama = (input: { organizationId: string; name: string; email: string; password: string; jobTitle?: string; actorId: string }) =>
+  buatPengguna({ ...input, role: 'master', masterUtama: true });
+
+/**
+ * Akun pertama di sistem, dari portal setup.
+ *
+ * Pemeriksaan "belum ada akun sama sekali" dan pembuatannya terjadi dalam SATU transaksi
+ * immediate: dua permintaan setup yang datang bersamaan tidak bisa sama-sama lolos — yang
+ * kedua menunggu kunci tulis, lalu mendapati sudah ada akun.
  */
 export function setupAwal(input: { companyName: string; name: string; email: string; password: string; jobTitle?: string }) {
   return writeTx(() => {
@@ -1949,5 +2471,3 @@ export function setupAwal(input: { companyName: string; name: string; email: str
     return { org, akun };
   });
 }
-
-export { db };

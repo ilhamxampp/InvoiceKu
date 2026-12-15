@@ -1,0 +1,28 @@
+---
+import AppLayout from '../../../layouts/AppLayout.astro';
+import AbsensiKaryawan from '../../../components/AbsensiKaryawan.astro';
+import { currentUser } from '../../../lib/auth';
+import { boleh } from '../../../lib/akses';
+import { getKaryawan, riwayatAbsensi, bulanValid, namaBulan } from '../../../lib/karyawan';
+import { money } from '../../../lib/format';
+
+const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
+if (!boleh(user, 'karyawan.kelola')) return Astro.redirect('/?error=' + encodeURIComponent('Anda tidak punya hak mengelola karyawan'));
+const k = getKaryawan(String(Astro.params.id), user.organization_id);
+if (!k) return new Response('Karyawan tidak ditemukan', { status: 404 });
+const bulan = bulanValid(Astro.url.searchParams.get('bulan'));
+const hadir = riwayatAbsensi(k.id, bulan).filter((r) => r.masuk_at).length;
+---
+<AppLayout title={`Absensi ${k.nama_lengkap}`} user={user} current="karyawan">
+  <div class="heading">
+    <div><h1>Absensi {k.nama_lengkap}</h1><p>{namaBulan(bulan)} · <b data-hadir>{hadir}</b> hari hadir · bonus kehadiran (di luar gaji) {money(hadir * k.bonus_absensi)}</p></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <form method="get" style="display:flex;gap:8px;margin:0"><input type="month" name="bulan" value={bulan} class="input-bulan"><button class="secondary">Tampilkan</button></form>
+      <a class="secondary" href={`/karyawan/absensi?bulan=${bulan}`}>Rekap semua</a>
+    </div>
+  </div>
+  <AbsensiKaryawan k={k} bulan={bulan} aksi={`/api/karyawan/${k.id}/absensi`} />
+</AppLayout>
+<style>
+  .input-bulan{min-height:40px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--surface);color:var(--ink)}
+</style>

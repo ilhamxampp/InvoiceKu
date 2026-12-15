@@ -1,0 +1,102 @@
+---
+/**
+ * Gaji bulanan di PORTAL PLATFORM: hanya status pembayaran per karyawan.
+ *
+ * Nominal gaji, tunjangan, bonus, potongan, jabatan, dan rekening TIDAK dikirim dari server ke
+ * permukaan /admin (lihat daftarGajiPlatform). Rincian lengkap & edit ada di halaman gaji
+ * perusahaan masing-masing (invoiceku.test/karyawan/gaji) untuk Super admin perusahaan & Pemilik.
+ * Di sini: tandai dibayar / batalkan, tandai semua dibayar. Baris dibuat otomatis tgl 1 pukul 00.05
+ * waktu kantor (lib/gajiOtomatis.ts); halaman ini menjadi jaring pengaman bila penjadwal terlewat.
+ */
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { pilihanPerusahaan } from '../../lib/platform';
+import InfoGajiOtomatis from '../../components/InfoGajiOtomatis.astro';
+import { pastikanGajiPeriode } from '../../lib/gajiOtomatis';
+import { db } from '../../lib/sqlite';
+import { daftarGajiPlatform, ringkasGajiPlatform, bulanSah, bulanSekarang, bulanTersedia } from '../../lib/gajiBulanan';
+import { namaBulan } from '../../lib/karyawan';
+import { formatTanggal, formatTanggalJam } from '../../lib/waktu';
+
+const admin = (Astro.locals as any).superAdmin;
+if (!admin) return Astro.redirect('/admin/login');
+// Jaring pengaman: perusahaan aktif yang periode berjalannya belum dibuat (penjadwal terlewat
+// karena server mati/restart) dibuat sekarang dengan rutin yang sama — idempoten.
+for (const p of pilihanPerusahaan()) if (!p.nonaktif_at) pastikanGajiPeriode(p.id);
+const q = Astro.url.searchParams;
+const bulan = bulanSah(q.get('bulan'));
+const berjalan = bulan === bulanSekarang();
+const ringkas = new Map(ringkasGajiPlatform(bulan).map((r) => [r.org, r]));
+const semuaPerusahaan = pilihanPerusahaan();
+const perusahaan = semuaPerusahaan.filter((p) => ringkas.has(p.id) || !p.nonaktif_at);
+// "semua" (bawaan) = seluruh perusahaan dalam satu tabel.
+const diminta = q.get('org') || 'semua';
+const org = diminta === 'semua' ? null : perusahaan.find((p) => p.id === diminta)?.id ?? null;
+const daftar = daftarGajiPlatform(org, bulan);
+const aktif = semuaPerusahaan.filter((p) => !p.nonaktif_at);
+const sudahOtomatis = (db.prepare('SELECT count(DISTINCT organization_id) n FROM gaji_otomatis_log WHERE bulan=? AND galat IS NULL').get(bulan) as { n: number }).n;
+const terakhirSemua = (db.prepare('SELECT max(selesai_at) t FROM gaji_otomatis_log WHERE bulan=? AND galat IS NULL').get(bulan) as { t: string | null }).t;
+const jumlah = daftar.length;
+const jumlahDibayar = daftar.filter((g) => g.status === 'dibayar').length;
+const [yKini, mKini] = bulanSekarang().split('-').map(Number) as [number, number];
+const duaBelas = Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(yKini, mKini - 1 - i, 1)).toISOString().slice(0, 7));
+const pilihanBulan = [...new Set([...duaBelas, ...bulanTersedia(), bulan])].sort().reverse();
+---
+<AdminLayout title="Gaji bulanan" admin={admin} current="gaji">
+  <div class="heading">
+    <div><h1>Gaji bulanan</h1><p>{namaBulan(bulan)} · status pembayaran. Rincian nominal ada di halaman gaji masing-masing perusahaan.</p></div>
+    <form method="get" class="saring" style="margin:0" data-saring-gaji>
+      <select name="org" onchange="this.form.submit()" aria-label="Perusahaan" data-pilih-org-gaji>
+        <option value="semua" selected={org === null}>Semua perusahaan</option>
+        {perusahaan.map((p) => { const x = ringkas.get(p.id); return <option value={p.id} selected={p.id === org} title={p.name}>{p.name}{x ? ` — ${x.jumlah} karyawan` : ' — belum ada data'}</option>; })}
+      </select>
+      <select name="bulan" onchange="this.form.submit()" aria-label="Bulan" data-pilih-bulan-gaji>{pilihanBulan.map((b) => <option value={b} selected={b === bulan}>{namaBulan(b)}</option>)}</select>
+      <noscript><button class="secondary">Tampilkan</button></noscript>
+    </form>
+  </div>
+
+  {org
+    ? <InfoGajiOtomatis org={org} bulan={bulan} adaData={daftar.length > 0} />
+    : <p class="info-gaji-semua" data-info-gaji-otomatis>Gaji bulanan dibuat otomatis setiap tanggal 1 pukul 00.05 waktu kantor masing-masing perusahaan.{berjalan && ` ${sudahOtomatis} dari ${aktif.length} perusahaan aktif sudah terbentuk untuk ${namaBulan(bulan)}.`}{terakhirSemua && <> Terakhir dibuat <b>{formatTanggalJam(terakhirSemua, null, true)}</b>.</>}</p>}
+
+  <div class="ringkas-gaji" data-ringkas-gaji>
+    <article><span>Karyawan</span><b data-jumlah-karyawan>{jumlah}</b><small>{org ? 'di perusahaan ini' : `${new Set(daftar.map((g) => g.perusahaan)).size} perusahaan`}</small></article>
+    <article><span>Sudah dibayar</span><b style="color:var(--green)" data-jumlah-dibayar>{jumlahDibayar}</b><small>karyawan</small></article>
+    <article><span>Belum dibayar</span><b style="color:var(--red)" data-jumlah-belum>{jumlah - jumlahDibayar}</b><small>karyawan</small></article>
+  </div>
+  {org && daftar.some((g) => g.status !== 'dibayar') && <div class="aksi-gaji">
+    <form method="post" action="/admin/api/gaji" style="margin:0"><input type="hidden" name="action" value="dibayar-semua"><input type="hidden" name="org" value={org}><input type="hidden" name="bulan" value={bulan}>
+      <button class="secondary" data-bayar-semua-gaji onclick="return confirm('Tandai SEMUA gaji perusahaan ini bulan ini sudah dibayar?')">✓ Tandai semua dibayar</button></form>
+  </div>}
+
+  <section class="card">
+    <div class="table-wrap"><table class="table" data-daftar-gaji>
+      <thead><tr><th class="no">No</th><th>Nama karyawan</th><th>Perusahaan</th><th>Status pembayaran</th><th></th></tr></thead>
+      <tbody>{daftar.length ? daftar.map((g, i) => (
+        <tr data-baris-gaji={g.id} data-status={g.status}>
+          <td class="no">{i + 1}</td>
+          <td>{g.ada_karyawan ? <a class="nama" href={`/admin/karyawan/${g.karyawan_id}`}><b>{g.nama}</b></a> : <b>{g.nama}</b>}</td>
+          <td>{g.perusahaan}</td>
+          <td>{g.status === 'dibayar' ? <span class="badge aktif">Sudah dibayar{g.dibayar_at ? ` ${formatTanggal(g.dibayar_at)}` : ''}</span> : <span class="badge netral">Belum dibayar</span>}</td>
+          <td style="text-align:right;white-space:nowrap">
+            <form method="post" action="/admin/api/gaji" style="display:inline;margin:0"><input type="hidden" name="id" value={g.id}>
+              {g.status === 'dibayar'
+                ? <button class="link-btn" name="action" value="batal">Batalkan</button>
+                : <button class="secondary kecil" name="action" value="dibayar">Tandai dibayar</button>}</form></td>
+        </tr>
+      )) : <tr><td colspan="5" class="empty">Belum ada data gaji {berjalan ? 'bulan ini' : 'di bulan itu'}. Data dibuat otomatis setiap tanggal 1 pukul 00.05 waktu kantor.</td></tr>}</tbody>
+    </table></div>
+  </section>
+</AdminLayout>
+<style>
+  .info-gaji-semua{margin:0 0 14px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2,var(--surface));color:var(--muted);font-size:13px;line-height:1.5}.info-gaji-semua b{color:var(--ink)}
+  .saring select{min-height:40px;max-width:100%;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--surface);color:var(--ink)}
+  .saring{display:flex;gap:8px;flex-wrap:wrap}
+  .ringkas-gaji{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px}
+  .ringkas-gaji article{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;gap:3px}
+  .ringkas-gaji span{font-size:12px;color:var(--muted);font-weight:var(--weight-medium)}.ringkas-gaji b{font-size:var(--text-lg);font-weight:var(--weight-semibold);color:var(--ink)}.ringkas-gaji small{color:var(--muted)}
+  .aksi-gaji{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-bottom:12px}
+  .no{width:44px;text-align:center!important;color:var(--muted)!important;font-weight:var(--weight-semibold)}
+  .nama{color:var(--ink)}.nama:hover b{color:var(--brand);text-decoration:underline}
+  .link-btn{background:none;border:0;color:var(--brand);text-decoration:underline;cursor:pointer;font:inherit;font-size:12.5px;font-weight:var(--weight-medium)}
+  @media(max-width:640px){.ringkas-gaji{grid-template-columns:1fr}}
+</style>

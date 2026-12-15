@@ -1,0 +1,22 @@
+---
+/**
+ * Detail satu pinjaman di staff.invoiceku.test: karyawan pemilik pinjaman (lihat saja) atau superuser
+ * perusahaan itu (boleh batalkan persetujuan / buat jadwal cicilan). Pinjaman perusahaan lain → 403.
+ */
+import PortalLayout from '../../../layouts/PortalLayout.astro';
+import PanelCicilan from '../../../components/PanelCicilan.astro';
+import { penggunaPortal } from '../../../lib/portal';
+import { getPinjaman } from '../../../lib/pinjaman';
+
+const p = penggunaPortal(Astro.request);
+if (!p) return Astro.redirect('/login');
+const pj = getPinjaman(String(Astro.params.id || ''), null);
+const milikSendiri = Boolean(pj && p.k && pj.karyawan_id === p.k.id);
+const pengelola = Boolean(pj && p.su && pj.organization_id === p.su.org);
+if (!pj || (!milikSendiri && !pengelola)) return new Response('Pinjaman tidak ditemukan', { status: pj ? 403 : 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+const kembali = pengelola && !milikSendiri ? '/pinjaman?tab=tim' : '/pinjaman';
+---
+<PortalLayout title="Detail pinjaman" sub={pj.nama_lengkap || ''} p={p} aktif={pengelola && !milikSendiri ? 'pinjaman-tim' : 'pinjaman'} lebar>
+  <p style="margin:0 0 12px"><a class="link" href={kembali}>← Kembali</a></p>
+  <PanelCicilan p={pj} aksi={pengelola ? '/api/pinjaman/putus' : undefined} kembali={`/pinjaman/${pj.id}`} kembaliDaftar={`/pinjaman/${pj.id}`} bisaBayar={milikSendiri} buktiUrl="/api/pinjaman/bukti?id=" />
+</PortalLayout>

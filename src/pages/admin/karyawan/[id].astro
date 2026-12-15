@@ -1,0 +1,147 @@
+---
+import DokumenKaryawan from '../../../components/DokumenKaryawan.astro';
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import FormKaryawan from '../../../components/FormKaryawan.astro';
+import { getKaryawanLintas, STATUS_KERJA } from '../../../lib/karyawan';
+import { listDivisi } from '../../../lib/divisi';
+import { saldoCuti } from '../../../lib/staff';
+import { LABEL_PERAN } from '../../../lib/akses';
+import { bolehUbahData } from '../../../lib/platform';
+import { jalurKembali } from '../../../lib/http';
+import { dateTimeId, dateLong } from '../../../lib/format';
+
+const admin = (Astro.locals as any).superAdmin;
+if (!admin) return Astro.redirect('/admin/login');
+// Utama & super admin mengubah & menghapus karyawan; Owner hanya melihat.
+const bisaUbah = bolehUbahData(admin);
+// Setelah simpan: kembali ke daftar karyawan (filter/pencarian asal dibawa lewat ?kembali=).
+const kembaliDaftar = jalurKembali(Astro.url.searchParams.get('kembali'), '/admin/karyawan', '/admin/karyawan');
+const k = getKaryawanLintas(String(Astro.params.id));
+if (!k) return Astro.redirect('/admin/karyawan?error=' + encodeURIComponent('Karyawan tidak ditemukan'));
+// Halaman DATA DIRI karyawan: dibuka dengan mengklik namanya di daftar. Semua akun dashboard
+// melihatnya; form ubah (utama & super admin) ada di bagian "Ubah data" di bawahnya.
+const masaKerja = (mulai?: string | null) => {
+  if (!mulai) return '—';
+  const a = new Date(`${mulai}T00:00:00Z`), b = new Date();
+  let bulan = (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + (b.getUTCMonth() - a.getUTCMonth());
+  if (b.getUTCDate() < a.getUTCDate()) bulan -= 1;
+  if (bulan < 0) return '—';
+  return `${Math.floor(bulan / 12) ? `${Math.floor(bulan / 12)} tahun ` : ''}${bulan % 12} bulan`;
+};
+// Kuota cuti tingkat perusahaan; di halaman karyawan hanya sisanya.
+const saldo = saldoCuti(k);
+const foto = k.foto_berkas ? `/admin/api/karyawan/${k.id}/foto?v=${encodeURIComponent(k.updated_at || '')}` : null;
+const inisial = k.nama_lengkap.split(' ').map((x) => x[0]).join('').slice(0, 2).toUpperCase();
+const kelompok: [string, [string, string][]][] = [
+  ['Data pribadi', [
+    ['Nama lengkap', k.nama_lengkap], ['Nama panggilan', k.nama_panggilan || '—'],
+    ['Tanggal lahir', k.tanggal_lahir ? dateLong(k.tanggal_lahir) : '—'], ['NPWP / KTP', k.npwp_ktp || '—'],
+    ['Email (username)', k.email], ['No. HP (WhatsApp)', k.no_hp || '—'],
+  ]],
+  ['Kepegawaian', [
+    ['ID karyawan', k.kode || '—'], ['Perusahaan', (k as any).nama_perusahaan],
+    ['Jabatan', k.jabatan || '—'], ['Divisi', k.divisi_nama || '—'],
+    ['Kantor penempatan', k.kantor_nama || '—'], ['Status karyawan', STATUS_KERJA[k.status_kerja] || '—'],
+    ['Tanggal mulai kerja', k.tanggal_mulai ? dateLong(k.tanggal_mulai) : '—'], ['Masa kerja', masaKerja(k.tanggal_mulai)],
+    ['Sisa cuti tahunan ' + saldo.tahun, `${saldo.sisa} dari ${saldo.kuota} hari (kuota perusahaan)`],
+    ['Akses invoiceku.test', k.peran_invoiceku ? `Ya · ${LABEL_PERAN[k.peran_invoiceku] || k.peran_invoiceku}` : 'Tidak'],
+  ]],
+  // Gaji, bonus, dan rekening karyawan TIDAK ditampilkan di portal platform — lihat halaman
+  // karyawan di invoiceku.test perusahaannya.
+];
+---
+<AdminLayout title={k.nama_lengkap} admin={admin} current="karyawan">
+  <div class="heading">
+    <div><h1>{k.nama_lengkap} {k.nonaktif_at && <span class="badge nonaktif" style="vertical-align:middle">Nonaktif</span>}</h1><p>{k.nama_perusahaan} · {k.jabatan || 'Karyawan'} · {k.email}</p></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <a class="secondary" href={`/admin/karyawan?org=${k.organization_id}`}>Kembali</a>
+      <a class="secondary" href={`/admin/karyawan/${k.id}/absensi`}>Absensi</a>
+      {!k.nonaktif_at && <form method="post" action={`/admin/api/kirim-login/${k.id}`} style="margin:0"><input type="hidden" name="action" value="kirim-login"><button class="secondary" data-kirim-login data-nama={k.nama_lengkap} onclick="return confirm('Kirim ulang info login ke WhatsApp ' + this.dataset.nama + '? Kata sandi BARU dibuat otomatis; kata sandi lama tidak berlaku lagi (juga untuk invoiceku.test bila ia punya akses).')">Kirim ulang login WA</button></form>}
+      <a class="secondary" href="#ubah" data-tombol-ubah-karyawan onclick="document.getElementById('ubah').open=true">Ubah data</a>
+      {<form method="post" action={`/admin/api/karyawan/${k.id}`} style="margin:0">
+        {k.nonaktif_at
+          ? <button class="primary" name="action" value="aktifkan">Aktifkan kembali</button>
+          : <button class="danger" name="action" value="nonaktifkan" onclick={`return confirm('Nonaktifkan ${k.nama_lengkap}? Ia tidak bisa masuk staff/absen, dan akses invoiceku.test-nya dicabut.')`}>Nonaktifkan</button>}
+      </form>}
+    </div>
+  </div>
+  {k.nonaktif_at && <div class="flash error">Dinonaktifkan {dateTimeId(k.nonaktif_at)}. Data dan riwayat absensinya tetap tersimpan.</div>}
+  <div class="data-diri" data-data-diri-karyawan>
+    <section class="card profil" data-karyawan-baca>
+      <div class="foto">{foto ? <img src={foto} alt={`Foto ${k.nama_lengkap}`} data-foto-karyawan> : inisial}</div>
+      <b class="nama">{k.nama_lengkap}</b>
+      <span class="muted kecil">{[k.jabatan, k.divisi_nama].filter(Boolean).join(' · ') || 'Karyawan'}</span>
+      <div class="lencana-baris">
+        {k.nonaktif_at ? <span class="badge nonaktif">Nonaktif</span> : <span class="badge aktif">Aktif</span>}
+        <span class="badge netral">{STATUS_KERJA[k.status_kerja] || 'Karyawan tetap'}</span>
+      </div>
+      <dl class="ringkas">
+        <dt>ID karyawan</dt><dd>{k.kode || '—'}</dd>
+        <dt>Perusahaan</dt><dd>{(k as any).nama_perusahaan}</dd>
+        <dt>Masa kerja</dt><dd>{masaKerja(k.tanggal_mulai)}</dd>
+        <dt>PIN verifikasi</dt><dd>{k.pin_hash ? 'Sudah diatur' : 'Belum'}</dd>
+      </dl>
+    </section>
+    <div class="rincian">
+      {kelompok.map(([judul, isi]) => (
+        <section class="card baca" data-bagian={judul}>
+          <div class="card-title">{judul}</div>
+          <dl>{isi.map(([label, nilai]) => <div><dt>{label}</dt><dd>{nilai}</dd></div>)}</dl>
+        </section>
+      ))}
+      <section class="card baca" data-dokumen-identitas>
+        <div class="card-title">Dokumen identitas</div>
+        <DokumenKaryawan k={k as any} src={`/admin/api/karyawan/${k.id}/dokumen`} />
+      </section>
+    </div>
+  </div>
+
+  <details class="card ubah" id="ubah" data-ubah-karyawan>
+    <summary>Ubah data karyawan</summary>
+    <FormKaryawan k={k} action={`/admin/api/karyawan/${k.id}`} peranBisa={['owner', 'admin', 'noc', 'teknisi']} batal={`/admin/karyawan/${k.id}`} cekEmail="/admin/api/karyawan/cek-email" divisi={listDivisi(k.organization_id)} tanpaRahasia><input type="hidden" name="kembali" value={kembaliDaftar}></FormKaryawan>
+  </details>
+
+  {bisaUbah && (
+    <form class="card zona-hapus" method="post" action={`/admin/api/karyawan/${k.id}`} data-hapus-karyawan>
+      <div>
+        <div class="card-title">Hapus karyawan</div>
+        <p class="muted kecil">Menghapus <b>{k.nama_lengkap}</b> secara permanen beserta seluruh riwayat absensinya. Tidak bisa dibatalkan.
+          {k.peran_invoiceku ? ' Akun invoiceku.test-nya tetap ada; hanya data karyawannya yang dihapus.' : ' Akun login staff/absen-nya ikut dihapus.'}
+          Bila hanya ingin menghentikan akses, gunakan <b>Nonaktifkan</b>.</p>
+      </div>
+      <div class="hapus-isi">
+        <label class="field">Ketik nama lengkap untuk konfirmasi<input name="konfirmasi" required autocomplete="off" placeholder={k.nama_lengkap}></label>
+        <button class="danger" name="action" value="hapus" data-tombol-hapus-karyawan>Hapus permanen</button>
+      </div>
+    </form>
+  )}
+</AdminLayout>
+<script is:inline>
+  // Dari tautan "Ubah" di daftar (#ubah): langsung buka form ubah.
+  if (location.hash === '#ubah') { var u = document.getElementById('ubah'); if (u) { u.open = true; u.scrollIntoView(); } }
+</script>
+<style>
+  .data-diri{display:grid;grid-template-columns:280px minmax(0,1fr);gap:18px;align-items:start}
+  .profil{padding:22px;display:grid;justify-items:center;text-align:center;gap:5px;position:sticky;top:90px}
+  .foto{width:104px;height:104px;border-radius:50%;background:var(--brand);color:var(--color-on-accent);display:grid;place-items:center;font-size:var(--text-xl);font-weight:var(--weight-semibold);overflow:hidden;margin-bottom:6px}
+  .foto img{width:100%;height:100%;object-fit:cover}
+  .profil .nama{font-size:var(--text-md);font-weight:var(--weight-semibold);color:var(--ink)}
+  .lencana-baris{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:6px}
+  .ringkas{width:100%;display:grid;grid-template-columns:auto 1fr;gap:8px 12px;margin:16px 0 0;padding-top:14px;border-top:1px solid var(--line);text-align:left;font-size:13px}
+  .ringkas dt{color:var(--muted)}.ringkas dd{margin:0;font-weight:var(--weight-semibold);color:var(--ink);text-align:right;overflow-wrap:anywhere}
+  .rincian{display:grid;gap:18px;min-width:0}
+  .baca .card-title{margin-bottom:14px}
+  .ubah{margin-top:18px;padding:16px 22px}
+  .ubah summary{cursor:pointer;font-size:var(--text-md);font-weight:var(--weight-semibold);list-style:none;color:var(--ink)}.ubah summary::-webkit-details-marker{display:none}
+  .ubah summary::before{content:'✎ ';color:var(--brand)}.ubah[open] summary{margin-bottom:14px}
+  .ubah .card{box-shadow:none;padding:0}
+  @media(max-width:900px){.data-diri{grid-template-columns:1fr}.profil{position:static}}
+  .baca{padding:20px 22px}
+  .zona-hapus{margin-top:18px;padding:20px 22px;display:grid;gap:14px;border:1px solid var(--red-soft)}
+  .zona-hapus .card-title{color:var(--red)}.zona-hapus p{margin:6px 0 0}
+  .hapus-isi{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}.hapus-isi .field{flex:1 1 260px}
+  .baca dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 22px;margin:0}
+  .baca dt{font-size:11px;font-weight:var(--weight-semibold);color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+  .baca dd{margin:4px 0 0;color:var(--ink);font-weight:600;overflow-wrap:anywhere}
+  @media(max-width:700px){.baca dl{grid-template-columns:1fr}}
+</style>

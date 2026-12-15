@@ -4,8 +4,8 @@ export const money = (value: number) => new Intl.NumberFormat('id-ID', { style: 
  * Rupiah yang jujur terhadap pecahan: desimal ditampilkan hanya bila ada.
  *
  * money() membulatkan ke rupiah utuh, dan itu benar untuk jumlah yang ditagih. Tetapi untuk
- * HARGA SATUAN pembulatan itu menipu: 1.000,33 × 3 tercetak sebagai "Rp 1.000 × 3"
- * sementara jumlahnya Rp 3.001 — pelanggan yang mengalikan sendiri menemukan selisih
+ * HARGA SATUAN pembulatan itu menipu: 673.500,33 × 3 tercetak sebagai "Rp 673.500 × 3"
+ * sementara jumlahnya Rp 2.020.501 — pelanggan yang mengalikan sendiri menemukan selisih
  * satu rupiah pada dokumen resmi dan wajar mempertanyakannya.
  */
 export const moneyPrecise = (value: number) => {
@@ -111,7 +111,7 @@ export const terbilangKalimat = (value: number) => {
  * ada: potongan terakhir yang masih mengandung huruf, dengan kode pos dibuang.
  *
  *   "Citrasun Garden, Semarang"            -> "Semarang"
- *   "Jl. Pemuda No. 12, Semarang 50132"    -> "Semarang"
+ *   "Jl. Contoh No. 1, Semarang 00000"    -> "Semarang"
  *   "Jakarta, Indonesia"                   -> "Jakarta"
  *
  * Nama negara pada potongan terakhir dilewati. Alamat yang ditutup "Indonesia" akan

@@ -1,0 +1,39 @@
+---
+import AppLayout from '../../layouts/AppLayout.astro';
+import ItemsEditor from '../../components/ItemsEditor.astro';
+import { currentUser } from '../../lib/auth';
+import { listCustomers, listProducts, isoDay } from '../../lib/db';
+import { money } from '../../lib/format';
+const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
+const customers = listCustomers(user.organization_id);
+const products = listProducts(user.organization_id);
+---
+<AppLayout title="Template berulang" user={user} current="recurring">
+  <div class="heading"><div><h1>Template invoice berulang</h1></div><a class="secondary" href="/recurring">Kembali</a></div>
+  {customers.length === 0 && <div class="notice" style="margin-bottom:16px">Belum ada pelanggan. <a class="link" href="/customers/new">Tambahkan pelanggan dulu</a>.</div>}
+  <form class="card form-card" method="post" action="/api/recurring">
+    <div class="form-grid">
+      <label class="field full">Nama template<input name="name" required placeholder="Contoh: Retainer bulanan PT Karya"></label>
+      <label class="field full">Pelanggan
+        <select name="customerId" required><option value="">Pilih pelanggan</option>{customers.map((c) => <option value={c.id}>{c.name}</option>)}</select>
+      </label>
+      <div class="field full">Item yang ditagihkan setiap siklus<ItemsEditor /></div>
+      <label class="field">Frekuensi
+        <select name="frequency" required>
+          <option value="monthly">Bulanan</option>
+          <option value="weekly">Mingguan</option>
+          <option value="quarterly">Tiga bulanan</option>
+          <option value="yearly">Tahunan</option>
+        </select>
+      </label>
+      <label class="field">Jadwal pertama<input name="nextRunAt" type="date" value={isoDay()} required></label>
+      <label class="field">Tempo pembayaran (hari)<input name="dueDays" type="number" min="0" max="365" value="14" required></label>
+      <label class="field">Perilaku saat dibuat
+        <span style="display:flex;align-items:center;gap:9px;min-height:43px"><input type="checkbox" name="autoSend" value="yes" checked> Langsung tandai terkirim</span>
+      </label>
+      <label class="field full">Catatan pada invoice<textarea name="notes" placeholder="Muncul di setiap invoice yang dihasilkan template ini."></textarea></label>
+    </div>
+    <div class="actions"><a class="secondary" href="/recurring">Batal</a><button class="primary">Aktifkan template</button></div>
+  </form>
+  <datalist id="products">{products.map((p) => <option value={p.name}>{p.description} — {money(p.unit_price)}</option>)}</datalist>
+</AppLayout>

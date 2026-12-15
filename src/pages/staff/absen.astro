@@ -1,0 +1,263 @@
+---
+import KartuPutusCuti from '../../components/KartuPutusCuti.astro';
+import LokasiAbsen from '../../components/LokasiAbsen.astro';
+import DaftarAbsenTanpaLokasi from '../../components/DaftarAbsenTanpaLokasi.astro';
+/**
+ * Menu Absen staff.invoiceku.test.
+ *   ?tab=saya  KARYAWAN: absen hari ini, absen 30 hari terakhir (lokasi + keterangan),
+ *              aktivitas harian, data izin/cuti miliknya.
+ *   ?tab=tim   SUPERUSER: sudah/belum absen, aktivitas tim, persetujuan izin/cuti, lokasi kantor
+ *              — hanya untuk perusahaannya sendiri.
+ * Akun yang karyawan sekaligus superuser melihat kedua tab. Super admin utama: papan lintas
+ * perusahaan (PantauAbsen).
+ */
+import PortalLayout from '../../layouts/PortalLayout.astro';
+import KartuAbsen from '../../components/KartuAbsen.astro';
+import PantauAbsen from '../../components/PantauAbsen.astro';
+import { penggunaPortal, superAdminPortal } from '../../lib/portal';
+import { bolehUbahData } from '../../lib/platform';
+import { hariIniWib, hariIniDi, tanggalPanjang, jamZona, zonaKaryawan, zonaPerusahaan, LABEL_ZONA } from '../../lib/karyawan';
+import {
+  absenSebulan, papanHariIni, izinSaya, izinPerusahaan, rekapCutiTahun, labelPengajuan, aktivitasHari, aktivitasSaya, daftarKantor,
+  LABEL_LOKASI, labelLokasiAbsen, petaTitik, LABEL_STATUS_IZIN, LABEL_JENIS_IZIN, RADIUS_BAWAAN, RADIUS_MIN, daftarPengajuanAbsen,
+} from '../../lib/staff';
+import { dateLong, dateTimeId } from '../../lib/format';
+import { listDivisi } from '../../lib/divisi';
+
+const sa = superAdminPortal(Astro.request);
+const p = sa ? null : penggunaPortal(Astro.request);
+if (!sa && !p) return Astro.redirect('/login');
+const q = Astro.url.searchParams;
+const tab = p ? (q.get('tab') === 'tim' && p.su ? 'tim' : q.get('tab') === 'saya' && p.k ? 'saya' : p.k ? 'saya' : 'tim') : 'tim';
+// "Hari ini" mengikuti zona: karyawan = zona kantornya; tab Tim = zona perusahaan (kantor pertama).
+const hariIni = tab === 'tim' && p?.su ? hariIniDi(zonaPerusahaan(p.su.org)) : p?.k ? hariIniDi(zonaKaryawan(p.k)) : hariIniWib();
+
+// Karyawan
+const k = p?.k || null;
+const absen = k && tab === 'saya' ? absenSebulan(k) : [];
+const aktHariIni = k && tab === 'saya' ? aktivitasHari(k.id, hariIni) : undefined;
+const aktTerakhir = k && tab === 'saya' ? aktivitasSaya(k.id, 5) : [];
+const cutiSaya = k && tab === 'saya' ? izinSaya(k.id) : [];
+
+// Superuser
+const su = p?.su || null;
+const tanggal = (() => { const t = q.get('tanggal') || ''; return /^\d{4}-\d{2}-\d{2}$/.test(t) && t <= hariIni ? t : hariIni; })();
+const papanSemua = su && tab === 'tim' ? papanHariIni(su.org, tanggal) : null;
+const divisiList = su && tab === 'tim' ? listDivisi(su.org) : [];
+const cari = (q.get('q') || '').trim().toLowerCase();
+const divisiPilih = q.get('divisi') || '';
+const cocok = (r: any) => (!cari || String(r.nama_lengkap).toLowerCase().includes(cari) || String(r.nama_panggilan || '').toLowerCase().includes(cari)) && (!divisiPilih || r.divisi_id === divisiPilih);
+const papan = papanSemua ? { ...papanSemua, sudah: papanSemua.sudah.filter(cocok), belum: papanSemua.belum.filter(cocok), izinCuti: papanSemua.izinCuti.filter(cocok) } : null;
+const rekapCuti = su && tab === 'tim' ? rekapCutiTahun(su.org).filter((r: any) => r.terpakai || r.lain.length) : [];
+const bisaIngatkan = tanggal === hariIni;
+const pengajuan = su && tab === 'tim' ? izinPerusahaan(su.org) : [];
+const absenTanpaLokasi = su && tab === 'tim' ? daftarPengajuanAbsen(su.org) : [];
+const kantor = su && tab === 'tim' ? daftarKantor(su.org) : [];
+
+const lokasi = (l?: string | null, kantor?: string | null) => labelLokasiAbsen(l, kantor) || '—';
+const rentang = (a: string, b: string) => (a === b ? dateLong(a) : `${dateLong(a)} – ${dateLong(b)}`);
+const KET: Record<string, string> = { hadir: 'Hadir', izin: 'Izin', cuti: 'Cuti', menikah: 'Cuti menikah', kedukaan: 'Cuti kedukaan', sakit: 'Sakit' };
+---
+<PortalLayout title="Absensi" sub={tab === "tim" ? "Monitoring kehadiran & cuti karyawan" : "Absen & aktivitas harian"} p={p} sa={sa} aktif={tab === "tim" && !sa ? "tim" : "absen"} lebar>
+  {sa ? <PantauAbsen bisaUbah={bolehUbahData(sa)} /> : <>
+    <h1>Absen</h1>
+    {p!.k && p!.su && <nav class="tab"><a href="/absen?tab=saya" class={tab === 'saya' ? 'aktif' : ''}>Absen saya</a><a href="/absen?tab=tim" class={tab === 'tim' ? 'aktif' : ''} data-tab-tim>Tim</a></nav>}
+
+    {tab === 'saya' && k && <>
+      <KartuAbsen k={k} kembali="/absen" />
+
+      <section class="kartu" data-absen-sebulan>
+        <h2>Absen 1 bulan terakhir</h2>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Tanggal</th><th>Masuk</th><th>Pulang</th><th>Lokasi</th><th>Keterangan</th></tr></thead>
+          <tbody>{absen.length ? absen.map((r) => (
+            <tr data-tanggal={r.tanggal}>
+              <td>{tanggalPanjang(r.tanggal)}</td><td>{r.masuk || '—'}</td><td>{r.pulang || '—'}</td>
+              <td>{r.keterangan === 'hadir' ? <LokasiAbsen lokasi={r.lokasiMasuk} kantor={r.kantorMasuk} lat={r.latMasuk} lng={r.lngMasuk} akurasiRendah={r.akurasiRendah} akurasi={r.akurasiMasuk} sumber={r.sumber} /> : '—'}</td>
+              <td><span class={`ket ${r.keterangan}`} data-keterangan={r.keterangan}>{KET[r.keterangan]}</span>{r.sumber === 'admin' && <span class="muted kecil"> · dikoreksi</span>}</td>
+            </tr>
+          )) : <tr><td colspan="5" class="empty">Belum ada absen dalam 30 hari terakhir.</td></tr>}</tbody>
+        </table></div>
+      </section>
+
+      <form class="kartu" method="post" action="/api/aktivitas" data-form-pintar data-form-aktivitas>
+        <div class="kepala"><h2>Aktivitas hari ini</h2><a class="link" href="/aktivitas">Tanggal lain</a></div>
+        <input type="hidden" name="tanggal" value={hariIni}><input type="hidden" name="kembali" value="/absen">
+        <label class="field">Apa yang Anda kerjakan hari ini? <textarea name="isi" required maxlength="3000" placeholder="mis. Instalasi jaringan di pelanggan A, perbaikan router kantor B">{aktHariIni?.isi || ''}</textarea></label>
+        <div class="aksi"><button class="tombol">{aktHariIni ? 'Simpan perubahan' : 'Simpan aktivitas'}</button></div>
+        {aktTerakhir.filter((a) => a.tanggal !== hariIni).length > 0 && <details class="lalu"><summary class="link">Aktivitas sebelumnya</summary>
+          <ul class="daftar">{aktTerakhir.filter((a) => a.tanggal !== hariIni).map((a) => <li><div><b>{tanggalPanjang(a.tanggal)}</b><p class="isi-teks">{a.isi}</p></div><a class="link" href={`/aktivitas?tanggal=${a.tanggal}`}>Ubah</a></li>)}</ul>
+        </details>}
+      </form>
+
+      <section class="kartu" id="cuti" data-cuti-saya>
+        <div class="kepala"><h2>Data cuti &amp; izin</h2><a class="tombol kecil" href="/izin">Ajukan</a></div>
+        {cutiSaya.length ? <ul class="daftar">{cutiSaya.map((i) => (
+          <li data-izin={i.id}>
+            <div><b>{labelPengajuan(i)}</b> · {rentang(i.mulai, i.selesai)}
+              <div class="muted kecil">{i.alasan}</div>
+              {i.catatan_putusan && <div class="kecil">Catatan: {i.catatan_putusan}</div>}
+              {i.lampiran_berkas && <a class="link" href={`/api/izin/lampiran?id=${i.id}`} target="_blank" rel="noopener">Lampiran</a>}
+            </div>
+            <div class="kanan"><span class={`status ${i.status}`} data-status-izin={i.status}>{LABEL_STATUS_IZIN[i.status]}</span>
+              {i.status === 'menunggu' && <form method="post" action="/api/izin/batal"><input type="hidden" name="id" value={i.id}><button class="link tombol-teks" onclick="return confirm('Batalkan pengajuan ini?')">Batalkan</button></form>}
+            </div>
+          </li>
+        ))}</ul> : <p class="muted kecil" style="margin:0">Belum ada pengajuan izin atau cuti.</p>}
+      </section>
+    </>}
+
+    {tab === 'tim' && su && papan && <>
+      <form method="get" class="saring" data-saring-tim><input type="hidden" name="tab" value="tim">
+        <input type="search" name="q" value={q.get('q') || ''} placeholder="Cari nama karyawan…" style="min-width:220px">
+        {divisiList.length > 0 && <select name="divisi"><option value="">Semua divisi</option>{divisiList.map((d) => <option value={d.id} selected={d.id === divisiPilih}>{d.nama}</option>)}</select>}
+        <input type="date" name="tanggal" value={tanggal} max={hariIni}><button class="secondary">Tampilkan</button>{(tanggal !== hariIni || cari || divisiPilih) && <a class="secondary" href="/absen?tab=tim">Reset</a>}</form>
+      <p class="sub">{tanggalPanjang(tanggal)} · {su.namaPerusahaan}</p>
+
+      <div class="tiga">
+        <section class="kartu" data-sudah-absen>
+          <h2>Sudah absen <span class="hitung">{papan.sudah.length}</span></h2>
+          {papan.sudah.length ? <ul class="daftar">{papan.sudah.map((r) => (
+            <li data-karyawan={r.id}><div><b>{r.nama_lengkap}</b><div class="muted kecil">{[r.jabatan, r.divisi_nama].filter(Boolean).join(' · ')}</div></div>
+              <div class="kanan kecil" data-jam-zona>{jamZona(r.masuk_at, r.zona)}{r.pulang_at ? ` – ${jamZona(r.pulang_at, r.zona)}` : ''}
+                <div><LokasiAbsen lokasi={r.masuk_lokasi} kantor={r.masuk_kantor} lat={r.masuk_lat} lng={r.masuk_lng} akurasiRendah={r.masuk_akurasi_rendah} akurasi={r.masuk_akurasi} sumber={r.sumber} kecil /></div></div></li>
+          ))}</ul> : <p class="muted kecil">Belum ada.</p>}
+        </section>
+        <section class="kartu" data-belum-absen>
+          <h2>Belum absen <span class="hitung oranye">{papan.belum.length}</span></h2>
+          {papan.belum.length ? <ul class="daftar">{papan.belum.map((r) => <li data-karyawan={r.id}><div><b>{r.nama_lengkap}</b><div class="muted kecil">{[r.jabatan, r.divisi_nama].filter(Boolean).join(' · ')}</div></div>
+            {bisaIngatkan && <form method="post" action="/api/ingatkan" style="margin:0"><input type="hidden" name="id" value={r.id}><input type="hidden" name="kembali" value="/absen?tab=tim">
+              <button class="tombol kedua kecil" disabled={!r.no_hp || (r.diingatkan_at && Date.now() - Date.parse(r.diingatkan_at) < 3600000)} title={!r.no_hp ? 'Belum ada No. HP' : r.diingatkan_at ? `Terakhir diingatkan ${dateTimeId(r.diingatkan_at)}` : 'Kirim pengingat WhatsApp'} data-ingatkan={r.id}>{r.diingatkan_at && Date.now() - Date.parse(r.diingatkan_at) < 3600000 ? 'Diingatkan' : 'Ingatkan'}</button></form>}
+          </li>)}</ul> : <p class="muted kecil">Semua sudah absen.</p>}
+          {papan.izinCuti.length > 0 && <>
+            <h2 style="margin-top:14px">Izin / cuti <span class="hitung">{papan.izinCuti.length}</span></h2>
+            <ul class="daftar">{papan.izinCuti.map((r) => <li data-karyawan={r.id}><div><b>{r.nama_lengkap}</b></div><span class="ket izin">{LABEL_JENIS_IZIN[r.jenis]}</span></li>)}</ul>
+          </>}
+        </section>
+      </div>
+
+      <section class="kartu" data-aktivitas-tim>
+        <h2>Aktivitas {tanggal === hariIni ? 'hari ini' : 'tanggal ini'} <span class="hitung">{papan.aktivitasSudah.length}/{papan.aktivitasSudah.length + papan.aktivitasBelum.length}</span></h2>
+        {papan.aktivitasSudah.length ? <ul class="daftar">{papan.aktivitasSudah.map((r) => <li data-aktivitas={r.id}><div><b>{r.nama_lengkap}</b><p class="isi-teks">{r.aktivitas}</p></div></li>)}</ul> : <p class="muted kecil">Belum ada yang mengisi aktivitas.</p>}
+        {papan.aktivitasBelum.length > 0 && <p class="muted kecil" style="margin:10px 0 0" data-aktivitas-belum><b>Belum mengisi:</b> {papan.aktivitasBelum.map((r) => r.nama_lengkap).join(', ')}</p>}
+      </section>
+
+      <DaftarAbsenTanpaLokasi daftar={absenTanpaLokasi} action="/api/absen/putus" kembali="/absen?tab=tim#absen-tanpa-lokasi" tombolSetuju="primary" tombolTolak="danger" />
+
+      <section class="kartu" id="pengajuan" data-pengajuan-izin>
+        <h2>Pengajuan cuti <span class="hitung oranye">{pengajuan.filter((i) => i.status === 'menunggu').length} menunggu</span></h2>
+        {pengajuan.length ? <div data-daftar-pengajuan>{pengajuan.map((i) => <KartuPutusCuti iz={i} action="/api/izin/putus" kembali="/absen?tab=tim#pengajuan" kelasSetuju="tombol" kelasTolak="tombol bahaya" />)}</div> : <p class="muted kecil">Belum ada pengajuan.</p>}
+      </section>
+
+      <section class="kartu" id="cuti-tim" data-rekap-cuti-tim>
+        <h2>Data cuti / sakit <span class="muted kecil" style="font-weight:600">· akumulasi tahun berjalan</span></h2>
+        {rekapCuti.length ? <div class="table-wrap"><table class="table" style="min-width:520px">
+          <thead><tr><th>Nama</th><th>Divisi</th><th class="angka">Cuti tahunan</th><th class="angka">Sisa</th><th>Cuti lain &amp; sakit</th></tr></thead>
+          <tbody>{rekapCuti.map((r: any) => <tr data-rekap-cuti={r.id}><td><b>{r.nama_lengkap}</b></td><td>{r.divisi_nama || '—'}</td><td class="angka">{r.terpakai} / {r.kuota} hari</td><td class="angka">{r.sisa} hari</td><td class="kecil">{r.lain.length ? r.lain.map((x: any) => `${x.label} ${x.terpakai} hari`).join(' · ') : '–'}</td></tr>)}</tbody>
+        </table></div> : <p class="muted kecil" style="margin:0">Belum ada cuti, cuti menikah, kedukaan, atau sakit yang disetujui tahun ini.</p>}
+      </section>
+
+      <section class="kartu" id="kantor" data-lokasi-kantor>
+        <h2>Lokasi kantor <span class="hitung">{kantor.length}</span></h2>
+        <p class="muted kecil" style="margin:0 0 12px">Absen di dalam radius <b>salah satu</b> kantor berlabel <b>nama kantor itu</b> (radius bertumpuk: kantor terdekat), di luar semuanya <b>Lapangan</b> beserta tautan peta. Keduanya tetap diterima. Zona jam absen mengikuti koordinat absen: Kalimantan Timur, Bali, Sulawesi = WITA; Jawa, Sumatra = WIB; Maluku, Papua = WIT.{!kantor.length && ' Belum ada kantor — label belum bisa ditentukan.'}</p>
+        {kantor.length > 0 && <ul class="daftar">{kantor.map((k) => (
+          <li data-kantor={k.id}>
+            <div><b>{k.nama}</b><div class="muted kecil">{k.lat}, {k.lng} · radius {k.radius} m · <b data-zona-kantor>{LABEL_ZONA[k.zona] || k.zona}</b></div>
+              <a class="link" href={`https://www.google.com/maps?q=${k.lat},${k.lng}`} target="_blank" rel="noopener">Lihat di peta</a></div>
+            <form method="post" action="/api/kantor"><input type="hidden" name="id" value={k.id}><input type="hidden" name="kembali" value="/absen?tab=tim#kantor"><button class="link tombol-teks" name="action" value="hapus" onclick={`return confirm('Hapus lokasi ${k.nama}?')`}>Hapus</button></form>
+            <details class="ubah-kantor" data-ubah-kantor={k.id}><summary class="link">Ubah</summary>
+              <form method="post" action="/api/kantor" data-form-pintar>
+                <input type="hidden" name="id" value={k.id}><input type="hidden" name="kembali" value="/absen?tab=tim#kantor">
+                <div class="grid">
+                  <label class="field">Nama kantor<input name="nama" required maxlength="80" value={k.nama}></label>
+                  <label class="field">Radius (meter)<input name="radius" type="number" inputmode="numeric" min={RADIUS_MIN} max="5000" required value={k.radius}><small class="muted">Minimal {RADIUS_MIN} meter.</small></label>
+                  <label class="field">Lintang (latitude)<input name="lat" inputmode="decimal" required value={k.lat} data-isian-lat><small class="muted">-90 sampai 90. Indonesia: sekitar -11 s.d. 6.</small></label>
+                  <label class="field">Bujur (longitude)<input name="lng" inputmode="decimal" required value={k.lng} data-isian-lng><small class="muted">-180 sampai 180. Indonesia: sekitar 95 s.d. 141.</small></label>
+                  <label class="field">Zona waktu<select name="zona">{Object.entries(LABEL_ZONA).map(([z, l]) => <option value={z} selected={k.zona === z}>{l}</option>)}</select></label>
+                </div>
+                <div class="aksi"><button type="button" class="tombol kedua kecil" data-pakai-lokasi>Ambil dari lokasi saya sekarang</button><button class="tombol kecil" name="action" value="ubah">Simpan perubahan</button></div>
+                <p class="muted kecil" data-pesan-lokasi hidden></p>
+              </form>
+            </details>
+          </li>
+        ))}</ul>}
+        <form method="post" action="/api/kantor" data-form-pintar data-form-kantor class="tambah-kantor">
+          <h3>Tambah kantor</h3>
+          <input type="hidden" name="kembali" value="/absen?tab=tim#kantor">
+          <div class="grid">
+            <label class="field"><span>Nama kantor <span class="wajib">*</span></span><input name="nama" required maxlength="80" placeholder="mis. Kantor Pusat"></label>
+            <label class="field"><span>Radius (meter) <span class="wajib">*</span></span><input name="radius" type="number" inputmode="numeric" min={RADIUS_MIN} max="5000" required value={RADIUS_BAWAAN}><small class="muted">Minimal {RADIUS_MIN} meter. Bawaan {RADIUS_BAWAAN} m.</small></label>
+            <label class="field"><span>Lintang (latitude) <span class="wajib">*</span></span><input name="lat" inputmode="decimal" required placeholder="-0.230520" data-isian-lat>
+              <small class="muted">Angka desimal -90 sampai 90; minus = selatan khatulistiwa. Contoh Kalimantan Timur: -0.230520</small></label>
+            <label class="field"><span>Bujur (longitude) <span class="wajib">*</span></span><input name="lng" inputmode="decimal" required placeholder="115.799805" data-isian-lng>
+              <small class="muted">Angka desimal -180 sampai 180. Contoh Kalimantan Timur: 115.799805</small></label>
+            <label class="field">Zona waktu<select name="zona"><option value="">Otomatis dari bujur</option><option value="Asia/Jakarta">WIB</option><option value="Asia/Makassar">WITA</option><option value="Asia/Jayapura">WIT</option></select></label>
+            <label class="field penuh">Tempel dari Google Maps <span class="muted">(opsional)</span><input placeholder={'-7.780893, 110.447368  atau  link Google Maps'} data-tempel-koordinat>
+              <small class="muted">Di Google Maps: tekan lama titik kantor → salin angka "-0.2305, 115.7998" → tempel di sini; lintang &amp; bujur terisi sendiri. Urutannya selalu lintang dulu, lalu bujur.</small></label>
+          </div>
+          <div class="aksi"><button type="button" class="tombol kedua" data-pakai-lokasi>Ambil dari lokasi saya sekarang</button><button class="tombol" name="action" value="tambah">Tambah kantor</button></div>
+          <p class="muted kecil" data-pesan-lokasi hidden></p>
+        </form>
+      </section>
+    </>}
+  </>}
+</PortalLayout>
+<style>
+  .kepala{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}.kepala h2{margin:0}
+  .daftar{list-style:none;margin:0;padding:0}
+  .daftar li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
+  .daftar li:first-child{border-top:0}
+  .kanan{display:grid;justify-items:end;gap:6px;text-align:right;flex:none}.kanan form{margin:0}
+  .status{font-size:11px;font-weight:var(--weight-semibold);padding:3px 9px;border-radius:99px;background:var(--orange-soft);color:var(--orange);white-space:nowrap}
+  .status.disetujui{background:var(--green-soft);color:var(--green)}.status.ditolak{background:var(--red-soft);color:var(--red)}
+  .lok{display:inline-block;font-size:11px;font-weight:var(--weight-semibold);padding:2px 8px;border-radius:99px;background:var(--brand-soft);color:var(--brand)}.lok.lapangan{background:var(--orange-soft);color:var(--orange)}
+  .ket{font-size:11px;font-weight:var(--weight-semibold);padding:2px 8px;border-radius:99px;background:var(--green-soft);color:var(--green)}.ket.izin,.ket.cuti{background:var(--brand-soft);color:var(--brand)}
+  .isi-teks{margin:4px 0 0;white-space:pre-line;line-height:1.5;color:var(--ink-2)}
+  .hitung{font-size:var(--text-xs);font-weight:var(--weight-medium);padding:2px 8px;border-radius:99px;background:var(--green-soft);color:var(--green);margin-left:6px;vertical-align:middle}.hitung.oranye{background:var(--orange-soft);color:var(--orange)}
+  .tiga{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .putus{display:grid;gap:6px;min-width:220px;flex:none}.putus input{min-height:36px;border:1px solid var(--line);border-radius:9px;padding:0 10px;background:var(--surface);color:var(--ink)}
+  .putus-tombol{display:flex;gap:6px;justify-content:flex-end}
+  .tombol-teks{border:0;background:none;padding:0;cursor:pointer;font:inherit;color:var(--red)}
+  .lalu{margin-top:12px}.lalu summary{cursor:pointer}
+  .ubah-kantor{flex-basis:100%}.ubah-kantor summary{cursor:pointer;list-style:none;margin:4px 0}.ubah-kantor form{margin-top:8px}
+  .tambah-kantor{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}.tambah-kantor h3{font-size:var(--text-sm);font-weight:var(--weight-semibold);margin:0 0 10px}
+  .wajib{color:var(--red)}
+  .kartu textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface);color:var(--ink)}
+  @media(max-width:760px){.tiga{grid-template-columns:1fr}.daftar li{flex-wrap:wrap}.putus{min-width:0;width:100%}}
+</style>
+<script is:inline>
+  (function () {
+    // "Ambil dari lokasi saya sekarang": isi lintang & bujur dari GPS admin yang sedang di kantor itu.
+    document.querySelectorAll('[data-pakai-lokasi]').forEach(function (tombol) {
+      var form = tombol.form, pesan = form.querySelector('[data-pesan-lokasi]');
+      var tulis = function (t) { pesan.hidden = false; pesan.textContent = t; };
+      tombol.addEventListener('click', function () {
+        if (!window.isSecureContext) return tulis('Halaman ini tidak dibuka lewat HTTPS, jadi lokasi tidak bisa dibaca. Buka https://staff.invoiceku.test.');
+        if (!navigator.geolocation) return tulis('Peramban ini tidak mendukung pembacaan lokasi.');
+        tulis('Membaca lokasi… (paling lama 15 detik)'); tombol.disabled = true;
+        var selesai = false;
+        var jaga = setTimeout(function () { if (!selesai) { selesai = true; tombol.disabled = false; tulis('Waktu habis — lokasi tidak terbaca dalam 15 detik. Pastikan GPS menyala, lalu coba lagi.'); } }, 16000);
+        navigator.geolocation.getCurrentPosition(function (pos) {
+          clearTimeout(jaga); selesai = true; tombol.disabled = false;
+          form.querySelector('[data-isian-lat]').value = pos.coords.latitude.toFixed(6);
+          form.querySelector('[data-isian-lng]').value = pos.coords.longitude.toFixed(6);
+          var ak = Math.round(pos.coords.accuracy);
+          tulis('Koordinat terisi (akurasi ±' + ak + ' m).' + (ak > 50 ? ' Akurasi kurang baik — sebaiknya ulangi di luar ruangan sampai di bawah 50 m.' : '') + ' Periksa lalu simpan.');
+        }, function (e) {
+          if (selesai) return;
+          clearTimeout(jaga); selesai = true; tombol.disabled = false;
+          tulis(e.code === 1 ? 'Izin lokasi ditolak. Izinkan lokasi untuk situs ini di pengaturan peramban.' : e.code === 3 ? 'Waktu habis — lokasi tidak terbaca dalam 15 detik.' : 'Lokasi tidak tersedia. Nyalakan GPS/layanan lokasi.');
+        }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+      });
+    });
+    // Tempel "lat, lng" atau link Google Maps → isi kedua kolom.
+    document.querySelectorAll('[data-tempel-koordinat]').forEach(function (isian) {
+      isian.addEventListener('input', function () {
+        var m = isian.value.match(/(-?\d{1,3}[.,]\d+)\s*,\s*(-?\d{1,3}[.,]\d+)/) || isian.value.match(/@(-?\d{1,3}\.\d+),(-?\d{1,3}\.\d+)/);
+        if (!m) return;
+        isian.form.querySelector('[data-isian-lat]').value = m[1].replace(',', '.');
+        isian.form.querySelector('[data-isian-lng]').value = m[2].replace(',', '.');
+      });
+    });
+  })();
+</script>

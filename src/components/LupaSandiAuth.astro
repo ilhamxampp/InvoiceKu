@@ -1,0 +1,34 @@
+---
+/**
+ * Isi halaman "Lupa kata sandi" untuk invoiceku.test dan dashboard /admin (AuthLayout).
+ * Langkah 1: email + No. HP. Langkah 2 (ada token `t` yang berlaku): kata sandi baru 2x.
+ */
+interface Props { api: string; login: string; t: string | null }
+const { api, login, t } = Astro.props;
+const error = Astro.url.searchParams.get('error');
+---
+<h1>Lupa kata sandi</h1>
+{t ? (
+  <>
+    <p>Data cocok. Tulis kata sandi baru Anda — setelah disimpan, kata sandinya juga dikirim ke WhatsApp Anda.</p>
+    {error && <div class="error">{error}</div>}
+    <form method="post" action={api} data-lupa-sandi-baru>
+      <input type="hidden" name="action" value="simpan">
+      <input type="hidden" name="t" value={t}>
+      <label class="field">Kata sandi baru (min. 8 karakter)<input name="password" type="password" minlength="8" autocomplete="new-password" required autofocus></label>
+      <label class="field">Ulangi kata sandi baru<input name="ulang" type="password" minlength="8" autocomplete="new-password" required></label>
+      <button class="primary">Simpan kata sandi baru</button>
+    </form>
+  </>
+) : (
+  <>
+    <p>Masukkan email dan No. HP (WhatsApp) yang terdaftar di akun Anda.</p>
+    {error && <div class="error">{error}</div>}
+    <form method="post" action={api} data-lupa-sandi-cek>
+      <label class="field">Email<input name="email" type="email" required autocomplete="username" autofocus></label>
+      <label class="field">No. HP (WhatsApp)<input name="noHp" inputmode="tel" required autocomplete="tel" placeholder="08xxxxxxxxxx"></label>
+      <button class="primary">Lanjut</button>
+    </form>
+  </>
+)}
+<p style="margin:18px 0 0;text-align:center"><a href={login} style="color:var(--color-accent);font-weight:var(--weight-semibold)">← Kembali ke halaman masuk</a></p>

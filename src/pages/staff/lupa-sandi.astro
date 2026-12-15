@@ -1,0 +1,37 @@
+---
+/** Lupa kata sandi: email + No. HP → tulis kata sandi baru → dikirim ke WhatsApp (lib/lupaSandi). */
+import PortalLayout from '../../layouts/PortalLayout.astro';
+import { penggunaPortal } from '../../lib/portal';
+import { tiketBerlaku, PESAN_KEDALUWARSA } from '../../lib/lupaSandi';
+if (penggunaPortal(Astro.request)) return Astro.redirect('/');
+Astro.response.headers.set('Cache-Control', 'no-store');
+const t = Astro.url.searchParams.get('t');
+if (t && !tiketBerlaku('akun', t)) return Astro.redirect(`/lupa-sandi?error=${encodeURIComponent(PESAN_KEDALUWARSA)}`);
+---
+<PortalLayout title="Lupa kata sandi">
+  <div class="kartu" data-lupa-sandi>
+    <h1>Lupa kata sandi</h1>
+    {t ? (
+      <>
+        <p class="sub kecil">Data cocok. Tulis kata sandi baru Anda — setelah disimpan, kata sandinya juga dikirim ke WhatsApp Anda.</p>
+        <form method="post" action="/api/lupa-sandi" style="display:grid;gap:12px" data-lupa-sandi-baru>
+          <input type="hidden" name="action" value="simpan">
+          <input type="hidden" name="t" value={t}>
+          <label class="field">Kata sandi baru (min. 8 karakter)<input name="password" type="password" minlength="8" autocomplete="new-password" required autofocus></label>
+          <label class="field">Ulangi kata sandi baru<input name="ulang" type="password" minlength="8" autocomplete="new-password" required></label>
+          <button class="tombol">Simpan kata sandi baru</button>
+        </form>
+      </>
+    ) : (
+      <>
+        <p class="sub kecil">Masukkan email dan No. HP (WhatsApp) yang terdaftar di akun Anda.</p>
+        <form method="post" action="/api/lupa-sandi" style="display:grid;gap:12px" data-lupa-sandi-cek>
+          <label class="field">Email<input name="email" type="email" autocomplete="username" required autofocus></label>
+          <label class="field">No. HP (WhatsApp)<input name="noHp" inputmode="tel" autocomplete="tel" required placeholder="08xxxxxxxxxx"></label>
+          <button class="tombol">Lanjut</button>
+        </form>
+      </>
+    )}
+    <p class="kecil" style="margin:14px 0 0;text-align:center"><a href="/login">← Kembali ke halaman masuk</a></p>
+  </div>
+</PortalLayout>

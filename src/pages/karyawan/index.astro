@@ -1,0 +1,55 @@
+---
+import LokasiAbsen from '../../components/LokasiAbsen.astro';
+import AppLayout from '../../layouts/AppLayout.astro';
+import TabKaryawan from '../../components/TabKaryawan.astro';
+import { currentUser } from '../../lib/auth';
+import { boleh, LABEL_PERAN } from '../../lib/akses';
+import { listKaryawan, absensiHari, jamWib, hariIniDi, zonaKaryawan, zonaSah, LABEL_ZONA } from '../../lib/karyawan';
+import { alamatPortal } from '../../lib/portal';
+import { labelLokasiAbsen } from '../../lib/staff';
+import { money } from '../../lib/format';
+import CariLangsung from '../../components/CariLangsung.astro';
+import Sorot from '../../components/Sorot.astro';
+
+const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
+if (!boleh(user, 'karyawan.kelola')) return Astro.redirect('/?error=' + encodeURIComponent('Anda tidak punya hak mengelola karyawan'));
+const cari = (Astro.url.searchParams.get('q') || '').trim().slice(0, 80);
+// Pencarian di server atas SELURUH karyawan perusahaan (bukan hanya baris yang tampil).
+const daftar = listKaryawan(user.organization_id, cari);
+const aktif = listKaryawan(user.organization_id).filter((k) => !k.nonaktif_at);
+---
+<AppLayout title="Karyawan" user={user} current="karyawan">
+  <div class="heading">
+    <div><h1>Karyawan</h1><p>{aktif.length} aktif · portal karyawan <b>{alamatPortal('staff').replace(/^https?:\/\//, '')}</b> · absensi <b>{alamatPortal('absen').replace(/^https?:\/\//, '')}</b></p></div>
+    <a class="primary" href="/karyawan/baru" data-tambah-karyawan>＋ Tambah karyawan</a>
+  </div>
+  <TabKaryawan aktif="daftar" />
+  <form method="get" class="saring-karyawan" role="search" data-cari-karyawan>
+    <CariLangsung cari={cari} placeholder="Cari nama, jabatan, email, No. HP, ID karyawan" />
+    <noscript><button class="secondary">Cari</button></noscript>
+  </form>
+  <p class="muted jumlah-cari" data-jumlah-cari>{cari ? <><b>{daftar.length}</b> karyawan cocok dengan "<b>{cari}</b>"</> : ''}</p>
+  <div class="card" style="margin-top:4px">
+    <div class="table-wrap"><table class="table" data-daftar-karyawan>
+      <thead><tr><th class="no">No</th><th>Nama</th><th>Jabatan</th><th>Kontak</th><th class="angka">Gaji</th><th>Akses invoiceku.test</th><th>Hari ini</th><th></th></tr></thead>
+      <tbody data-hasil-cari>{daftar.length ? daftar.map((k, i) => {
+        const h = k.nonaktif_at ? undefined : absensiHari(k.id, hariIniDi(zonaKaryawan(k)));
+        return (
+          <tr data-karyawan={k.id}>
+            <td class="no" data-no-urut>{i + 1}</td>
+            <td><b><Sorot teks={k.nama_lengkap} cari={cari} /></b>{k.nama_panggilan && <span class="muted"> (<Sorot teks={k.nama_panggilan} cari={cari} />)</span>}{k.kode && <div class="muted" style="font-size:11px"><Sorot teks={k.kode} cari={cari} /></div>}{k.nonaktif_at && <span class="badge cancelled" style="margin-left:6px">Nonaktif</span>}</td>
+            <td>{k.jabatan ? <Sorot teks={k.jabatan} cari={cari} /> : <span class="muted">—</span>}</td>
+            <td><Sorot teks={k.email} cari={cari} /><div class="muted" style="font-size:11px"><Sorot teks={k.no_hp || ''} cari={cari} /></div></td>
+            <td class="angka">{money(k.gaji)}</td>
+            <td>{k.peran_invoiceku ? <span class="badge paid">Ya · {LABEL_PERAN[k.peran_invoiceku] || k.peran_invoiceku}</span> : <span class="badge draft">Tidak</span>}</td>
+            <td>{h?.masuk_at ? `${jamWib(h.masuk_at, h.zona ?? null)}${h.pulang_at ? `–${jamWib(h.pulang_at, h.zona ?? null)}` : ''} ${LABEL_ZONA[zonaSah(h.zona)]}` : <span class="muted">—</span>}{h?.masuk_at && <div data-lokasi-absen><LokasiAbsen lokasi={h?.masuk_lokasi} kantor={h?.masuk_kantor} lat={h?.masuk_lat} lng={h?.masuk_lng} kecil /></div>}</td>
+            <td style="text-align:right;white-space:nowrap"><a class="link" href={`/karyawan/${k.id}`}>Ubah</a> · <a class="link" href={`/karyawan/${k.id}/absensi`}>Absensi</a></td>
+          </tr>
+        );
+      }) : <tr><td colspan="8">{cari
+        ? <div class="kosong-cari" data-kosong-cari><b>Tidak ada karyawan yang cocok dengan "{cari}"</b><span>Pencarian mencakup nama, jabatan, email, No. HP, dan ID karyawan.</span><a class="link" href="/karyawan">Kosongkan pencarian</a></div>
+        : <div class="empty">Belum ada karyawan. <a class="link" href="/karyawan/baru">Tambah yang pertama</a></div>}</td></tr>}</tbody>
+    </table></div>
+  </div>
+</AppLayout>
+<style>.saring-karyawan{display:flex;gap:8px;margin:4px 0 6px}.jumlah-cari{margin:0 0 8px;font-size:12.5px;min-height:1em}.no{width:44px;text-align:center;color:var(--muted);font-weight:var(--weight-semibold);font-variant-numeric:tabular-nums}.angka{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}</style>

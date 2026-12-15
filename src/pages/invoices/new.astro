@@ -5,9 +5,11 @@ import KeteranganInvoice from '../../components/KeteranganInvoice.astro';
 import PenerimaBaru from '../../components/PenerimaBaru.astro';
 import KirimSekali from '../../components/KirimSekali.astro';
 import { currentUser } from '../../lib/auth';
-import { listCustomers, addDays, isoDay, getOrganization, previewNumber, listBankAccounts } from '../../lib/db';
+import { listCustomers, listProducts, addDays, isoDay, getOrganization, previewNumber, listBankAccounts } from '../../lib/db';
+import { money } from '../../lib/format';
 const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
 const customers = listCustomers(user.organization_id);
+const products = listProducts(user.organization_id);
 const preselect = Astro.url.searchParams.get('customer') || '';
 // Tempo bawaan mengikuti pengaturan bisnis yang sedang aktif.
 const tempo = Number(getOrganization(user.organization_id)?.payment_terms ?? 14) || 14;
@@ -34,7 +36,7 @@ const bolehPpn = bisnis?.tax_status !== 'non_pkp';
         <small class="bantu">Tanggal yang tercetak pada dokumen. Boleh mundur bila invoice dibuat belakangan.</small>
       </label>
       <label class="field">Lokasi <span class="muted">(opsional)</span>
-        <input name="lokasi" maxlength="60" value={(bisnis as any)?.lokasi_bawaan || ''} placeholder="mis. Sleman" data-lokasi>
+        <input name="lokasi" maxlength="60" value={(bisnis as any)?.lokasi_bawaan || ''} placeholder="mis. Muara Wahau" data-lokasi>
         <small class="bantu">Tercetak di antara tanggal tagihan dan jatuh tempo. Kosongkan bila tidak perlu.</small>
       </label>
       <label class="field">Jatuh tempo
@@ -65,6 +67,7 @@ const bolehPpn = bisnis?.tax_status !== 'non_pkp';
     </div>
     <div class="actions"><a class="secondary" href="/invoices">Batal</a><button class="primary">Simpan invoice</button></div>
   </form>
+  <datalist id="products">{products.map((p) => <option value={p.name}>{p.description} — {money(p.unit_price)}</option>)}</datalist>
 </AppLayout>
 
 <script is:inline define:vars={{ tempo }}>

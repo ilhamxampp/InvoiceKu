@@ -1,0 +1,140 @@
+---
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { pilihanPerusahaan } from '../../../lib/platform';
+import { listKaryawanSemua } from '../../../lib/karyawan';
+import { LABEL_PERAN } from '../../../lib/akses';
+import CariLangsung from '../../../components/CariLangsung.astro';
+import Sorot from '../../../components/Sorot.astro';
+
+const admin = (Astro.locals as any).superAdmin;
+if (!admin) return Astro.redirect('/admin/login');
+// Semua tingkatan boleh MENAMBAH karyawan; mengubah hanya utama & super admin (Owner melihat).
+const perusahaan = pilihanPerusahaan();
+const org = perusahaan.some((p) => p.id === Astro.url.searchParams.get('org')) ? Astro.url.searchParams.get('org') : null;
+const cari = (Astro.url.searchParams.get('q') || '').trim().slice(0, 80);
+const daftar = listKaryawanSemua(org, cari);
+const bisaNonaktif = Boolean(admin);
+// Alamat daftar ini (filter & pencarian) — dibawa ke halaman edit supaya setelah simpan kembali ke sini.
+const alamatDaftar = `/admin/karyawan${Astro.url.search}`;
+---
+<AdminLayout title="Karyawan & absensi" admin={admin} current="karyawan">
+  <div class="heading">
+    <div><h1>Karyawan &amp; absensi</h1><p><span data-jumlah-cari>{cari ? <><b>{daftar.length}</b> karyawan cocok dengan "<b>{cari}</b>"</> : <>{daftar.length} karyawan</>} {org ? `di ${perusahaan.find((p) => p.id === org)?.name}` : 'di seluruh perusahaan'}</span> · login di staff.invoiceku.test</p></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <a class="secondary" href={`/admin/absensi${org ? `?org=${org}` : ''}`}>Rekap absensi</a>
+      {<a class="primary" href={`/admin/karyawan/baru${org ? `?org=${org}` : ''}`} data-admin-tambah-karyawan>＋ Tambah karyawan</a>}
+    </div>
+  </div>
+  <form method="get" class="saring" role="search" data-cari-karyawan>
+    <CariLangsung cari={cari} placeholder="Cari nama, jabatan, email, No. HP, ID karyawan, perusahaan" />
+    <select name="org" onchange="this.form.submit()"><option value="">Semua perusahaan</option>{perusahaan.map((p) => <option value={p.id} selected={p.id === org}title={p.name}>{p.pendek}</option>)}</select>
+    <noscript><button class="secondary">Cari</button></noscript>
+    {(cari || org) && <a class="secondary" href="/admin/karyawan">Reset</a>}
+  </form>
+  <section class="card">
+    <div class="table-wrap"><table class="table" style="min-width:900px" data-admin-daftar-karyawan>
+      <thead><tr><th class="no">No</th><th>Nama</th><th>Perusahaan</th><th>Jabatan</th><th>Email</th><th>Akses invoiceku.test</th><th></th></tr></thead>
+      <tbody data-hasil-cari>{daftar.length ? daftar.map((k, i) => (
+        <tr data-karyawan={k.id} class="bisa-klik" tabindex="0" data-pop-nama={k.nama_lengkap} data-pop-panggilan={k.nama_panggilan || ''} data-pop-jabatan={k.jabatan || ''}
+          data-pop-perusahaan={k.nama_perusahaan} data-pop-org={k.organization_id} data-pop-hp={k.no_hp || ''} data-pop-email={k.email} data-pop-nonaktif={k.nonaktif_at ? '1' : ''}>
+          <td class="no" data-no-urut>{i + 1}</td>
+          <td><a class="nama-karyawan" href={`/admin/karyawan/${k.id}`} title="Lihat data diri" data-nama-karyawan><b><Sorot teks={k.nama_lengkap} cari={cari} /></b></a>{k.nama_panggilan && <span class="muted"> (<Sorot teks={k.nama_panggilan} cari={cari} />)</span>}{k.kode && <div class="muted kecil"><Sorot teks={k.kode} cari={cari} /></div>}{k.nonaktif_at && <span class="badge nonaktif" style="margin-left:6px">Nonaktif</span>}</td>
+          <td><Sorot teks={k.nama_perusahaan} cari={cari} /></td>
+          <td>{k.jabatan ? <Sorot teks={k.jabatan} cari={cari} /> : <span class="muted">—</span>}</td>
+          <td><Sorot teks={k.email} cari={cari} /><div class="muted kecil"><Sorot teks={k.no_hp || ''} cari={cari} /></div></td>
+          <td>{k.peran_invoiceku ? <span class="badge aktif">Ya · {LABEL_PERAN[k.peran_invoiceku] || k.peran_invoiceku}</span> : <span class="badge netral">Tidak</span>}</td>
+          <td style="text-align:right;white-space:nowrap"><button type="button" class="secondary kecil" data-buka-pop>Aksi ▾</button></td>
+        </tr>
+      )) : <tr><td colspan="7">{cari
+        ? <div class="kosong-cari" data-kosong-cari><b>Tidak ada karyawan yang cocok dengan "{cari}"</b><span>Pencarian mencakup nama, jabatan, email, No. HP, ID karyawan, dan perusahaan{org ? ' di perusahaan yang dipilih' : ''}.</span><a class="link" href={org ? `/admin/karyawan?org=${org}` : '/admin/karyawan'}>Kosongkan pencarian</a></div>
+        : <div class="empty">Belum ada karyawan. <a class="link" href="/admin/karyawan/baru">Tambah yang pertama</a></div>}</td></tr>}</tbody>
+    </table></div>
+  </section>
+
+  <dialog class="pop-karyawan" data-pop-karyawan aria-labelledby="pop-nama">
+    <div class="pop-isi">
+      <div class="pop-kepala"><div><h2 id="pop-nama" data-pop="nama"></h2><span class="muted" data-pop="panggilan"></span></div><button type="button" class="pop-tutup" data-pop-tutup aria-label="Tutup">✕</button></div>
+      <dl class="pop-data">
+        <dt>Jabatan</dt><dd data-pop="jabatan"></dd>
+        <dt>Perusahaan</dt><dd data-pop="perusahaan"></dd>
+        <dt>No. HP</dt><dd data-pop="hp"></dd>
+        <dt>Email</dt><dd data-pop="email"></dd>
+      </dl>
+      <div class="pop-aksi">
+        <a class="secondary" data-pop-link="detail">Lihat detail</a>
+        <a class="secondary" data-pop-link="absensi">Absensi</a>
+        <a class="secondary" data-pop-link="gaji">Gaji bulanan</a>
+        <a class="secondary" data-pop-link="pinjaman">Pinjaman</a>
+        <a class="primary" data-pop-link="edit">Edit</a>
+        {bisaNonaktif && <form method="post" data-pop-form-aktif style="margin:0"><input type="hidden" name="kembali" value={alamatDaftar}>
+          <button class="danger" name="action" value="nonaktifkan" data-pop-nonaktif>Nonaktifkan</button>
+          <button class="primary" name="action" value="aktifkan" data-pop-aktifkan hidden>Aktifkan kembali</button></form>}
+      </div>
+    </div>
+  </dialog>
+</AdminLayout>
+<script is:inline define:vars={{ alamatDaftar }}>
+  (function () {
+    var dlg = document.querySelector('[data-pop-karyawan]'); if (!dlg) return;
+    var isi = function (k, v) { dlg.querySelector('[data-pop="' + k + '"]').textContent = v || '—'; };
+    var link = function (k, h) { dlg.querySelector('[data-pop-link="' + k + '"]').href = h; };
+    function buka(tr) {
+      var d = tr.dataset, id = d.karyawan;
+      isi('nama', d.popNama); dlg.querySelector('[data-pop="panggilan"]').textContent = d.popPanggilan ? 'Panggilan: ' + d.popPanggilan : '';
+      isi('jabatan', d.popJabatan); isi('perusahaan', d.popPerusahaan); isi('hp', d.popHp); isi('email', d.popEmail);
+      link('detail', '/admin/karyawan/' + id);
+      link('absensi', '/admin/karyawan/' + id + '/absensi');
+      link('gaji', '/admin/gaji?org=' + encodeURIComponent(d.popOrg));
+      link('pinjaman', '/admin/pinjaman?org=' + encodeURIComponent(d.popOrg));
+      link('edit', '/admin/karyawan/' + id + '?kembali=' + encodeURIComponent(alamatDaftar) + '#ubah');
+      var f = dlg.querySelector('[data-pop-form-aktif]');
+      if (f) {
+        f.action = '/admin/api/karyawan/' + id;
+        f.querySelector('[data-pop-nonaktif]').hidden = Boolean(d.popNonaktif);
+        f.querySelector('[data-pop-aktifkan]').hidden = !d.popNonaktif;
+        f.dataset.nama = d.popNama;
+      }
+      dlg.showModal();
+    }
+    // Didelegasikan ke dokumen: baris hasil pencarian langsung diganti tanpa memuat ulang halaman.
+    document.addEventListener('click', function (e) {
+      var tr = e.target.closest && e.target.closest('tr[data-karyawan]'); if (!tr) return;
+      // Klik baris (termasuk nama) membuka pop up, bukan pindah halaman.
+      if (e.target.closest('a,button') && !e.target.closest('[data-nama-karyawan],[data-buka-pop]')) return;
+      e.preventDefault(); buka(tr);
+    });
+    document.addEventListener('keydown', function (e) { var tr = e.target.closest && e.target.closest('tr[data-karyawan]'); if (tr && e.key === 'Enter' && e.target === tr) { e.preventDefault(); buka(tr); } });
+    dlg.querySelector('[data-pop-tutup]').addEventListener('click', function () { dlg.close(); });
+    // Klik area gelap di luar kotak menutup pop up; Escape ditangani <dialog> sendiri.
+    dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+    var f = dlg.querySelector('[data-pop-form-aktif]');
+    if (f) f.addEventListener('submit', function (e) {
+      if (e.submitter && e.submitter.value === 'nonaktifkan' && !confirm('Nonaktifkan ' + f.dataset.nama + '? Ia tidak bisa masuk staff/absen, dan akses invoiceku.test-nya dicabut.')) e.preventDefault();
+    });
+  })();
+</script>
+<style>
+  .no{width:44px;text-align:center!important;color:var(--muted)!important;font-weight:var(--weight-semibold);font-variant-numeric:tabular-nums}
+  .nama-karyawan{color:var(--ink)}.nama-karyawan:hover b{color:var(--brand);text-decoration:underline}
+  .saring{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+  .saring input,.saring select{min-height:40px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--surface);color:var(--ink);max-width:100%}
+  .saring select{min-width:220px}
+  @media(max-width:640px){.saring select{min-width:0;flex:1 1 100%}}
+  tr.bisa-klik{cursor:pointer}tr.bisa-klik:hover td,tr.bisa-klik:focus-visible td{background:var(--surface-2)}
+  .pop-karyawan{border:1px solid var(--line);border-radius:18px;padding:0;width:min(520px,calc(100vw - 32px));max-height:calc(100vh - 48px);overflow:auto;background:var(--surface);color:var(--ink);box-shadow:var(--shadow);overscroll-behavior:contain}
+  .pop-karyawan::backdrop{background:var(--backdrop)}
+  .pop-isi{padding:18px 20px 20px;display:grid;gap:14px}
+  .pop-kepala{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+  .pop-kepala h2{font-size:var(--text-lg);font-weight:var(--weight-semibold);margin:0 0 2px;overflow-wrap:anywhere}
+  .pop-tutup{border:1px solid var(--line);background:var(--surface-2);color:var(--ink-2);border-radius:10px;width:36px;height:36px;cursor:pointer;flex:none}
+  .pop-data{display:grid;grid-template-columns:110px 1fr;gap:8px 12px;margin:0;font-size:13.5px}
+  .pop-data dt{color:var(--muted);font-weight:var(--weight-medium)}.pop-data dd{margin:0;font-weight:var(--weight-medium);overflow-wrap:anywhere}
+  .pop-aksi{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .pop-aksi a,.pop-aksi button{width:100%;justify-content:center}
+  .pop-aksi form{grid-column:1/-1}
+  @media(max-width:640px){
+    .pop-karyawan{width:100vw;max-width:100vw;margin:auto 0 0;border-radius:18px 18px 0 0;max-height:85vh;border-bottom:0}
+    .pop-karyawan[open]{animation:naik .18s ease-out}
+    @keyframes naik{from{transform:translateY(40px);opacity:.6}to{transform:none;opacity:1}}
+  }
+</style>

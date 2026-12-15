@@ -1,0 +1,42 @@
+---
+/**
+ * Persetujuan cuti di staff.invoiceku.test — untuk penyetuju yang dipetakan di penyetuju_cuti dan
+ * pengelola perusahaan (Super admin perusahaan / Pemilik). Server hanya mengambil pengajuan dari
+ * perusahaan dalam cakupan penyetuju (lib/persetujuanCuti.ts); selain itu 403.
+ */
+import PortalLayout from '../../layouts/PortalLayout.astro';
+import KartuPutusCuti from '../../components/KartuPutusCuti.astro';
+import { penggunaPortal } from '../../lib/portal';
+import { currentSessionId } from '../../lib/auth';
+import { pemutusDariSesi, izinDalamCakupan } from '../../lib/persetujuanCuti';
+import { LABEL_STATUS_IZIN } from '../../lib/staff';
+
+const p = penggunaPortal(Astro.request);
+if (!p) return Astro.redirect('/login');
+const penyetuju = pemutusDariSesi(currentSessionId(Astro.request));
+if (!penyetuju) return new Response('Anda tidak berwenang menyetujui cuti', { status: 403, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+const status = Astro.url.searchParams.get('status') || 'menunggu';
+const semua = izinDalamCakupan(penyetuju);
+const daftar = status === 'semua' ? semua : semua.filter((i) => i.status === status);
+const jumlah = (s: string) => semua.filter((i) => i.status === s).length;
+const kembali = `/persetujuan-cuti?status=${encodeURIComponent(status)}`;
+---
+<PortalLayout title="Persetujuan cuti" sub={`${penyetuju.orgs.length} perusahaan dalam cakupan Anda`} p={p} aktif="persetujuan-cuti">
+  <section class="kartu" data-persetujuan-cuti>
+    <div class="kepala"><h2>Pengajuan cuti</h2>
+      <nav class="saring-status" aria-label="Saring status">
+        {['menunggu', 'disetujui', 'ditolak', 'dibatalkan', 'semua'].map((s) => (
+          <a href={`/persetujuan-cuti?status=${s}`} class={s === status ? 'aktif' : ''}>{s === 'semua' ? 'Semua' : LABEL_STATUS_IZIN[s]}{s !== 'semua' && ` (${jumlah(s)})`}</a>
+        ))}
+      </nav>
+    </div>
+    {daftar.length
+      ? <div data-daftar-persetujuan>{daftar.map((i) => <KartuPutusCuti iz={i} action="/api/izin/putus" kembali={kembali} perusahaan kelasSetuju="tombol" kelasTolak="tombol bahaya" />)}</div>
+      : <p class="muted kecil" style="margin:0">Tidak ada pengajuan {status === 'semua' ? '' : `berstatus ${LABEL_STATUS_IZIN[status]?.toLowerCase() || status}`}.</p>}
+  </section>
+</PortalLayout>
+<style>
+  .saring-status{display:flex;gap:6px;flex-wrap:wrap}
+  .saring-status a{font-size:12px;font-weight:var(--weight-medium);padding:5px 10px;border-radius:99px;background:var(--surface-2);color:var(--muted);border:1px solid var(--line)}
+  .saring-status a.aktif{background:var(--brand-soft);color:var(--brand);border-color:transparent}
+</style>

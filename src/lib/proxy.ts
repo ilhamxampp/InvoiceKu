@@ -62,7 +62,7 @@ export function hostAsli(request: Request): string {
   return satuNilai(request.headers.get('x-forwarded-host')) || satuNilai(request.headers.get('host'));
 }
 
-/** Alamat asal yang dilihat pengunjung, mis. `https://invoiceku.contoh.test`. */
+/** Alamat asal yang dilihat pengunjung, mis. `https://invoiceku.test`. */
 export function originAsli(request: Request): string {
   const host = hostAsli(request);
   return host ? `${protokolAsli(request)}://${host}` : '';

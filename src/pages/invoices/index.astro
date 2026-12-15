@@ -10,7 +10,7 @@ import DialogHapus from '../../components/DialogHapus.astro';
 import { bolehHapusDokumen, daftarDihapus, jumlahKwitansiInvoice } from '../../lib/dokumenHapus';
 
 const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
-// Hapus lunak dari daftar: Master Admin dan Admin (dicek lagi di server).
+// Hapus lunak dari daftar: Pemilik, Super admin perusahaan, Admin (dicek lagi di server).
 const bisaHapus = bolehHapusDokumen(user);
 const lihatDihapus = Astro.url.searchParams.get('dihapus') === '1';
 const terhapus = lihatDihapus ? daftarDihapus('invoice', user.organization_id) : [];
@@ -91,6 +91,7 @@ import TabHalaman from '../../components/TabHalaman.astro';
   <div class="heading"><div><h1>Invoice</h1></div><a class="primary" href="/invoices/new">Buat invoice</a></div>
   <TabHalaman tabs={[
     { label: 'Invoice', href: '/invoices', aktif: true },
+    { label: 'Penawaran', href: '/quotes', aktif: false },
     { label: 'Kwitansi', href: '/payments', aktif: false },
   ]} />
 

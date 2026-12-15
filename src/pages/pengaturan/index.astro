@@ -1,4 +1,6 @@
 ---
+import { setelanNotifAbsen, VARIABEL_ABSEN, TEMPLATE_ABSEN_BAWAAN } from '../../lib/akunStaff';
+import { db } from '../../lib/sqlite';
 import { PILIHAN_ZONA, LABEL_ZONA } from '../../lib/waktu';
 import AppLayout from '../../layouts/AppLayout.astro';
 import { currentUser } from '../../lib/auth';
@@ -6,13 +8,30 @@ import { getOrganization, listAllBankAccounts } from '../../lib/db';
 import { boleh } from '../../lib/akses';
 import KopSurat from '../../components/KopSurat.astro';
 import TabHalaman from '../../components/TabHalaman.astro';
-import { kotaDari } from '../../lib/format';
+import { dateTimeId, kotaDari, money } from '../../lib/format';
+import { rekeningCicilan } from '../../lib/cicilan';
+import FormKuotaCuti from '../../components/FormKuotaCuti.astro';
+import { kuotaCutiPerusahaan } from '../../lib/divisi';
+import { bonusHarianPerusahaan, logBonusHarian } from '../../lib/bonusAktivitas';
 const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
 const aktif = getOrganization(user.organization_id);
 const rekening = listAllBankAccounts(user.organization_id);
 const ubahKop = boleh(user, 'kop.ubah');
 const ubahOperasional = boleh(user, 'pengaturan.operasional');
+const aturAbsen = Boolean(aktif) && boleh(user, 'karyawan.kelola');
+const notifAbsen = aturAbsen ? setelanNotifAbsen(aktif!.id) : { aktif: true, template: TEMPLATE_ABSEN_BAWAAN };
+const logAbsen = aturAbsen ? db.prepare('SELECT l.*, k.nama_lengkap nama FROM absen_notif_log l JOIN karyawan k ON k.id=l.karyawan_id WHERE l.organization_id=? ORDER BY l.created_at DESC LIMIT 20').all(aktif!.id) : [];
 const status = aktif?.tax_status === 'non_pkp' ? 'Non-PKP' : 'PKP';
+// Rekening penerima transfer cicilan pinjaman karyawan (bawaan: rekening aktif pertama).
+const rekeningAktif = rekening.filter((r) => r.active);
+const tujuanCicilan = aktif ? rekeningCicilan(aktif.id) : null;
+const pilihanCicilan = (aktif as any)?.rekening_cicilan_id || '';
+// Kuota cuti karyawan: semua yang membuka halaman ini melihat; mengubah hanya Super admin perusahaan & Pemilik.
+const kuotaCuti = aktif ? kuotaCutiPerusahaan(aktif.id) : null;
+// Bonus aktivitas harian: hanya Super admin perusahaan yang melihat bagian ini (endpoint 403 untuk lainnya).
+const aturBonus = Boolean(aktif) && boleh(user, 'bonus.aktivitas');
+const bonusHarian = aturBonus ? bonusHarianPerusahaan(aktif!.id) : 0;
+const logBonus = aturBonus ? logBonusHarian(aktif!.id) : [];
 ---
 <AppLayout title="Pengaturan perusahaan" user={user} current="pengaturan">
   <div class="heading"><div><h1>Pengaturan perusahaan</h1><p>{aktif?.name}</p></div></div>
@@ -47,6 +66,19 @@ const status = aktif?.tax_status === 'non_pkp' ? 'Non-PKP' : 'PKP';
         </tr>
       )) : <tr><td colspan="6" class="empty">Belum ada rekening.</td></tr>}</tbody>
     </table></div>
+    <div class="rek-cicilan" data-rekening-cicilan>
+      <div><b>Rekening penerima cicilan</b><div class="muted kecil">Tujuan transfer cicilan pinjaman karyawan yang memilih metode transfer manual.</div></div>
+      {ubahOperasional && rekeningAktif.length > 0 ? (
+        <form method="post" action={`/api/organizations/${aktif?.id}`} class="rek-cicilan-form">
+          <input type="hidden" name="action" value="rekening-cicilan">
+          <select name="rekeningCicilan" aria-label="Rekening penerima cicilan">
+            <option value="" selected={!pilihanCicilan}>Bawaan — rekening aktif pertama</option>
+            {rekeningAktif.map((r) => <option value={r.id} selected={r.id === pilihanCicilan}>{r.bank_name} · {r.account_number} · a.n. {r.account_holder}</option>)}
+          </select>
+          <button class="secondary">Simpan</button>
+        </form>
+      ) : <span class="muted kecil">{tujuanCicilan ? `${tujuanCicilan.bank_name} · ${tujuanCicilan.account_number}` : 'Belum ada rekening aktif — karyawan akan melihat "Rekening tujuan belum diatur".'}</span>}
+    </div>
     {ubahOperasional && (
       <div style="padding:var(--space-4) var(--space-5) var(--space-5);border-top:var(--border-width) solid var(--color-border)">
         <form method="post" action="/api/bank-accounts">
@@ -75,7 +107,7 @@ const status = aktif?.tax_status === 'non_pkp' ? 'Non-PKP' : 'PKP';
           <div class="form-grid">
             <label class="field full">Nama perusahaan<input name="name" required minlength="2" value={aktif?.name}></label>
             <label class="field">Singkatan perusahaan <span class="muted">(opsional)</span><input name="singkatan" maxlength="12" value={(aktif as any)?.singkatan || ''} placeholder="mis. PCS" data-singkatan><small class="muted">Untuk tempat sempit (menu, pemilih, lencana). Dokumen resmi tetap memakai nama lengkap.</small></label>
-            <label class="field">Zona waktu perusahaan<select name="zona" data-zona-perusahaan>{PILIHAN_ZONA.map((z) => <option value={z.zona} selected={((aktif as any)?.zona || 'Asia/Jakarta') === z.zona}>{z.label}</option>)}</select><small class="muted">Acuan tanggal dokumen & laporan.</small></label>
+            <label class="field">Zona waktu perusahaan<select name="zona" data-zona-perusahaan>{PILIHAN_ZONA.map((z) => <option value={z.zona} selected={((aktif as any)?.zona || 'Asia/Jakarta') === z.zona}>{z.label}</option>)}</select><small class="muted">Acuan tanggal dokumen & laporan, dan cadangan bila kantor belum diisi.</small></label>
             <label class="field">Email<input name="email" type="email" value={aktif?.email || ''} placeholder="tagihan@contoh.test"></label>
             <label class="field">Telepon<input name="phone" value={aktif?.phone || ''} placeholder="000-000-0000"></label>
             <label class="field full">Alamat<textarea name="address" placeholder="Jalan, kota, kode pos">{aktif?.address || ''}</textarea></label>
@@ -100,7 +132,7 @@ const status = aktif?.tax_status === 'non_pkp' ? 'Non-PKP' : 'PKP';
               </select>
             </label>
             <label class="field">NIB<input name="nib" value={aktif?.nib || ''} placeholder="0000000000000" maxlength="40" inputmode="numeric"></label>
-            <label class="field">NPWP<input name="npwp" value={aktif?.npwp || ''} placeholder="00.000.000.0-000.000" maxlength="40" inputmode="numeric"></label>
+            <label class="field">NPWP<input name="npwp" value={aktif?.npwp || ''} placeholder="000000000000000" maxlength="40" inputmode="numeric"></label>
             <label class="field full">Kota pada kepala surat<input name="letterCity" value={aktif?.letter_city || ''} placeholder={kotaDari(aktif?.address) || 'Sleman'} maxlength="80"></label>
           </div>
           <div class="actions"><button class="primary">Simpan kop</button></div>
@@ -126,9 +158,10 @@ const status = aktif?.tax_status === 'non_pkp' ? 'Non-PKP' : 'PKP';
             <label class="field">Nama penanda tangan<input name="signerName" value={aktif?.signer_name || ''} placeholder={aktif?.name} maxlength="120"></label>
             <label class="field">Jabatan penanda tangan<input name="signerTitle" value={aktif?.signer_title || ''} placeholder="Direktur" maxlength="120"></label>
             <label class="field">Awalan invoice<input name="invoicePrefix" value={aktif?.invoice_prefix} required></label>
-            <label class="field">Awalan kwitansi<input name="paymentPrefix" value={aktif?.payment_prefix || 'KWT'} required></label>
+            <label class="field">Awalan penawaran<input name="quotePrefix" value={aktif?.quote_prefix || 'QTE'} required></label>
+            <label class="field">Awalan pembayaran<input name="paymentPrefix" value={aktif?.payment_prefix || 'PAY'} required></label>
             <label class="field">Tempo pembayaran (hari)<input name="paymentTerms" type="number" min="0" max="365" value={aktif?.payment_terms}></label>
-            <label class="field">Lokasi bawaan invoice<input name="lokasiBawaan" maxlength="60" value={(aktif as any)?.lokasi_bawaan || ''} placeholder="mis. Sleman"><small class="muted">Terisi otomatis di invoice baru, tetap bisa diubah per invoice. Kosongkan bila tidak dipakai.</small></label>
+            <label class="field">Lokasi bawaan invoice<input name="lokasiBawaan" maxlength="60" value={(aktif as any)?.lokasi_bawaan || ''} placeholder="mis. Muara Wahau"><small class="muted">Terisi otomatis di invoice baru, tetap bisa diubah per invoice. Kosongkan bila tidak dipakai.</small></label>
           </div>
           <div class="actions"><button class="primary">Simpan operasional</button></div>
         </form>
@@ -137,15 +170,73 @@ const status = aktif?.tax_status === 'non_pkp' ? 'Non-PKP' : 'PKP';
           <div class="row-line"><span>Penanda tangan</span><b>{aktif?.signer_name || aktif?.name}</b></div>
           <div class="row-line"><span>Jabatan</span><b>{aktif?.signer_title || '-'}</b></div>
           <div class="row-line"><span>Awalan invoice</span><b>{aktif?.invoice_prefix}</b></div>
-          <div class="row-line"><span>Awalan kwitansi</span><b>{aktif?.payment_prefix}</b></div>
+          <div class="row-line"><span>Awalan penawaran</span><b>{aktif?.quote_prefix}</b></div>
+          <div class="row-line"><span>Awalan pembayaran</span><b>{aktif?.payment_prefix}</b></div>
           <div class="row-line"><span>Tempo pembayaran</span><b>{aktif?.payment_terms} hari</b></div>
           <div class="row-line"><span>Lokasi bawaan invoice</span><b>{(aktif as any)?.lokasi_bawaan || '-'}</b></div>
         </div>
       )}
     </div>
 
+    {kuotaCuti && (
+      <div class="card form-card" id="kuota-cuti">
+        <FormKuotaCuti kuota={kuotaCuti} bisaUbah={boleh(user, 'cuti.kuota')} action={`/api/organizations/${aktif?.id}`} tersembunyi={{ action: 'kuota-cuti' }} />
+      </div>
+    )}
+
+    {aturBonus && (
+      <div class="card form-card" id="bonus-aktivitas" data-bonus-aktivitas>
+        <div class="card-title" style="margin-bottom:6px">Bonus aktivitas harian</div>
+        <p class="muted" style="margin:0 0 14px;font-size:12px;line-height:1.5">Diberikan maksimal sekali per hari, <b>hanya bila karyawan absen masuk DAN mengisi minimal satu aktivitas</b> (otomatis dari tugas atau diisi sendiri). Dicatat di luar gaji. Perubahan nominal berlaku untuk hari-hari berikutnya — bonus yang sudah tercatat tidak dihitung ulang.</p>
+        <form method="post" action={`/api/organizations/${aktif?.id}`} data-form-pintar>
+          <input type="hidden" name="action" value="bonus-aktivitas">
+          <label class="field">Nominal bonus per hari (Rp)<input name="bonusHarian" inputmode="numeric" required value={new Intl.NumberFormat('id-ID').format(bonusHarian)} placeholder="0" data-bonus-harian></label>
+          <div class="actions"><button class="primary">Simpan bonus</button></div>
+        </form>
+        <div class="card-title" style="margin:18px 0 8px;font-size:13px">Riwayat perubahan</div>
+        {logBonus.length ? (
+          <div class="table-wrap"><table class="table" data-log-bonus>
+            <thead><tr><th>Waktu</th><th>Oleh</th><th>Nilai lama</th><th>Nilai baru</th></tr></thead>
+            <tbody>{logBonus.map((l) => <tr><td>{dateTimeId(l.created_at)}</td><td>{l.oleh_nama || '—'}</td><td>{money(l.nilai_lama)}</td><td>{money(l.nilai_baru)}</td></tr>)}</tbody>
+          </table></div>
+        ) : <p class="muted" style="font-size:12px;margin:0">Belum pernah diubah.</p>}
+      </div>
+    )}
+
+    {aturAbsen && (
+      <div class="card form-card" id="notif-absen" data-notif-absen>
+        <div class="card-title" style="margin-bottom:6px">Notifikasi WhatsApp setelah absen</div>
+        <p class="muted" style="margin:0 0 14px;font-size:12px;line-height:1.5">Dikirim lewat Fonnte perusahaan ke No. HP karyawan setiap absen masuk & pulang. Gagal kirim tidak pernah membatalkan absen — statusnya tercatat di bawah.</p>
+        <form method="post" action={`/api/organizations/${aktif?.id}`}>
+          <input type="hidden" name="action" value="notif-absen">
+          <label class="saklar-baris"><input type="checkbox" name="aktif" value="yes" checked={notifAbsen.aktif} data-saklar-notif-absen> Kirim notifikasi absen</label>
+          <label class="field full" style="margin-top:12px">Template pesan<textarea name="template" maxlength="1000" rows="4" data-template-absen>{notifAbsen.template}</textarea></label>
+          <div class="variabel-absen" data-variabel-absen>
+            <b>Variabel:</b>
+            <ul>{VARIABEL_ABSEN.map(([v, ket]) => <li><code>{v}</code> — {ket}</li>)}</ul>
+            <p class="muted">Kosongkan template untuk kembali ke bawaan: “{TEMPLATE_ABSEN_BAWAAN}”</p>
+          </div>
+          <div class="actions"><button class="primary">Simpan notifikasi</button></div>
+        </form>
+        <div class="card-title" style="margin:18px 0 8px;font-size:13px">Pengiriman terakhir</div>
+        {logAbsen.length ? (
+          <div class="table-wrap"><table class="table" style="min-width:560px" data-log-notif-absen>
+            <thead><tr><th>Waktu</th><th>Karyawan</th><th>Jenis</th><th>Status</th><th>Keterangan</th></tr></thead>
+            <tbody>{logAbsen.map((l: any) => <tr><td>{dateTimeId(l.created_at)}</td><td>{l.nama}</td><td>{l.jenis === 'masuk' ? 'Masuk' : 'Pulang'}</td><td><span class={`badge ${l.status === 'terkirim' ? 'paid' : l.status === 'gagal' ? 'overdue' : 'draft'}`}>{l.status}</span></td><td class="muted" style="font-size:12px">{l.keterangan || '—'}</td></tr>)}</tbody>
+          </table></div>
+        ) : <p class="muted" style="font-size:12px;margin:0">Belum ada pengiriman.</p>}
+      </div>
+    )}
   </div>
 </AppLayout>
+<style>
+  .rek-cicilan{display:flex;justify-content:space-between;align-items:center;gap:var(--space-3);flex-wrap:wrap;padding:var(--space-3) var(--space-5);border-top:var(--border-width) solid var(--color-border)}
+  .rek-cicilan-form{display:flex;gap:var(--space-2);flex-wrap:wrap;margin:0;min-width:0;max-width:100%}
+  .rek-cicilan-form select{min-height:var(--control-h);max-width:100%;min-width:0;flex:1 1 200px;text-overflow:ellipsis;border:var(--border-width) solid var(--color-border-strong);border-radius:var(--radius-control);padding:0 var(--space-3);background:var(--color-surface);color:var(--color-text)}
+  .saklar-baris{display:flex;align-items:center;gap:var(--space-2);font-weight:var(--weight-medium);font-size:var(--text-sm);color:var(--color-text-secondary)}
+  .variabel-absen{margin-top:var(--space-3);padding:var(--space-3) var(--space-4);border-radius:var(--radius-control);background:var(--color-surface-subtle);border:var(--border-width) solid var(--color-border);font-size:var(--text-xs);color:var(--color-text-secondary)}
+  .variabel-absen ul{margin:var(--space-2) 0;padding-left:var(--space-4);line-height:var(--leading-body)}.variabel-absen code{font-weight:var(--weight-medium);color:var(--color-accent)}.variabel-absen p{margin:var(--space-2) 0 0}
+</style>
 <style>
   .rek-grid{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:var(--space-3);align-items:end}
   .rek-grid .primary{min-height:var(--control-h);white-space:nowrap}

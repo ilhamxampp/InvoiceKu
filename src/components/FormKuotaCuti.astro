@@ -1,0 +1,68 @@
+---
+/**
+ * Bagian "Kuota cuti karyawan" — kuota tingkat perusahaan untuk tiap kategori cuti, dipakai tab
+ * Pengaturan perusahaan (invoiceku.test) dan /admin/divisi. Tanpa hak ubah hanya menampilkan angkanya;
+ * hak itu dicek lagi di server (endpoint menjawab 403).
+ *
+ * Kategori yang mengikuti undang-undang diberi tanda "Mengikuti UU": nilainya boleh dinaikkan,
+ * tidak boleh diturunkan di bawah ketentuan (input min = ketentuan; server menolak juga).
+ */
+import { teksKuota, type KuotaCuti } from '../lib/divisi';
+import { KUOTA_DIATUR } from '../lib/kategoriCuti';
+interface Props {
+  kuota: KuotaCuti; bisaUbah: boolean; action: string;
+  /** Field tersembunyi yang ikut dikirim (mis. action, org, kembali). */
+  tersembunyi: Record<string, string>;
+  /** Kelas tombol Simpan sesuai layout ('primary' di invoiceku.test, 'tombol' di /admin). */
+  kelasTombol?: string;
+  judul?: boolean;
+}
+const { kuota, bisaUbah, action, tersembunyi, kelasTombol = 'primary', judul = true } = Astro.props;
+const lingkup = (l: string) => (l === 'tahun' ? 'per tahun kalender' : 'per pengajuan');
+---
+<div class="kuota-cuti" data-kuota-cuti>
+  {judul && <h2 class="kc-judul">Kuota cuti karyawan</h2>}
+  <p class="kc-catatan">Berlaku untuk seluruh karyawan perusahaan. Kuota "per tahun kalender" dihitung 01/01–31/12; kuota "per pengajuan" adalah batas lama satu pengajuan. Hanya <b>Cuti tahunan</b> yang memotong kuota cuti tahunan. Semua pengajuan wajib persetujuan.
+    Kategori bertanda <span class="kc-uu">Mengikuti UU</span> boleh dinaikkan, tetapi tidak boleh diturunkan di bawah ketentuan undang-undang.</p>
+  {bisaUbah ? (
+    <form method="post" action={action} data-form-pintar data-form-kuota-cuti>
+      {Object.entries(tersembunyi).map(([n, v]) => <input type="hidden" name={n} value={v}>)}
+      <div class="kc-grid">
+        {KUOTA_DIATUR.map((b) => (
+          <label class="field kc-isian" data-butir-kuota={b.kunci}>
+            <span class="kc-label">{b.label} ({b.satuan}, {lingkup(b.lingkup)})</span>
+            {b.minimumUU != null ? <span class="kc-uu" data-uu>Mengikuti UU · minimal {b.minimumUU} {b.satuan}</span> : <span class="kc-bebas" data-bebas>Bebas diatur perusahaan</span>}
+            <input name={b.kunci} type="number" inputmode="numeric" min={b.minimumUU ?? 0} max={b.satuan === 'bulan' ? 12 : 366} step="1" required={!b.bolehKosong}
+              value={kuota[b.kunci] ?? ''} placeholder={b.bolehKosong ? 'tanpa batas' : ''} data-kuota={b.kunci}>
+            <small class="kc-ket">{[b.dasar, b.ket].filter(Boolean).join(' · ')}</small>
+          </label>
+        ))}
+      </div>
+      <div class="kc-aksi"><button class={kelasTombol}>Simpan kuota cuti</button></div>
+    </form>
+  ) : (
+    <div class="kc-baca" data-kuota-lihat>
+      {KUOTA_DIATUR.map((b) => (
+        <div class="kc-baris"><span>{b.label} <small class="kc-ket">{lingkup(b.lingkup)} · {b.minimumUU != null ? `mengikuti UU (minimal ${b.minimumUU} ${b.satuan})` : 'bebas diatur perusahaan'}</small></span>
+          <b data-kuota={b.kunci}>{teksKuota(kuota[b.kunci] ?? null, b.satuan)}</b></div>
+      ))}
+      <p class="kc-ket" style="margin:8px 0 0">Hanya Super admin perusahaan dan Pemilik yang bisa mengubah kuota cuti.</p>
+    </div>
+  )}
+</div>
+<style>
+  .kc-judul{font-size:var(--text-md);font-weight:var(--weight-semibold);margin:0 0 6px;color:var(--ink)}
+  .kc-catatan{margin:0 0 14px;font-size:12px;line-height:1.6;color:var(--muted)}
+  .kc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+  .kc-isian{align-content:start}
+  .kc-isian input{width:100%}
+  .kc-label{display:block}
+  .kc-uu,.kc-bebas{display:inline-block;justify-self:start;padding:2px 8px;border-radius:99px;font-size:10.5px;font-weight:var(--weight-semibold);letter-spacing:.2px}
+  .kc-uu{background:var(--blue-soft);color:var(--blue)}
+  .kc-bebas{background:var(--surface-2);color:var(--muted);border:1px solid var(--line)}
+  .kc-ket{display:block;margin-top:4px;font-weight:400;font-size:11px;line-height:1.45;color:var(--muted)}
+  .kc-aksi{display:flex;justify-content:flex-end;margin-top:14px}
+  .kc-baris{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:10px 0;border-top:1px solid var(--line);font-size:13px;color:var(--ink-2)}
+  .kc-baris:first-child{border-top:0}.kc-baris b{color:var(--ink);white-space:nowrap}
+  @media(max-width:640px){.kc-grid{grid-template-columns:minmax(0,1fr)}}
+</style>

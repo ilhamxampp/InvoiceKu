@@ -1,0 +1,94 @@
+---
+/**
+ * Satu pengajuan cuti untuk PENYETUJU: rincian, peringatan bentrok penugasan (ditampilkan SEBELUM
+ * memutus), riwayat keputusan, dan form Setujui / Tolak. Dipakai di staff.invoiceku.test (tab Tim &
+ * halaman Persetujuan cuti) dan /admin/cuti.
+ *
+ * Aturan form (ditegakkan lagi di server — lib/staff.ts putuskanIzin):
+ *   - bentrok & bukan cuti luar biasa → tombol Setujui biasa diganti "Setujui dengan alasan" (alasan wajib);
+ *   - cuti luar biasa (menikah/kedukaan) → catatan koordinasi wajib, bentrok tidak memblokir;
+ *   - menolak → alasan wajib.
+ */
+import { labelPengajuan, LABEL_STATUS_IZIN, bentrokDari, cekBentrokTugas, luarBiasa, riwayatIzin, type Izin } from '../lib/staff';
+import { dateLong, dateTimeId } from '../lib/format';
+interface Props {
+  iz: Izin;
+  action: string;
+  kembali: string;
+  /** URL lampiran (bawaan: endpoint staff). */
+  lampiran?: string | null;
+  perusahaan?: boolean;
+  kelasSetuju?: string;
+  kelasTolak?: string;
+}
+const { iz, action, kembali, perusahaan = false, kelasSetuju = 'tombol', kelasTolak = 'tombol kedua' } = Astro.props;
+const lampiran = Astro.props.lampiran === undefined ? (iz.lampiran_berkas ? `/api/izin/lampiran?id=${iz.id}` : null) : Astro.props.lampiran;
+// Yang menunggu: bentrok dihitung ulang sekarang (penugasan bisa berubah sejak diajukan).
+const bentrok = iz.status === 'menunggu' ? cekBentrokTugas(iz.karyawan_id, iz.mulai, iz.selesai) : bentrokDari(iz);
+const lb = luarBiasa(iz.jenis);
+const butuhAlasan = lb || bentrok.length > 0;
+const riwayat = riwayatIzin(iz.id);
+const hari = Math.round((Date.parse(iz.selesai) - Date.parse(iz.mulai)) / 864e5) + 1;
+const rentang = iz.mulai === iz.selesai ? dateLong(iz.mulai) : `${dateLong(iz.mulai)} – ${dateLong(iz.selesai)}`;
+const AKSI: Record<string, string> = { diajukan: 'Diajukan', disetujui: 'Disetujui', ditolak: 'Ditolak', dibatalkan: 'Dibatalkan' };
+---
+<article class="pc-kartu" data-izin={iz.id} data-status={iz.status} data-bentrok={bentrok.length}>
+  <div class="pc-kepala">
+    <div>
+      <b>{iz.nama_lengkap}</b>{perusahaan && iz.nama_perusahaan && <span class="pc-muted"> · {iz.nama_perusahaan}</span>}
+      <div class="pc-muted"><span data-jenis-pengajuan>{labelPengajuan(iz)}</span>{lb && <span class="pc-lb">cuti luar biasa</span>} · {rentang} · {hari} hari</div>
+    </div>
+    <span class={`pc-status ${iz.status}`} data-status-izin={iz.status}>{LABEL_STATUS_IZIN[iz.status]}</span>
+  </div>
+  <p class="pc-alasan">{iz.alasan}</p>
+  {lampiran && <a class="pc-link" href={lampiran} target="_blank" rel="noopener">Lihat lampiran{iz.jenis === 'sakit' ? ' (surat dokter)' : ''}</a>}
+
+  {bentrok.length > 0 && (
+    <div class="pc-bentrok" role="alert" data-peringatan-bentrok>
+      <b>⚠ Bentrok dengan {bentrok.length} penugasan</b>
+      <ul>{bentrok.map((t) => <li><span>{t.judul}</span><small>{t.deadline ? `tenggat ${dateLong(t.deadline)}` : 'tanpa tenggat'} · {t.status === 'dikerjakan' ? 'sedang dikerjakan' : 'belum diambil'}</small></li>)}</ul>
+      {iz.status === 'menunggu' && <small>{lb ? 'Cuti luar biasa boleh menimpa bentrok — wajib catatan koordinasi.' : 'Tidak bisa disetujui begitu saja: tulis alasan untuk menyetujui.'}</small>}
+    </div>
+  )}
+
+  {iz.status === 'menunggu' ? (
+    <form method="post" action={action} class="pc-form" data-form-putus-cuti>
+      <input type="hidden" name="id" value={iz.id}><input type="hidden" name="kembali" value={kembali}>
+      <label class="pc-label">{lb ? 'Catatan koordinasi (wajib untuk menyetujui)' : bentrok.length ? 'Alasan menyetujui walau bentrok (wajib)' : 'Catatan / alasan (wajib bila menolak)'}
+        <textarea name="catatan" rows="2" maxlength="300" required={butuhAlasan} minlength={butuhAlasan ? 3 : undefined} data-catatan-putus></textarea>
+      </label>
+      <div class="pc-tombol">
+        <button class={kelasSetuju} name="putusan" value="setujui" data-setujui>{bentrok.length && !lb ? 'Setujui dengan alasan' : 'Setujui'}</button>
+        <button class={kelasTolak} name="putusan" value="tolak" data-tolak formnovalidate onclick="var c=this.form.catatan;if(!c.value.trim()||c.value.trim().length<3){c.setCustomValidity('Tulis alasan penolakan');c.reportValidity();c.setCustomValidity('');return false;}">Tolak</button>
+      </div>
+    </form>
+  ) : iz.catatan_putusan && <p class="pc-muted">Catatan: {iz.catatan_putusan}</p>}
+
+  {riwayat.length > 0 && (
+    <details class="pc-riwayat" data-riwayat-izin>
+      <summary>Riwayat ({riwayat.length})</summary>
+      <ul>{riwayat.map((r) => <li><b>{AKSI[r.aksi] || r.aksi}</b> · {r.oleh_nama || 'Sistem'} · {dateTimeId(r.created_at)}{r.alasan && <div class="pc-muted">{r.alasan}</div>}</li>)}</ul>
+    </details>
+  )}
+</article>
+<style>
+  .pc-kartu{display:grid;gap:8px;padding:14px 0;border-top:1px solid var(--line)}
+  .pc-kartu:first-child{border-top:0}
+  .pc-kepala{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+  .pc-kepala b{color:var(--ink)}
+  .pc-muted{color:var(--muted);font-size:12px}
+  .pc-lb{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:99px;background:var(--blue-soft,var(--brand-soft));color:var(--blue,var(--brand));font-size:10.5px;font-weight:var(--weight-semibold)}
+  .pc-status{flex:none;padding:3px 9px;border-radius:99px;font-size:11px;font-weight:var(--weight-semibold);background:var(--orange-soft);color:var(--orange)}
+  .pc-status.disetujui{background:var(--green-soft);color:var(--green)}.pc-status.ditolak{background:var(--red-soft);color:var(--red)}
+  .pc-status.dibatalkan{background:var(--surface-2);color:var(--muted)}
+  .pc-alasan{margin:0;font-size:13px;color:var(--ink-2,var(--ink));overflow-wrap:anywhere}
+  .pc-link{font-size:12px;font-weight:var(--weight-medium);color:var(--brand)}
+  .pc-bentrok{padding:10px 12px;border-radius:10px;background:var(--orange-soft);color:var(--orange);font-size:12.5px;display:grid;gap:4px}
+  .pc-bentrok ul{margin:0;padding-left:18px;color:var(--ink)}.pc-bentrok li span{font-weight:var(--weight-medium)}.pc-bentrok li small{display:block;color:var(--muted)}
+  .pc-form{display:grid;gap:8px}
+  .pc-label{display:grid;gap:4px;font-size:12px;font-weight:var(--weight-medium);color:var(--muted)}
+  .pc-label textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px;resize:vertical}
+  .pc-tombol{display:flex;gap:8px;flex-wrap:wrap}.pc-tombol button{flex:1 1 140px}
+  .pc-riwayat summary{cursor:pointer;font-size:12px;font-weight:var(--weight-medium);color:var(--muted)}
+  .pc-riwayat ul{margin:6px 0 0;padding-left:18px;font-size:12px;display:grid;gap:4px;color:var(--ink)}
+</style>

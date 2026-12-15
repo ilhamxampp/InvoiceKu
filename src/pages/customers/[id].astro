@@ -2,12 +2,12 @@
 import AppLayout from '../../layouts/AppLayout.astro';
 import { currentUser } from '../../lib/auth';
 import { getCustomerDetail, dokumenAktifPelanggan } from '../../lib/db';
-import { boleh } from '../../lib/akses';
-import { money, dateId, dateTimeId, statusInvoice, auditText, initials, jenisPenerimaText } from '../../lib/format';
+import { boleh, lihatSaja } from '../../lib/akses';
+import { money, dateId, dateTimeId, statusText, badgeClass, statusInvoice, auditText, initials, jenisPenerimaText } from '../../lib/format';
 const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
 const data = getCustomerDetail(Astro.params.id!, user.organization_id);
 if (!data) return new Response('Pelanggan tidak ditemukan', { status: 404 });
-const { customer, contacts, invoices, payments, activity } = data;
+const { customer, contacts, invoices, quotes, payments, activity } = data;
 const portalUrl = `/portal/${customer.portal_token}`;
 const bisaHapus = boleh(user, 'pelanggan.hapus');
 // Hanya dokumen AKTIF yang menghalangi; yang di Arsip / dikonversi ikut terhapus bersama pelanggan.
@@ -22,7 +22,8 @@ const jenisTersisa = [...new Set(dokumenTersisa.map((d) => d.jenis))];
       <p>{customer.email || 'Belum ada email'}{customer.phone ? ` · ${customer.phone}` : ''}</p>
     </div>
     <div style="display:flex;gap:var(--space-2);flex-wrap:wrap">
-      {<a class="secondary" href="#ubah" data-tombol-ubah-pelanggan onclick="document.getElementById('ubah').open=true">Ubah data</a>}
+      {!lihatSaja(user) && <a class="secondary" href="#ubah" data-tombol-ubah-pelanggan onclick="document.getElementById('ubah').open=true">Ubah data</a>}
+      <a class="secondary" href={`/quotes/new?customer=${customer.id}`}>Buat penawaran</a>
       <a class="primary" href={`/invoices/new?customer=${customer.id}`}>Buat invoice</a>
     </div>
   </div>
@@ -65,7 +66,7 @@ const jenisTersisa = [...new Set(dokumenTersisa.map((d) => d.jenis))];
         </select>
         <noscript><button class="link" style="margin-top:var(--space-2)">Simpan jenis</button></noscript>
       </form>
-      <small>Menentukan sapaan pada dokumen</small>
+      <small>Menentukan sapaan pada surat penawaran</small>
     </article>
     <article class="card pad">
       <span>NPWP</span>
@@ -95,6 +96,15 @@ const jenisTersisa = [...new Set(dokumenTersisa.map((d) => d.jenis))];
         </table></div>
       </div>
 
+      <div class="card">
+        <div class="card-head"><div class="card-title">Penawaran</div><a class="link" href={`/quotes/new?customer=${customer.id}`}>Buat baru</a></div>
+        <div class="table-wrap"><table class="table" style="min-width:520px">
+          <thead><tr><th>Nomor</th><th>Terbit</th><th>Berlaku hingga</th><th>Total</th><th>Status</th></tr></thead>
+          <tbody>{quotes.length ? quotes.map((q) => (
+            <tr><td><b>{q.number}</b></td><td>{dateId(q.issue_date)}</td><td>{dateId(q.expiry_date)}</td><td>{money(q.total)}</td><td><span class={`badge ${badgeClass(q.status)}`}>{statusText(q.status)}</span></td></tr>
+          )) : <tr><td colspan="5" class="empty">Belum ada penawaran.</td></tr>}</tbody>
+        </table></div>
+      </div>
 
       <div class="card">
         <div class="card-head"><div class="card-title">Pembayaran</div></div>

@@ -2,7 +2,9 @@
 /**
  * Pemilih penerima dokumen: pelanggan terdaftar, atau penerima baru yang diketik langsung.
  *
- * Dipakai form invoice (buat & ubah) supaya pilihannya selalu sama.
+ * Dipakai bersama oleh form penawaran dan form invoice. Disatukan sebagai komponen bukan
+ * demi hemat baris, melainkan supaya keduanya tidak pernah berbeda — pilihan yang ada di
+ * penawaran tapi hilang di invoice persis seperti yang membuat fitur ini terasa "belum ada".
  */
 interface Props { customers: any[]; preselect?: string; label?: string; tampilkanEmail?: boolean }
 const { customers, preselect = '', label = 'Penerima', tampilkanEmail = false } = Astro.props;
@@ -34,7 +36,7 @@ const { customers, preselect = '', label = 'Penerima', tampilkanEmail = false } 
       </select>
     </label>
     <label class="field" data-nama-label>Nama perusahaan
-      <input name="penerimaName" data-wajib data-nama placeholder="PT Nusantara Demo" autocomplete="off">
+      <input name="penerimaName" data-wajib data-nama placeholder="PT Sumber Rejeki" autocomplete="off">
     </label>
     <label class="field">Telepon<input name="penerimaPhone" placeholder="0000-0000-0000"></label>
     <label class="field">Email<input name="penerimaEmail" type="email" placeholder="opsional"></label>
@@ -65,7 +67,7 @@ const { customers, preselect = '', label = 'Penerima', tampilkanEmail = false } 
   const perbaruiLabel = () => {
     const perorangan = jenis?.value === 'person';
     if (namaLabel) namaLabel.childNodes[0]!.textContent = perorangan ? 'Nama lengkap' : 'Nama perusahaan';
-    if (nama) nama.placeholder = perorangan ? 'Budi Santoso' : 'PT Nusantara Demo';
+    if (nama) nama.placeholder = perorangan ? 'Budi Santoso' : 'PT Sumber Rejeki';
   };
 
   pilih?.addEventListener('change', perbarui);

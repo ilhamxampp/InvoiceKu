@@ -25,8 +25,8 @@ export const POST: APIRoute = formHandler(
         konfirmasiNama: String(form.get('konfirmasi') || ''),
         actorId: user.id,
       });
-      const arsip = pelanggan.invoiceArsipDihapus.length + pelanggan.kwitansiDihapus.length;
-      return ok('/customers', `Pelanggan ${pelanggan.name} dihapus permanen${arsip ? ` beserta ${arsip} dokumen lamanya di Arsip` : ''}`);
+      const arsip = pelanggan.invoiceArsipDihapus.length + pelanggan.penawaranDihapus.length + pelanggan.kwitansiDihapus.length;
+      return ok('/customers', `Pelanggan ${pelanggan.name} dihapus permanen${arsip ? ` beserta ${arsip} dokumen lamanya (Arsip/dikonversi)` : ''}`);
     }
 
     if (action === 'ubah') {

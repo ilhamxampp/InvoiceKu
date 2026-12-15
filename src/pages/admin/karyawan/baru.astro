@@ -1,0 +1,60 @@
+---
+import { daftarKantorSemua } from '../../../lib/staff';
+/**
+ * Tambah karyawan dari dashboard admin (semua super admin).
+ *   Owner              form SINGKAT: perusahaan, email, kata sandi, jabatan (+ akses invoiceku.test).
+ *                      Data diri lainnya dilengkapi karyawan sendiri di staff.invoiceku.test.
+ *   utama/super admin  form data diri & kepegawaian (gaji, bonus, rekening diatur di invoiceku.test perusahaan).
+ */
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import FormKaryawan from '../../../components/FormKaryawan.astro';
+import { pilihanPerusahaan, adalahOwner } from '../../../lib/platform';
+import { JABATAN } from '../../../lib/karyawan';
+import { listDivisiSemua } from '../../../lib/divisi';
+
+const admin = (Astro.locals as any).superAdmin;
+if (!admin) return Astro.redirect('/admin/login');
+const perusahaan = pilihanPerusahaan().filter((p) => !p.nonaktif_at);
+const pilih = Astro.url.searchParams.get('org');
+const singkat = adalahOwner(admin);
+---
+<AdminLayout title="Tambah karyawan" admin={admin} current="karyawan">
+  <div class="heading"><div><h1>Tambah karyawan</h1><p>Karyawan login di staff.invoiceku.test (termasuk absen) dengan email dan kata sandi ini.</p></div></div>
+  {singkat ? (
+    <form class="card form-singkat" method="post" action="/admin/api/karyawan" data-form-pintar data-form-karyawan-singkat>
+      <div class="form-grid">
+        <label class="field full"><span>Perusahaan <span class="wajib">*</span></span>
+          <select name="org" required><option value="">— Pilih perusahaan —</option>{perusahaan.map((p) => <option value={p.id} selected={p.id === pilih}title={p.name}>{p.pendek}</option>)}</select>
+        </label>
+        <label class="field"><span>Email (username login) <span class="wajib">*</span></span><input name="email" type="email" required autocomplete="off" data-cek-email="/admin/api/karyawan/cek-email" data-cek-org="select[name=org]"></label>
+        <label class="field"><span>Kata sandi <span class="wajib">*</span></span><input name="password" type="password" required minlength="8" autocomplete="new-password" placeholder="minimal 8 karakter"></label>
+        <label class="field"><span>No. HP (WhatsApp) <span class="wajib">*</span></span><input name="noHp" inputmode="tel" required placeholder="0812…"><small class="muted">Username &amp; kata sandi dikirim ke nomor ini.</small></label>
+        <label class="field"><span>Jabatan <span class="wajib">*</span></span>
+          <select name="jabatan" required><option value="">— Pilih jabatan —</option>{JABATAN.map((j) => <option value={j}>{j}</option>)}</select>
+        </label>
+        <label class="field">Peran di invoiceku.test (bila dicentang)
+          <select name="peranInvoiceKU"><option value="admin">Admin</option></select>
+        </label>
+        <label class="cek full"><input type="checkbox" name="aksesInvoiceKU" value="yes">
+          <span><b>Bisa akses invoiceku.test (admin)</b><br><small class="muted">Tidak dicentang: hanya staff.invoiceku.test.</small></span>
+        </label>
+      </div>
+      <p class="muted kecil" style="margin:14px 0 0">Nama, KTP, dan rekening dilengkapi karyawan sendiri di staff.invoiceku.test. Gaji & bonus diatur Super admin perusahaan di invoiceku.test.</p>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px"><a class="secondary" href="/admin/karyawan">Batal</a><button class="primary">Tambah karyawan</button></div>
+    </form>
+  ) : (
+    <FormKaryawan action="/admin/api/karyawan" peranBisa={['owner', 'admin', 'noc', 'teknisi']} batal="/admin/karyawan" cekEmail="/admin/api/karyawan/cek-email" cekOrg="select[name=org]" divisi={listDivisiSemua()} kantor={daftarKantorSemua()} tanpaRahasia>
+      <label class="field full">Perusahaan
+        <select name="org" required>
+          <option value="">— Pilih perusahaan —</option>
+          {perusahaan.map((p) => <option value={p.id} selected={p.id === pilih}title={p.name}>{p.pendek}</option>)}
+        </select>
+      </label>
+    </FormKaryawan>
+  )}
+</AdminLayout>
+<style>
+  .form-singkat{padding:22px;max-width:860px}
+  .wajib{color:var(--red)}
+  .cek{display:flex;gap:10px;align-items:flex-start;font-size:13px;cursor:pointer}.cek input{margin-top:3px;width:16px;height:16px}
+</style>

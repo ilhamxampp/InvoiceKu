@@ -14,8 +14,11 @@ const paidTotal = data.payments.reduce((sum, p) => sum + p.amount, 0);
 /**
  * Instruksi transfer bank manual.
  *
- * Nominalnya adalah sisa tagihan APA ADANYA, sama dengan yang tercetak pada invoice.
- * Nomor invoice pada berita transfer menjadi penanda pembayaran.
+ * Nominalnya adalah sisa tagihan APA ADANYA. Sebelumnya di sini tampil nominal berkode unik
+ * (tagihan + beberapa rupiah) supaya mutasi bank bisa dicocokkan otomatis; mekanisme itu
+ * sudah dicopot, jadi yang diminta ke pelanggan kembali menjadi angka yang sama dengan
+ * yang tercetak pada invoicenya. Nomor invoice pada berita transfer menggantikan peran
+ * kode unik sebagai penanda.
  */
 const instruksi = open
   .map((i) => ({ invoice: i, rekening: invoiceBankAccount(i) }))

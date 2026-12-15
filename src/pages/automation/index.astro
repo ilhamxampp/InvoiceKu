@@ -2,33 +2,59 @@
 import AppLayout from '../../layouts/AppLayout.astro';
 import { currentUser } from '../../lib/auth';
 import { boleh } from '../../lib/akses';
-import { getDashboard, listJobs, queueSummary, listSchedulerRuns } from '../../lib/db';
+import { getDashboard, listJobs, listRecurring, isoDay, queueSummary, listSchedulerRuns, listBankAccounts, countMutasiBaru } from '../../lib/db';
 import { notifySettings } from '../../lib/notify';
+import { gatewaySettings } from '../../lib/gateway';
+import { mootaEnabled } from '../../lib/moota';
 import { money, dateTimeId, jobStatusText, badgeClass } from '../../lib/format';
 const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
 const dashboard = getDashboard(user.organization_id);
 const jobs = listJobs(user.organization_id);
+const templates = listRecurring(user.organization_id);
+const dueTemplates = templates.filter((t) => t.active && t.next_run_at <= isoDay()).length;
 const queued = jobs.filter((j) => j.status === 'queued').length;
 const antrean = queueSummary(user.organization_id);
 const scheduler = listSchedulerRuns();
-const tugasLabel: Record<string, string> = { automation: 'Otomasi (tandai jatuh tempo)', outbox: 'Antrean pesan keluar' };
+const tugasLabel: Record<string, string> = { automation: 'Otomasi (terlambat & invoice berulang)', outbox: 'Antrean pesan keluar' };
 const notify = notifySettings(user.organization_id);
+const gateway = gatewaySettings();
+const moota = {
+  aktif: mootaEnabled(),
+  rekening: listBankAccounts(user.organization_id).length,
+  baru: countMutasiBaru(user.organization_id),
+};
 /**
- * Status integrasi:
- *   aktif         kredensial ada dan benar-benar mengirim (NOTIFY_MODE=live)
- *   siap          kredensial ada, tapi masih mode simulasi
- *   belum-diisi   kredensial kosong → mode simulasi
+ * Status integrasi dengan tiga keadaan yang berbeda arti — bukan cuma "live/mock":
+ *   aktif         terpasang dan benar-benar mengirim
+ *   siap          kodenya ada, kredensial ada, tapi masih mode simulasi
+ *   belum-diisi   kodenya ada, kredensialnya kosong
+ *   belum-ada     kodenya memang belum dibangun
  */
+const namaWa: Record<string, string> = { fonnte: 'Fonnte', 'http-gateway': 'Gateway HTTP', mock: 'Simulasi' };
 const integrations = [
   {
     name: 'Email (Resend)',
     status: notify.email.active ? 'aktif' : notify.email.ready ? 'siap' : 'belum-diisi',
-    detail: notify.email.active ? 'Mengirim email sungguhan' : notify.email.ready ? `Kredensial siap, NOTIFY_MODE masih ${notify.mode}` : 'RESEND_API_KEY dan EMAIL_FROM belum diisi — mode simulasi',
+    detail: notify.email.active ? 'Mengirim email sungguhan' : notify.email.ready ? `Kredensial siap, NOTIFY_MODE masih ${notify.mode}` : 'RESEND_API_KEY dan EMAIL_FROM belum diisi',
   },
   {
-    name: 'WhatsApp (Fonnte)',
+    name: `WhatsApp (${namaWa[notify.whatsapp.provider] || notify.whatsapp.provider})`,
     status: notify.whatsapp.active ? 'aktif' : notify.whatsapp.ready ? 'siap' : 'belum-diisi',
-    detail: notify.whatsapp.active ? 'Mengirim pesan sungguhan' : notify.whatsapp.ready ? `Token siap, NOTIFY_MODE masih ${notify.mode}` : 'Token belum diisi — pesan dicatat sebagai simulasi',
+    detail: notify.whatsapp.sumber === 'belum' ? 'Belum tersambung — hubungi super admin InvoiceKU untuk memasang WhatsApp perusahaan' : notify.whatsapp.active ? (notify.whatsapp.sumber === 'perusahaan' ? 'Mengirim dari WhatsApp perusahaan ini' : 'Mengirim pesan sungguhan') : notify.whatsapp.ready ? `Kredensial siap, NOTIFY_MODE masih ${notify.mode}` : 'Adaptor Fonnte sudah ada — tinggal isi FONNTE_TOKEN',
+  },
+  {
+    name: 'Payment gateway',
+    status: gateway.active ? 'aktif' : 'belum-diisi',
+    detail: gateway.active ? `${gateway.provider} aktif` : `Mode simulasi (${gateway.provider}) — pembayaran dicatat manual`,
+  },
+  {
+    name: 'Moota (mutasi bank)',
+    status: !moota.aktif ? 'belum-diisi' : moota.rekening === 0 ? 'siap' : 'aktif',
+    detail: !moota.aktif
+      ? 'MOOTA_ENABLED masih false — mutasi dari Moota belum diterima'
+      : moota.rekening === 0
+        ? 'Aktif, tetapi belum ada rekening bank terdaftar — daftarkan di Pengaturan'
+        : `Hanya mencatat mutasi · ${moota.rekening} rekening · ${moota.baru} uang masuk baru`,
   },
 ];
 const LABEL_STATUS: Record<string, string> = { aktif: 'Aktif', siap: 'Siap', 'belum-diisi': 'Simulasi', 'belum-ada': 'Belum ada' };
@@ -36,7 +62,7 @@ const KELAS_STATUS: Record<string, string> = { aktif: 'paid', siap: 'sent', 'bel
 import TabHalaman from '../../components/TabHalaman.astro';
 ---
 <AppLayout title="Otomasi" user={user} current="pengaturan">
-  <div class="heading"><div><h1>Otomasi penagihan</h1><p>Pengingat dikirim manual atau massal. Penjadwal otomatis H-3 / Hari-H / H+3 belum tersedia.</p></div></div>
+  <div class="heading"><div><h1>Otomasi penagihan</h1></div><a class="secondary" href="/recurring">Kelola template berulang</a></div>
   <TabHalaman tabs={[
     { label: 'Pengaturan perusahaan', href: '/pengaturan', aktif: false },
     ...(boleh(user, 'integrasi.kelola') ? [{ label: 'Integrasi', href: '/pengaturan/integrasi', aktif: false }] : []),
@@ -57,7 +83,7 @@ import TabHalaman from '../../components/TabHalaman.astro';
   <section class="steps">
     <article class="card pad">
       <b>1 · Scheduler</b>
-      <p>Menandai invoice yang lewat jatuh tempo.</p>
+      <p>{dueTemplates} template berulang jatuh jadwal.</p>
       <form method="post" action="/api/automation/run"><button class="secondary lebar-penuh">Jalankan scheduler</button></form>
     </article>
     <article class="card pad">
@@ -107,7 +133,7 @@ import TabHalaman from '../../components/TabHalaman.astro';
           <td class="tnum"><b>{j.invoice_number}</b></td>
           <td>{j.customer_name}</td>
           <td>{j.channel}</td>
-          <td>{j.type === 'reminder' ? 'Pengingat' : 'Invoice'}</td>
+          <td>{j.type === 'reminder' ? 'Pengingat' : j.type === 'berulang' ? 'Invoice berulang' : 'Invoice'}</td>
           <td><span class={`badge ${badgeClass(j.status)}`}>{jobStatusText(j.status)}</span></td>
           <td class="muted kecil detail-job">{j.detail || '—'}</td>
         </tr>

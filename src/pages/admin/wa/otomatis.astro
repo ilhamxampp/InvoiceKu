@@ -1,0 +1,131 @@
+---
+/**
+ * Template WhatsApp OTOMATIS per perusahaan (balasan absen, ucapan ulang tahun, persetujuan,
+ * info login, invoice berulang). Super admin utama & Owner — sama dengan Pesan WhatsApp massal.
+ */
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { pilihanPerusahaan } from '../../../lib/platform';
+import { bolehSiaran } from '../../../lib/siaranWa';
+import { DEFINISI_WA, ambilTemplateWa, contohTemplateWa, riwayatWaOtomatis } from '../../../lib/waTemplate';
+import { notifySettings } from '../../../lib/notify';
+import { formatTanggalJam } from '../../../lib/waktu';
+
+const admin = (Astro.locals as any).superAdmin;
+if (!admin) return Astro.redirect('/admin/login');
+if (!bolehSiaran(admin)) return Astro.redirect('/admin?error=' + encodeURIComponent('Template WhatsApp hanya untuk super admin utama & Owner'));
+
+const perusahaan = pilihanPerusahaan().filter((p) => !p.nonaktif_at);
+const org = perusahaan.find((p) => p.id === Astro.url.searchParams.get('org')) || perusahaan[0] || null;
+const buka = Astro.url.searchParams.get('buka') || '';
+const wa = org ? notifySettings(org.id).whatsapp : null;
+const grup = [...new Set(DEFINISI_WA.map((d) => d.grup))].map((g) => ({
+  grup: g,
+  item: DEFINISI_WA.filter((d) => d.grup === g).map((d) => ({ d, t: org ? ambilTemplateWa(org.id, d.jenis) : null })),
+}));
+const riwayat = org ? riwayatWaOtomatis(org.id, 15) : [];
+const LABEL_STATUS: Record<string, string> = { terkirim: 'Terkirim', simulasi: 'Simulasi', gagal: 'Gagal', dilewati: 'Dilewati', dikirim: 'Mengirim…' };
+---
+<AdminLayout title="Pesan otomatis" admin={admin} current="wa">
+  <nav class="tab-wa" aria-label="Pesan WhatsApp"><a href="/admin/wa">Kirim pesan</a><a href="/admin/wa/otomatis" class="aktif" data-tab-otomatis>Pesan otomatis</a></nav>
+  <div class="heading">
+    <div><h1>Pesan WhatsApp otomatis</h1><p>Isi pesan yang dikirim otomatis ke karyawan & pelanggan, per perusahaan. Yang belum diubah memakai template bawaan.</p></div>
+    {org && <form method="get" class="pilih-org" data-pilih-org-otomatis>
+      <select name="org" onchange="this.form.submit()" aria-label="Perusahaan">{perusahaan.map((p) => <option value={p.id} selected={p.id === org.id} title={p.name}>{p.name}</option>)}</select>
+    </form>}
+  </div>
+
+  {!org ? <p class="muted">Belum ada perusahaan aktif.</p> : <>
+    <p class={`sumber-wa ${wa?.sumber === 'perusahaan' ? 'ok' : 'server'}`} data-sumber-wa={wa?.sumber}>
+      {wa?.sumber === 'perusahaan' ? `Dikirim lewat WhatsApp ${org.name}.` : `${org.name} belum menyambungkan WhatsApp sendiri — pesan ke karyawan dikirim lewat WhatsApp server.`}
+      {wa?.sumber === 'belum' && ' Pesan ke pelanggan (invoice berulang) baru terkirim setelah WhatsApp perusahaan tersambung di Integrasi.'}
+    </p>
+
+    {grup.map((g) => (
+      <section class="grup-wa">
+        <h2>{g.grup}</h2>
+        <div class="daftar-wa">{g.item.map(({ d, t }) => (
+          <form method="post" action="/admin/api/wa-otomatis" class={`kartu-wa${t!.aktif ? '' : ' mati'}${buka === d.jenis ? ' sorot' : ''}`} id={d.jenis} data-template-otomatis={d.jenis} data-contoh={JSON.stringify(d.contoh)}>
+            <input type="hidden" name="org" value={org.id}><input type="hidden" name="jenis" value={d.jenis}>
+            <div class="kw-kepala">
+              <div><b>{d.label}</b><span class="muted kecil">{d.kapan}</span></div>
+              {d.bisaDimatikan
+                ? <label class="saklar" title="Aktif / mati"><input type="checkbox" name="aktif" value="yes" checked={t!.aktif} data-saklar><span>{t!.aktif ? 'Aktif' : 'Mati'}</span></label>
+                : <span class="lencana-wajib">Selalu aktif</span>}
+            </div>
+            <textarea name="isi" rows="5" maxlength="2000" data-isi-template>{t!.isi}</textarea>
+            <div class="chip-var">{d.variabel.map(([v, ket]) => <button type="button" class="chip" data-sisip={v} title={ket}>{v}</button>)}</div>
+            <details class="pratinjau"><summary>Pratinjau dengan data contoh</summary><pre data-pratinjau>{contohTemplateWa(d.jenis, t!.isi)}</pre></details>
+            <div class="kw-kaki">
+              <span class="muted kecil">{t!.kustom ? `Diubah${t!.diubahNama ? ` oleh ${t!.diubahNama}` : ''}${t!.diubahAt ? ` · ${formatTanggalJam(t!.diubahAt)} WIB` : ''}` : 'Memakai template bawaan'}</span>
+              <div class="kw-tombol">
+                {t!.kustom && <button class="secondary kecil" name="action" value="bawaan" formnovalidate onclick="return confirm('Kembalikan template ini ke bawaan?')" data-kembali-bawaan>Kembalikan bawaan</button>}
+                <button class="primary kecil" name="action" value="simpan" data-simpan-template>Simpan</button>
+              </div>
+            </div>
+          </form>
+        ))}</div>
+      </section>
+    ))}
+
+    <section class="card riwayat-otomatis" data-riwayat-otomatis>
+      <div class="card-head"><div class="card-title">Riwayat ucapan ulang tahun</div></div>
+      {riwayat.length ? <div class="table-wrap"><table class="table" style="min-width:560px">
+        <thead><tr><th>Waktu</th><th>Karyawan</th><th>Nomor</th><th>Status</th></tr></thead>
+        <tbody>{riwayat.map((r) => <tr><td style="white-space:nowrap">{formatTanggalJam(r.created_at)} WIB</td><td>{r.nama_lengkap || '—'}</td><td>{r.nomor || '—'}</td><td>{LABEL_STATUS[r.status] || r.status}{r.keterangan && <div class="muted kecil">{r.keterangan}</div>}</td></tr>)}</tbody>
+      </table></div> : <p class="muted kecil" style="padding:0 21px 18px;margin:0">Belum ada ucapan ulang tahun yang terkirim untuk perusahaan ini. Tanggal lahir diambil dari data karyawan.</p>}
+    </section>
+  </>}
+</AdminLayout>
+<script is:inline>
+  (function () {
+    document.querySelectorAll('[data-template-otomatis]').forEach(function (f) {
+      var isi = f.querySelector('[data-isi-template]'), pra = f.querySelector('[data-pratinjau]');
+      var contoh = {}; try { contoh = JSON.parse(f.dataset.contoh || '{}'); } catch (e) {}
+      var segarkan = function () {
+        pra.textContent = isi.value.replace(/\$([a-z_]+)/g, function (asli, v) { return Object.prototype.hasOwnProperty.call(contoh, v) ? contoh[v] : asli; });
+      };
+      isi.addEventListener('input', segarkan);
+      // Klik variabel → disisipkan di posisi kursor.
+      f.querySelectorAll('[data-sisip]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var a = isi.selectionStart || isi.value.length, z = isi.selectionEnd || a, v = b.dataset.sisip;
+          isi.value = isi.value.slice(0, a) + v + isi.value.slice(z);
+          isi.focus(); isi.selectionStart = isi.selectionEnd = a + v.length; segarkan();
+        });
+      });
+      var s = f.querySelector('[data-saklar]');
+      if (s) s.addEventListener('change', function () { s.nextElementSibling.textContent = s.checked ? 'Aktif' : 'Mati'; f.classList.toggle('mati', !s.checked); });
+    });
+    var sorot = document.querySelector('.kartu-wa.sorot');
+    if (sorot) sorot.scrollIntoView({ block: 'center' });
+  })();
+</script>
+<style>
+  .tab-wa{display:inline-flex;gap:4px;padding:4px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);margin-bottom:14px}
+  .tab-wa a{padding:7px 14px;border-radius:9px;font-weight:var(--weight-semibold);font-size:13px;color:var(--muted)}
+  .tab-wa a.aktif{background:var(--brand);color:var(--color-on-accent)}
+  .pilih-org select{min-height:40px;max-width:100%;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--surface);color:var(--ink);font:inherit}
+  .sumber-wa{margin:0 0 16px;padding:10px 14px;border-radius:12px;font-size:13px;font-weight:var(--weight-medium)}
+  .sumber-wa.ok{background:var(--green-soft);color:var(--green)}
+  .sumber-wa.server{background:var(--orange-soft);color:var(--orange)}
+  .grup-wa{margin-bottom:18px}
+  .grup-wa h2{font-size:var(--text-md);font-weight:var(--weight-semibold);margin:0 0 10px;color:var(--ink)}
+  .daftar-wa{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:14px}
+  .kartu-wa{display:grid;gap:10px;padding:16px;border-radius:14px;background:var(--surface);border:1px solid var(--line);margin:0;scroll-margin-top:90px}
+  .kartu-wa.sorot{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
+  .kartu-wa.mati textarea,.kartu-wa.mati .chip-var{opacity:.55}
+  .kw-kepala{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+  .kw-kepala div{display:grid;gap:3px}.kw-kepala b{color:var(--ink)}
+  .saklar{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:var(--weight-semibold);color:var(--ink-2);white-space:nowrap;cursor:pointer}
+  .lencana-wajib{font-size:11px;font-weight:var(--weight-semibold);color:var(--muted);background:var(--surface-2);border-radius:99px;padding:4px 9px;white-space:nowrap}
+  .kartu-wa textarea{width:100%;min-height:110px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px;resize:vertical}
+  .chip-var{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{border:1px solid var(--line);background:var(--surface-2);color:var(--brand);border-radius:99px;padding:3px 9px;font:700 11.5px ui-monospace,monospace;cursor:pointer}
+  .pratinjau summary{cursor:pointer;font-size:12px;font-weight:var(--weight-medium);color:var(--muted)}
+  .pratinjau pre{white-space:pre-wrap;margin:8px 0 0;padding:10px 12px;border-radius:10px;background:var(--surface-2);color:var(--ink-2);font-size:var(--text-sm);line-height:var(--leading-body)}
+  .kw-kaki{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+  .kw-tombol{display:flex;gap:8px}
+  .kecil{font-size:12px}
+  .riwayat-otomatis{margin-top:8px}
+  @media(max-width:640px){.daftar-wa{grid-template-columns:1fr}}
+</style>

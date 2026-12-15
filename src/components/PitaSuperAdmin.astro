@@ -1,0 +1,17 @@
+---
+/**
+ * Tombol "Kembali ke portal admin" pada sesi "masuk sebagai perusahaan" dari portal /admin.
+ * Hanya tampil bila sesi aplikasi ini dibuat oleh super admin (sessions.oleh_super_admin).
+ */
+interface Props { user: { oleh_super_admin?: string | null; [lain: string]: unknown } | null }
+const { user } = Astro.props;
+---
+{user?.oleh_super_admin && (
+  <form class="pita-sa" method="post" action="/api/auth/kembali-admin" data-pita-super-admin>
+    <button data-kembali-admin>Kembali ke portal admin</button>
+  </form>
+)}
+<style>
+  .pita-sa{display:flex;justify-content:flex-end;margin:0 0 var(--space-3)}
+  .pita-sa button{min-height:var(--control-h-sm);padding:0 var(--space-3);border-radius:var(--radius-control);border:var(--border-width) solid var(--color-warning);background:var(--color-warning-bg);color:var(--color-warning);font-weight:var(--weight-medium);font-size:var(--text-xs);cursor:pointer;white-space:nowrap}
+</style>

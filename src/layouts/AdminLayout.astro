@@ -1,0 +1,204 @@
+---
+import '../styles/tokens.css';
+import '../styles/app.css';
+import Ikon from '../components/Ikon.astro';
+import PindahPermukaan from '../components/PindahPermukaan.astro';
+import { aksesDariAdmin, tujuanTersedia } from '../lib/permukaan';
+import FormPintar from '../components/FormPintar.astro';
+/**
+ * Kerangka portal super admin (/admin). Meniru pola aplikasi perusahaan (sidebar kiri,
+ * bilah atas, area konten) tetapi berdiri sendiri: tidak memakai sesi, menu, atau data
+ * perusahaan mana pun. Penanda "Super Admin" selalu terlihat supaya tidak tertukar.
+ */
+import type { SuperAdmin } from '../lib/platform';
+interface Props { title: string; admin: SuperAdmin; current: string }
+const { title, admin, current } = Astro.props;
+const url = Astro.url;
+const flash = { success: url.searchParams.get('success'), error: url.searchParams.get('error') };
+// Semua menu data terbuka untuk semua tingkatan; Owner hanya melihat (kecuali tambah perusahaan,
+// tambah karyawan, dan persetujuan cuti/pinjaman). Integrasi & kelola super admin HANYA utama;
+// middleware juga menolak alamatnya.
+const menu = [
+  ['beranda', 'beranda', 'Beranda', '/admin'],
+  ['perusahaan', 'perusahaan', 'Data perusahaan', '/admin/perusahaan'],
+  ['rekening', 'mutasi', 'Mutasi rekening', '/admin/rekening'],
+  // Karyawan punya sub menu (SUB_KARYAWAN): Karyawan, Gaji bulanan, Pinjaman, Absen/cuti.
+  ['karyawan', 'karyawan', 'Karyawan', '/admin/karyawan'],
+  // Pesan WhatsApp massal & templatenya: super admin utama & Owner (lib/siaranWa).
+  ...(admin.utama || admin.peran === 'owner' ? [['wa', 'pesan', 'Pesan WhatsApp', '/admin/wa']] : []),
+  // Integrasi WhatsApp & Moota semua perusahaan: HANYA super admin utama (Owner tetap bersih).
+  ...(admin.utama ? [['integrasi', 'otomasi', 'Integrasi', '/admin/integrasi']] : []),
+  // API key read-only /api/v1 (NOC): super admin utama & super admin (bukan Owner).
+  ...(admin.utama || admin.peran !== 'owner' ? [['api-key', 'kunci', 'API key', '/admin/api-key']] : []),
+  // Akses permukaan & penyetuju cuti: semua tingkatan melihat; perubahan dicek di /admin/api/akses.
+  ['akses', 'akses', 'Akses & penyetuju', '/admin/akses'],
+  ...(admin.utama ? [
+    ['admins', 'perisai', 'Super admin', '/admin/admins'],
+  ] : []),
+];
+const LABEL_HP: Record<string, string> = { beranda: 'Beranda', perusahaan: 'Perusahaan', rekening: 'Mutasi', admins: 'Admin', karyawan: 'Karyawan', cuti: 'Cuti', pinjaman: 'Pinjaman', integrasi: 'Integrasi', wa: 'Pesan WA', 'api-key': 'API key', akses: 'Akses' };
+// Sub menu Karyawan. Divisi & Tugas ada di bawah sub "Karyawan"; Rekap absensi di bawah "Absen/cuti".
+const SUB_KARYAWAN = [['karyawan', 'karyawan', 'Karyawan', '/admin/karyawan'], ['gaji', 'gaji', 'Gaji bulanan', '/admin/gaji'], ['pinjaman', 'pinjaman', 'Pinjaman', '/admin/pinjaman'], ['cuti', 'cuti', 'Absen/cuti', '/admin/cuti']] as const;
+const INDUK_SUB: Record<string, string> = { karyawan: 'karyawan', divisi: 'karyawan', tugas: 'karyawan', gaji: 'gaji', pinjaman: 'pinjaman', cuti: 'cuti', absensi: 'cuti' };
+const subAktif = INDUK_SUB[current] || null;
+// Baris tab kedua di dalam sub menu.
+const TAB_SUB: Record<string, readonly (readonly [string, string, string])[]> = {
+  karyawan: [['karyawan', 'Data karyawan', '/admin/karyawan'], ['divisi', 'Divisi', '/admin/divisi'], ['tugas', 'Tugas', '/admin/tugas']],
+  cuti: [['cuti', 'Cuti', '/admin/cuti'], ['absensi', 'Rekap absensi', '/admin/absensi']],
+};
+const tabSub = subAktif ? TAB_SUB[subAktif] : null;
+const menuAktif = subAktif ? 'karyawan' : current;
+// Bilah bawah ponsel: tombol Menu (paling kiri) + menu krusial; sisanya di lembar Menu.
+const UTAMA_HP = ['beranda', 'perusahaan', 'rekening', 'karyawan', ...(admin.utama || admin.peran === 'owner' ? ['wa'] : [])];
+const menuHp = UTAMA_HP.map((k) => menu.find((m) => m[0] === k)).filter(Boolean) as typeof menu;
+const diLembar = !UTAMA_HP.includes(menuAktif);
+const inisial = admin.name.split(' ').map((x) => x[0]).join('').slice(0, 2).toUpperCase();
+const tujuanPindah = tujuanTersedia(aksesDariAdmin(admin.id), 'admin');
+---
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>{title} · Super Admin · InvoiceKU</title><script is:inline>try{if(localStorage.getItem('sidebar-admin')==='tutup')document.documentElement.classList.add('side-tutup');if(localStorage.getItem('tema')==='gelap')document.documentElement.classList.add('gelap')}catch(e){}</script><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%235548e8'/%3E%3Ctext x='32' y='44' font-family='sans-serif' font-size='38' font-weight='bold' fill='white' text-anchor='middle'%3EI%3C/text%3E%3C/svg%3E"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style is:global>
+/* Kerangka, tombol, kartu, tabel, formulir, pesan, dan lembar menu ponsel datang dari tokens.css + app.css
+   (sama dengan aplikasi utama). Di sini hanya bagian yang khas portal super admin, memakai token. */
+[hidden]{display:none!important}
+.side .lencana{align-self:flex-start;margin:calc(-1 * var(--space-5)) var(--space-3) var(--space-5);padding:var(--space-1) var(--space-2);border-radius:var(--radius-full);background:var(--color-accent-subtle);color:var(--color-accent);font-size:var(--text-xs);font-weight:var(--weight-medium);letter-spacing:var(--tracking-caps);text-transform:uppercase}
+.sub-nav{display:grid;gap:2px;margin:0 0 var(--space-1) var(--space-5);padding-left:var(--space-3);border-left:var(--border-width) solid var(--color-border)}
+.sub-nav a{min-height:28px;font-size:var(--text-xs)}.nav a.induk{color:var(--color-text)}
+.tombol-link{border:0;background:none;padding:0;cursor:pointer;text-align:left}.form-masuk{margin:0;display:inline}
+.main .table td{white-space:normal}.main .table .angka{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.table tfoot td{font-weight:var(--weight-semibold);background:var(--color-surface-subtle);border-top:var(--border-width) solid var(--color-border-strong)}
+.badge:before{content:'';width:6px;height:6px;border-radius:var(--radius-full);background:currentColor}
+.aktif{color:var(--color-success);background:var(--color-success-bg)}.belum{color:var(--color-warning);background:var(--color-warning-bg)}.nonaktif{color:var(--color-danger);background:var(--color-danger-bg)}.netral{color:var(--color-text-secondary);background:var(--color-surface-subtle)}
+.form-grid .full{grid-column:1/-1}
+.bagian{grid-column:1/-1;margin:var(--space-2) 0 0;padding-top:var(--space-3);border-top:var(--border-width) solid var(--color-border);font-size:var(--text-sm);font-weight:var(--weight-semibold)}
+.kecil{line-height:var(--leading-body)}
+.kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-4);margin-bottom:var(--space-5)}
+.kpi article{padding:var(--space-4);background:var(--color-surface);border:var(--border-width) solid var(--color-border);border-radius:var(--radius-card)}
+.kpi span,.kpi small{display:block;color:var(--color-text-secondary);font-size:var(--text-xs)}
+.kpi b{display:block;margin:var(--space-3) 0 var(--space-1);font-size:var(--text-lg);font-weight:var(--weight-semibold);font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;color:var(--color-text)}
+.kpi .hijau b{color:var(--color-success)}.kpi .oranye b{color:var(--color-warning)}.kpi .ungu b{color:var(--color-accent)}
+.menu-hp{display:none}
+.lembar-grup{margin-top:var(--space-3);padding:var(--space-3);border-radius:var(--radius-card);background:var(--color-surface-subtle);border:var(--border-width) solid var(--color-border)}.lembar-grup.aktif{border-color:var(--color-accent)}
+.lembar-grup-judul{display:flex;align-items:center;gap:var(--space-2);padding:0 var(--space-1) var(--space-2);font-weight:var(--weight-semibold);color:var(--color-text)}.lembar-grup-judul i{display:inline-flex;color:var(--color-accent)}
+.lembar-grup-isi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-2)}
+.lembar-grup-isi a{display:grid;place-items:center;gap:var(--space-1);padding:var(--space-3) var(--space-1);border-radius:var(--radius-control);background:var(--color-surface);color:var(--color-text-secondary);font-size:var(--text-xs);font-weight:var(--weight-medium);text-align:center;line-height:var(--leading-heading)}
+.lembar-grup-isi a.active{background:var(--color-accent-subtle);color:var(--color-accent)}.lembar-grup-isi i{display:inline-flex}
+.tab-sub{display:flex;gap:var(--space-1);flex-wrap:wrap;margin:calc(-1 * var(--space-2)) 0 var(--space-4)}.tab-sub a{padding:var(--space-1) var(--space-3);border-radius:var(--radius-full);color:var(--color-text-secondary);font-weight:var(--weight-medium);font-size:var(--text-xs)}.tab-sub a.aktif{background:var(--color-accent-subtle);color:var(--color-accent)}
+.tab-karyawan{display:flex;gap:var(--space-2);flex-wrap:wrap;margin:0 0 var(--space-4)}.tab-karyawan a{padding:var(--space-2) var(--space-3);border-radius:var(--radius-control);background:var(--color-surface);border:var(--border-width) solid var(--color-border);color:var(--color-text-secondary);font-weight:var(--weight-medium)}.tab-karyawan a.aktif{background:var(--color-accent);border-color:var(--color-accent);color:var(--color-on-accent)}
+@media(max-width:900px){.tab-karyawan,.tab-sub{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}.tab-karyawan a,.tab-sub a{white-space:nowrap;flex:none}.sub-nav,.side .lencana{display:none}}
+/* Singkatan perusahaan: dipakai di ponsel bila diisi, nama lengkap tetap di title. */
+.nama-pendek{display:none}
+@media(max-width:1000px){.kpi{grid-template-columns:repeat(2,minmax(0,1fr))}.form-grid{grid-template-columns:1fr}}
+@media(max-width:640px){
+  .menu-hp{position:fixed;left:0;right:0;bottom:0;z-index:10;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);padding:var(--space-1) var(--space-1) max(var(--space-1),env(safe-area-inset-bottom));border-top:var(--border-width) solid var(--color-border);background:var(--color-surface)}
+  .menu-hp a,.menu-hp label{min-height:var(--control-h);display:grid;place-items:center;align-content:center;gap:2px;min-width:0;padding:var(--space-1) 0;border-radius:var(--radius-control);color:var(--color-text-secondary);font-size:var(--text-xs);font-weight:var(--weight-medium);line-height:1.1;text-align:center;cursor:pointer}
+  .menu-hp span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .menu-hp a.active,.menu-hp label.active{color:var(--color-accent)}.menu-hp i{display:inline-flex}
+  .top .tambah-teks{display:none}.ada-singkatan .nama-panjang{display:none}.ada-singkatan .nama-pendek{display:inline}.kpi b{font-size:var(--text-md)}}
+/* Komponen bersama dengan portal staff (KelolaTugas, KelolaPinjaman, FormIntegrasi): gaya di area konten. */
+.main .lencana{display:inline-block;padding:2px var(--space-2);border-radius:var(--radius-full);font-size:var(--text-xs);font-weight:var(--weight-medium);background:var(--color-surface-subtle);color:var(--color-text-secondary)}
+.main .lencana.hijau{background:var(--color-success-bg);color:var(--color-success)}.main .lencana.oranye{background:var(--color-warning-bg);color:var(--color-warning)}.main .lencana.merah{background:var(--color-danger-bg);color:var(--color-danger)}.main .lencana.biru{background:var(--color-accent-subtle);color:var(--color-accent)}
+.main .tombol{min-height:var(--control-h);border:var(--border-width) solid transparent;border-radius:var(--radius-control);padding:0 var(--space-4);font-weight:var(--weight-medium);cursor:pointer;background:var(--color-accent);color:var(--color-on-accent)}.main .tombol:hover{background:var(--color-accent-hover)}
+.main .tombol.kedua{background:var(--color-surface);color:var(--color-text);border-color:var(--color-border-strong)}.main .tombol.kecil{min-height:var(--control-h-sm);padding:0 var(--space-3);font-size:var(--text-xs)}.main .tombol.bahaya{background:var(--color-surface);color:var(--color-danger);border-color:var(--color-border-strong)}
+.main .grid{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-3)}.main .grid .penuh{grid-column:1/-1}
+.main .kartu{background:var(--color-surface);border:var(--border-width) solid var(--color-border);border-radius:var(--radius-card);padding:var(--space-4);margin-bottom:var(--space-4)}.main .kartu h2{font-size:var(--text-md);margin:0 0 var(--space-3)}
+.main .batang{height:6px;border-radius:var(--radius-full);background:var(--color-surface-subtle);overflow:hidden}.main .batang i{display:block;height:100%;background:var(--color-accent);border-radius:var(--radius-full)}
+.main .aksi{display:flex;justify-content:flex-end;gap:var(--space-2);margin-top:var(--space-3);flex-wrap:wrap}.main .wajib{color:var(--color-danger)}
+.main .saring{display:flex;gap:var(--space-2);flex-wrap:wrap;margin:0 0 var(--space-3)}.main .saring select,.main .saring input{min-height:var(--control-h);border:var(--border-width) solid var(--color-border-strong);border-radius:var(--radius-control);padding:0 var(--space-3);background:var(--color-surface);color:var(--color-text)}
+.main .angka{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+@media(max-width:640px){.main .grid{grid-template-columns:1fr}}
+</style></head>
+<body><div class="shell">
+  <aside class="side">
+    <a class="brand" href="/admin"><span class="mark">I</span><span>InvoiceKU</span></a>
+    <span class="lencana">Super Admin</span>
+    <nav class="nav" data-nav-admin>{menu.map(([key, icon, label, href]) => key === 'karyawan'
+      ? <><a href={href} class={menuAktif === key && !subAktif ? 'active' : menuAktif === key ? 'induk' : ''}><i><Ikon nama={icon} /></i><span>{label}</span></a>
+          <div class="sub-nav" data-sub-karyawan>{SUB_KARYAWAN.map(([k, , l, h]) => <a href={h} class={subAktif === k ? 'active' : ''} data-sub={k}><span>{l}</span></a>)}</div></>
+      : <a href={href} class={menuAktif === key ? 'active' : ''}><i><Ikon nama={icon} /></i><span>{label}</span></a>)}</nav>
+    <div class="side-foot">
+      <PindahPermukaan action="/admin/api/permukaan" tujuan={tujuanPindah} />
+      <div class="side-aksi">
+        <button type="button" data-tema><span class="ikon-gelap"><Ikon nama="bulan" /></span><span class="ikon-terang"><Ikon nama="matahari" /></span><span class="label-tema">Tema gelap</span></button>
+        <form method="post" action="/admin/api/logout"><button data-keluar data-keluar-admin><Ikon nama="keluar" /><span>Keluar</span></button></form>
+      </div>
+      <div class="profile"><span class="avatar">{inisial}</span><div><b>{admin.name}</b><small>{admin.utama ? 'Super admin utama' : admin.peran === 'owner' ? 'Owner' : 'Super admin'}</small></div></div>
+    </div>
+  </aside>
+  <div>
+    <header class="top">
+      <div class="crumb"><button type="button" class="icon-btn side-toggle" data-side-toggle aria-label="Sembunyikan menu samping" title="Sembunyikan / tampilkan menu samping" aria-expanded="true"><Ikon nama="menu" /></button><span>Platform</span><span class="crumb-sep">/</span><b>{title}</b></div>
+      <div class="top-right">
+        <button type="button" class="icon-btn" data-tema aria-label="Ganti tema"><span class="ikon-gelap"><Ikon nama="bulan" /></span><span class="ikon-terang"><Ikon nama="matahari" /></span></button>
+        <a class="primary" href="/admin/perusahaan/baru" data-tambah-perusahaan><Ikon nama="tambah" /><span class="tambah-teks"> Tambah perusahaan</span></a>
+      </div>
+    </header>
+    <main class="main">
+      {flash.success && <div class="flash success"><Ikon nama="centang" /><span>{flash.success}</span></div>}
+      {flash.error && <div class="flash error"><Ikon nama="peringatan" /><span>{flash.error}</span></div>}
+      {subAktif && <nav class="tab-karyawan" aria-label="Menu karyawan" data-tab-karyawan>{SUB_KARYAWAN.map(([k, , l, h]) => <a href={h} class={subAktif === k ? 'aktif' : ''}>{l}</a>)}</nav>}
+      {tabSub && <nav class="tab-sub" aria-label="Bagian" data-tab-sub>{tabSub.map(([k, l, h]) => <a href={h} class={current === k ? 'aktif' : ''}>{l}</a>)}</nav>}
+      <slot />
+    </main>
+  </div>
+</div>
+<script is:inline>
+  (function () {
+    // Menu samping disembunyikan / ditampilkan di layar lebar; pilihan disimpan di peramban ini.
+    // Di ponsel menu samping memang tidak tampil (diganti menu bawah), jadi tombolnya disembunyikan.
+    var tombol = document.querySelector('[data-side-toggle]');
+    if (!tombol) return;
+    var akar = document.documentElement;
+    var segarkan = function () {
+      var tutup = akar.classList.contains('side-tutup');
+      tombol.setAttribute('aria-expanded', tutup ? 'false' : 'true');
+      tombol.setAttribute('aria-label', tutup ? 'Tampilkan menu samping' : 'Sembunyikan menu samping');
+    };
+    tombol.addEventListener('click', function () {
+      var tutup = akar.classList.toggle('side-tutup');
+      try { localStorage.setItem('sidebar-admin', tutup ? 'tutup' : 'buka'); } catch (e) {}
+      segarkan();
+    });
+    segarkan();
+  })();
+</script>
+<input type="checkbox" id="menu-admin-hp" class="menu-toggle" hidden>
+<label class="menu-tirai" for="menu-admin-hp" aria-hidden="true"></label>
+<nav class="menu-lembar" aria-label="Semua menu" data-lembar-menu>
+  <div class="lembar-kepala"><b>Menu</b><label class="lembar-tutup" for="menu-admin-hp" aria-label="Tutup menu"><Ikon nama="tutup" /></label></div>
+  <div class="lembar-isi">
+    {menu.filter(([key]) => key !== 'karyawan').map(([key, icon, label, href]) => <a href={href} class={menuAktif === key ? 'active' : ''}><i><Ikon nama={icon} /></i><span>{label}</span></a>)}
+  </div>
+  {/* Karyawan = satu kelompok: Karyawan, Gaji bulanan, Pinjaman, Absen/cuti. */}
+  <div class={`lembar-grup${subAktif ? ' aktif' : ''}`} data-lembar-karyawan>
+    <div class="lembar-grup-judul"><i><Ikon nama="karyawan" /></i> Karyawan</div>
+    <div class="lembar-grup-isi">{SUB_KARYAWAN.map(([key, icon, label, href]) => <a href={href} class={subAktif === key ? 'active' : ''} data-sub-hp={key}><i><Ikon nama={icon} /></i><span>{label}</span></a>)}</div>
+  </div>
+  <PindahPermukaan action="/admin/api/permukaan" tujuan={tujuanPindah} />
+  <div class="lembar-aksi">
+    <button type="button" data-tema><span class="ikon-gelap"><Ikon nama="bulan" /></span><span class="ikon-terang"><Ikon nama="matahari" /></span> <span class="label-tema">Tema gelap</span></button>
+    <form method="post" action="/admin/api/logout"><button data-keluar data-keluar-admin-hp><Ikon nama="keluar" /> Keluar</button></form>
+  </div>
+</nav>
+<nav class="menu-hp" data-menu-hp><label for="menu-admin-hp" class={diLembar ? 'active' : ''} data-tombol-menu><i><Ikon nama="menu" /></i><span>Menu</span></label>{menuHp.map(([key, icon, label, href]) => <a href={href} class={menuAktif === key ? 'active' : ''}><i><Ikon nama={icon} /></i><span>{LABEL_HP[key] || label}</span></a>)}</nav>
+<script is:inline>
+  (function () {
+    var akar = document.documentElement;
+    var tombol = document.querySelectorAll('[data-tema]');
+    var segarkan = function () {
+      var gelap = akar.classList.contains('gelap');
+      Array.prototype.forEach.call(tombol, function (b) {
+        var l = b.querySelector('.label-tema');
+        if (l) l.textContent = gelap ? 'Tema terang' : 'Tema gelap';
+      });
+    };
+    Array.prototype.forEach.call(tombol, function (b) {
+      b.addEventListener('click', function () {
+        var gelap = akar.classList.toggle('gelap');
+        try { localStorage.setItem('tema', gelap ? 'gelap' : 'terang'); } catch (e) {}
+        segarkan();
+      });
+    });
+    segarkan();
+  })();
+</script>
+<FormPintar /></body></html>

@@ -1,29 +1,46 @@
 ---
+import { formatTanggalJam } from '../lib/waktu';
 /**
- * Isian integrasi WhatsApp Gateway (Fonnte) beserta panduannya — hanya kolom, tanpa <form>.
- * Token yang sudah tersimpan TIDAK pernah dikirim ke sini, hanya versi tersamarnya.
- * Kolom yang dibiarkan kosong berarti "tidak diubah". Tanpa token, WhatsApp berjalan
- * dalam mode simulasi (pesan dicatat di log, tidak dikirim).
+ * Isian integrasi WhatsApp (Fonnte) dan Moota beserta panduannya.
+ *
+ * Hanya kolom, tanpa <form>: dipakai di wizard Tambah perusahaan (/admin), di halaman
+ * detail perusahaan (/admin), dan di Pengaturan → Integrasi (aplikasi perusahaan).
+ * Token yang sudah tersimpan TIDAK pernah dikirim ke sini — hanya versi tersamarnya.
+ * Kolom yang dibiarkan kosong berarti "tidak diubah".
  */
-interface Ringkas { fonnte: { terpasang: boolean; samar: string; rusak: boolean } }
+interface Ringkas {
+  fonnte: { terpasang: boolean; samar: string; rusak: boolean };
+  moota: { terpasang: boolean; samar: string; rusak: boolean; apiTerpasang: boolean; apiSamar: string; webhookUrl: string; terakhir: string | null };
+}
 interface Props {
+  bagian?: 'wa' | 'moota' | 'semua';
   ringkas?: Ringkas | null;
+  /** Alamat webhook yang akan dipakai (untuk perusahaan baru: dari kode yang sudah disiapkan). */
+  webhookUrl: string;
+  webhookKode?: string;
   /** Endpoint POST JSON untuk tombol "Kirim pesan tes". */
   tesUrl: string;
   bisnis?: string;
+  baru?: boolean;
+  /** Perusahaan yang sudah ada: tes memakai token tersimpannya bila kolom token kosong. */
   orgId?: string;
 }
-const { ringkas = null, tesUrl, bisnis = '', orgId = '' } = Astro.props;
+const { bagian = 'semua', ringkas = null, webhookUrl, webhookKode, tesUrl, bisnis = '', baru = false, orgId = '' } = Astro.props;
+import { bolehWaServer } from '../lib/notify';
+const tampilWa = bagian !== 'moota';
+const tampilMoota = bagian !== 'wa';
 import Ikon from './Ikon.astro';
+const waktu = (iso: string | null) => (iso ? formatTanggalJam(iso) : '');
 ---
 <div class="integrasi" data-integrasi data-tes-url={tesUrl} data-bisnis={bisnis} data-org={orgId}>
-  <section class="int-blok" data-blok-wa>
+  {tampilWa && (
+    <section class="int-blok" data-blok-wa>
       <div class="int-kepala">
-        <div><b>WhatsApp (Fonnte)</b><span class="int-sub">Pengirim invoice dan pengingat tagihan ke pelanggan.</span></div>
+        <div><b>WhatsApp (Fonnte)</b><span class="int-sub">Pengirim pesan tagihan ke pelanggan dan kabar uang masuk.</span></div>
         {ringkas?.fonnte.terpasang
           ? <span class="int-status ok" data-status-wa>Terpasang {ringkas.fonnte.samar}</span>
           : ringkas?.fonnte.rusak ? <span class="int-status salah">Token tidak bisa dibuka — isi ulang</span>
-          : <span class="int-status netral" data-status-wa>Belum diisi — mode simulasi</span>}
+          : <span class="int-status netral" data-status-wa>{baru ? 'Belum diisi (boleh dilewati)' : orgId && !bolehWaServer(orgId) ? 'Belum tersambung' : 'Memakai pengaturan server'}</span>}
       </div>
       <ol class="int-langkah">
         <li>Daftar / masuk di <a href="https://fonnte.com" target="_blank" rel="noopener">fonnte.com</a>.</li>
@@ -41,8 +58,49 @@ import Ikon from './Ikon.astro';
         </label>
       </div>
       <p class="int-hasil" data-hasil-wa hidden></p>
-      {ringkas?.fonnte.terpasang && <label class="int-hapus"><input type="checkbox" name="hapusFonnte" value="yes"> Hapus token ini (kembali ke mode simulasi)</label>}
-  </section>
+      {ringkas?.fonnte.terpasang && <label class="int-hapus"><input type="checkbox" name="hapusFonnte" value="yes"> Hapus token ini (kembali memakai pengaturan server)</label>}
+    </section>
+  )}
+
+  {tampilMoota && (
+    <section class="int-blok" data-blok-moota>
+      <div class="int-kepala">
+        <div><b>Moota (mutasi rekening)</b><span class="int-sub">Mencatat uang masuk/keluar rekening perusahaan secara otomatis.</span></div>
+        {ringkas?.moota.terpasang
+          ? (ringkas.moota.terakhir
+              ? <span class="int-status ok" data-status-moota>Terhubung · kiriman terakhir {waktu(ringkas.moota.terakhir)}</span>
+              : <span class="int-status tunggu" data-status-moota>Secret terpasang · menunggu tes dari Moota</span>)
+          : ringkas?.moota.rusak ? <span class="int-status salah">Secret tidak bisa dibuka — isi ulang</span>
+          : <span class="int-status netral" data-status-moota>{baru ? 'Belum diisi (boleh dilewati)' : 'Belum diatur'}</span>}
+      </div>
+      <ol class="int-langkah">
+        <li>Klik <b>Buat secret acak</b> di bawah (atau isi sendiri, minimal 16 karakter), lalu <b>salin</b> secret itu.</li>
+        <li>{baru ? <>Selesaikan pengisian ini dulu sampai langkah terakhir — alamat webhook di bawah baru aktif setelah disimpan.</> : <>Klik <b>Simpan</b> di halaman ini.</>}</li>
+        <li>Masuk ke <a href="https://app.moota.co" target="_blank" rel="noopener">app.moota.co</a> → <b>Bank</b> → tambahkan rekening perusahaan, tunggu sampai statusnya aktif.</li>
+        <li>Menu <b>Integrasi → Webhook → Tambah</b>: tempel <b>URL</b> di bawah, tempel <b>Secret Token</b> yang sama, pilih rekening, dan jenis mutasi <b>Semua (Kredit &amp; Debit)</b>.</li>
+        <li>Klik <b>Test</b> di Moota lalu <b>Simpan</b>. Status di InvoiceKU berubah menjadi <b>Terhubung</b>.</li>
+        <li>Daftarkan nomor rekening yang sama di <b>Pengaturan → Rekening</b> perusahaan agar nama rekening tampil di Mutasi.</li>
+      </ol>
+      <div class="int-grid">
+        <label class="field full">URL webhook untuk Moota
+          <span class="int-tes"><input value={webhookUrl} readonly data-webhook-url>{webhookUrl.startsWith('http') && <button type="button" class="secondary" data-salin={webhookUrl}>Salin</button>}</span>
+        </label>
+        <label class="field">Secret webhook {ringkas?.moota.terpasang && <span class="int-catatan">(kosongkan bila tidak diganti)</span>}
+          <span class="int-tes"><input name="mootaSecret" autocomplete="off" spellcheck="false" placeholder={ringkas?.moota.terpasang ? ringkas.moota.samar : 'minimal 16 karakter'} data-secret><button type="button" class="secondary" data-buat-secret>Buat secret acak</button></span>
+        </label>
+        <label class="field">API token Moota <span class="int-catatan">(opsional, untuk fitur lanjutan)</span>
+          <input name="mootaApiToken" type="password" autocomplete="off" spellcheck="false" placeholder={ringkas?.moota.apiTerpasang ? ringkas.moota.apiSamar : 'boleh dikosongkan'}>
+        </label>
+      </div>
+      {webhookKode && <input type="hidden" name="webhookKode" value={webhookKode}>}
+      {(ringkas?.moota.terpasang || ringkas?.moota.apiTerpasang) && (
+        <div class="int-hapus-grup">
+          {ringkas?.moota.terpasang && <label class="int-hapus"><input type="checkbox" name="hapusMoota" value="yes"> Hapus secret webhook (alamat ini berhenti menerima mutasi)</label>}
+          {ringkas?.moota.apiTerpasang && <label class="int-hapus"><input type="checkbox" name="hapusMootaApi" value="yes"> Hapus API token</label>}
+        </div>
+      )}
+    </section>
+  )}
 </div>
 <style is:global>
   .integrasi{display:grid;gap:var(--space-4)}
@@ -83,6 +141,14 @@ import Ikon from './Ikon.astro';
       catch { (b.previousElementSibling as HTMLInputElement | null)?.select(); }
       setTimeout(() => { b.textContent = 'Salin'; }, 1800);
     }));
+    akar.querySelector<HTMLButtonElement>('[data-buat-secret]')?.addEventListener('click', () => {
+      const isi = akar.querySelector<HTMLInputElement>('[data-secret]');
+      if (!isi) return;
+      const acak = new Uint8Array(24);
+      crypto.getRandomValues(acak);
+      isi.value = Array.from(acak, (x) => x.toString(16).padStart(2, '0')).join('');
+      isi.select();
+    });
     akar.querySelector<HTMLButtonElement>('[data-tes-wa]')?.addEventListener('click', async (e) => {
       const tombol = e.currentTarget as HTMLButtonElement;
       const hasil = akar.querySelector<HTMLElement>('[data-hasil-wa]');

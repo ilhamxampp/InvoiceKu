@@ -1,0 +1,47 @@
+---
+/** Cuti & sakit karyawan semua perusahaan: persetujuan (aturan bentrok & cuti luar biasa) + rekap saldo cuti + absen tanpa lokasi. */
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { pilihanPerusahaan } from '../../lib/platform';
+import { izinSemua, rekapCutiTahun, daftarPengajuanAbsen, LABEL_STATUS_IZIN } from '../../lib/staff';
+import DaftarAbsenTanpaLokasi from '../../components/DaftarAbsenTanpaLokasi.astro';
+import KartuPutusCuti from '../../components/KartuPutusCuti.astro';
+
+const admin = (Astro.locals as any).superAdmin;
+if (!admin) return Astro.redirect('/admin/login');
+const q = Astro.url.searchParams;
+const perusahaan = pilihanPerusahaan().filter((p) => !p.nonaktif_at);
+const org = perusahaan.find((p) => p.id === q.get('org'))?.id || null;
+const status = q.get('status') && LABEL_STATUS_IZIN[q.get('status')!] ? q.get('status') : null;
+const daftar = izinSemua(org, status);
+const rekap = rekapCutiTahun(org);
+const absenTanpaLokasi = daftarPengajuanAbsen(org);
+const kembali = `/admin/cuti?${new URLSearchParams({ ...(org ? { org } : {}), ...(status ? { status } : {}) })}`;
+---
+<AdminLayout title="Cuti" admin={admin} current="cuti">
+  <div class="heading"><div><h1>Cuti &amp; sakit</h1><p>{daftar.filter((i) => i.status === 'menunggu').length} pengajuan menunggu keputusan</p></div>
+    <a class="secondary" href="/admin/divisi">Kuota cuti</a></div>
+  <form method="get" class="saring">
+    <select name="org" onchange="this.form.submit()"><option value="">Semua perusahaan</option>{perusahaan.map((p) => <option value={p.id} selected={p.id === org}title={p.name}>{p.pendek}</option>)}</select>
+    <select name="status" onchange="this.form.submit()"><option value="">Semua status</option>{Object.entries(LABEL_STATUS_IZIN).map(([v, l]) => <option value={v} selected={v === status}>{l}</option>)}</select>
+  </form>
+  <DaftarAbsenTanpaLokasi daftar={absenTanpaLokasi} action="/admin/api/absen-tanpa-lokasi" kembali={`${kembali}#absen-tanpa-lokasi`} perusahaan={!org} />
+  <section class="card" style="margin-bottom:18px;padding:4px 18px" data-admin-cuti>
+    {daftar.length
+      ? daftar.map((i) => <KartuPutusCuti iz={i} action="/admin/api/cuti" kembali={kembali} perusahaan={!org} lampiran={i.lampiran_berkas ? `/admin/api/cuti/lampiran?id=${i.id}` : null} kelasSetuju="tombol kecil" kelasTolak="tombol kedua kecil" />)
+      : <p class="muted" style="padding:14px 0;margin:0">Belum ada pengajuan.</p>}
+  </section>
+  <section class="card" data-admin-rekap-cuti>
+    <div class="card-head" style="padding:16px 18px 6px"><b>Saldo cuti tahun ini</b></div>
+    <div class="table-wrap"><table class="table" style="min-width:720px">
+      <thead><tr><th>Karyawan</th>{!org && <th>Perusahaan</th>}<th>Divisi</th><th class="angka">Kuota</th><th class="angka">Terpakai</th><th class="angka">Menunggu</th><th class="angka">Sisa</th><th>Cuti lain &amp; sakit</th></tr></thead>
+      <tbody>{rekap.length ? rekap.map((r: any) => (
+        <tr data-rekap-cuti={r.id}><td><b>{r.nama_lengkap}</b></td>{!org && <td>{r.nama_perusahaan}</td>}<td>{r.divisi_nama || '—'}</td>
+          <td class="angka">{r.kuota}</td><td class="angka">{r.terpakai}</td><td class="angka">{r.menunggu}</td><td class="angka"><b>{r.sisa}</b></td><td class="kecil">{r.lain.length ? r.lain.map((x: any) => `${x.label} ${x.terpakai} hari`).join(' · ') : '–'}</td></tr>
+      )) : <tr><td colspan={org ? 7 : 8} class="empty">Belum ada karyawan.</td></tr>}</tbody>
+    </table></div>
+  </section>
+</AdminLayout>
+<style>
+  .putus-admin{display:flex;gap:6px;align-items:center;margin:0}
+  .putus-admin input{min-height:32px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--surface);color:var(--ink);width:150px;font-size:12px}
+</style>

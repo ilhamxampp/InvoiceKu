@@ -1,0 +1,97 @@
+---
+/**
+ * API key untuk /api/v1 (absensi & log login, read-only). Super admin utama & super admin; Owner
+ * diarahkan ke beranda. Kunci baru tampil SEKALI (?baru=<token sekali pakai>, bukan kuncinya).
+ */
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { pilihanPerusahaan, bolehUbahData } from '../../lib/platform';
+import { daftarKunci, ambilTitipan, logApiTerbaru } from '../../lib/apiV1';
+import { formatTanggalJam } from '../../lib/waktu';
+
+const admin = (Astro.locals as any).superAdmin;
+if (!admin) return Astro.redirect('/admin/login');
+if (!bolehUbahData(admin)) return Astro.redirect('/admin?error=' + encodeURIComponent('API key hanya untuk super admin'));
+const perusahaan = pilihanPerusahaan().filter((p) => !p.nonaktif_at);
+const baru = ambilTitipan(Astro.url.searchParams.get('baru'));
+const kunci = daftarKunci();
+const log = logApiTerbaru(30);
+const waktu = (v: string | null) => (v ? formatTanggalJam(v, null, true) : '—');
+// Halaman yang memuat kunci baru tidak boleh disimpan cache peramban/proxy.
+if (baru) Astro.response.headers.set('Cache-Control', 'no-store');
+---
+<AdminLayout title="API key" admin={admin} current="api-key">
+  <div class="heading"><div><h1>API key</h1><p>Akses hanya-baca ke <code>/api/v1</code> (absensi & log login) untuk skrip NOC. Lihat <code>docs/API-NOC.md</code>.</p></div></div>
+
+  {baru && <section class="kartu kunci-baru" data-kunci-baru>
+    <h2>Kunci "{baru.nama}" dibuat</h2>
+    <p class="peringatan-kunci"><b>Salin sekarang — kunci ini hanya ditampilkan SEKALI.</b> Yang disimpan InvoiceKU hanya hash-nya; bila hilang, cabut lalu buat kunci baru.</p>
+    <div class="baris-kunci"><code data-nilai-kunci>{baru.kunci}</code><button type="button" class="tombol" data-salin-kunci>Salin</button></div>
+    <p class="muted kecil">Pakai di header: <code>Authorization: Bearer &lt;kunci&gt;</code>. Jangan tempel di chat, tiket, atau repositori.</p>
+  </section>}
+
+  <form class="kartu" method="post" action="/admin/api/api-key" data-form-pintar data-buat-kunci>
+    <h2>Buat API key</h2>
+    <input type="hidden" name="action" value="buat">
+    <div class="grid-kunci">
+      <label class="field">Nama kunci<input name="nama" required minlength="3" maxlength="60" placeholder="mis. Skrip NOC Kantor Pusat"></label>
+      <label class="field">Cakupan data
+        <select name="org" required={!admin.utama}>
+          {admin.utama && <option value="">Semua perusahaan (lintas perusahaan)</option>}
+          {perusahaan.map((p) => <option value={p.id}>{p.name}</option>)}
+        </select>
+        <small class="muted">{admin.utama ? 'Kunci lintas perusahaan hanya bisa dibuat super admin utama.' : 'Kunci hanya melihat data perusahaan yang dipilih.'}</small>
+      </label>
+    </div>
+    <p class="muted kecil">Kunci hanya-baca, hanya berlaku untuk <code>/api/v1/…</code>, 60 permintaan per menit, wajib HTTPS.</p>
+    <div class="aksi"><button class="tombol">Buat API key</button></div>
+  </form>
+
+  <section class="kartu" data-daftar-kunci>
+    <h2>Daftar API key ({kunci.length})</h2>
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Nama</th><th>Awalan</th><th>Cakupan</th><th>Dibuat</th><th>Terakhir dipakai</th><th>Status</th><th></th></tr></thead>
+      <tbody>{kunci.length ? kunci.map((k) => (
+        <tr data-kunci={k.id}>
+          <td><b>{k.nama}</b><div class="muted kecil">{k.dibuat_nama || '—'}</div></td>
+          <td><code>{k.awalan}…</code></td>
+          <td>{k.organization_id ? k.perusahaan || '—' : <b>Semua perusahaan</b>}</td>
+          <td>{waktu(k.created_at)}</td>
+          <td>{waktu(k.terakhir_dipakai)}</td>
+          <td>{k.dicabut_at ? <span class="lencana merah">Dicabut {waktu(k.dicabut_at)}</span> : <span class="lencana hijau">Aktif</span>}</td>
+          <td style="text-align:right">{!k.dicabut_at && (admin.utama || k.organization_id) && <form method="post" action="/admin/api/api-key" style="margin:0">
+            <input type="hidden" name="action" value="cabut"><input type="hidden" name="id" value={k.id}>
+            <button class="tombol bahaya kecil" data-nama={k.nama} onclick="return confirm('Cabut API key ' + this.dataset.nama + '? Skrip yang memakainya langsung ditolak.')">Cabut</button></form>}</td>
+        </tr>
+      )) : <tr><td colspan="7" class="empty">Belum ada API key.</td></tr>}</tbody>
+    </table></div>
+  </section>
+
+  <section class="kartu" data-log-api>
+    <h2>Pemanggilan API terakhir</h2>
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Waktu</th><th>Kunci</th><th>Endpoint</th><th class="angka">Baris</th><th class="angka">Status</th></tr></thead>
+      <tbody>{log.length ? log.map((l) => <tr><td>{waktu(l.waktu)}</td><td>{l.key_nama || '—'}</td><td><code>{l.endpoint}{l.query || ''}</code></td><td class="angka">{l.baris}</td><td class="angka">{l.status}</td></tr>) : <tr><td colspan="5" class="empty">Belum ada pemanggilan.</td></tr>}</tbody>
+    </table></div>
+  </section>
+</AdminLayout>
+<script is:inline>
+  (function () {
+    var b = document.querySelector('[data-salin-kunci]');
+    if (!b) return;
+    b.addEventListener('click', function () {
+      var t = document.querySelector('[data-nilai-kunci]').textContent;
+      var ok = function () { b.textContent = 'Tersalin ✓'; setTimeout(function () { b.textContent = 'Salin'; }, 1500); };
+      if (navigator.clipboard) navigator.clipboard.writeText(t).then(ok, function () {}); else ok();
+    });
+  })();
+</script>
+<style>
+  .kunci-baru{border:1px solid var(--orange);background:var(--orange-soft)}
+  .peringatan-kunci{margin:0 0 10px;color:var(--ink);line-height:1.5}
+  .baris-kunci{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .baris-kunci code{flex:1;min-width:0;padding:10px 12px;border-radius:10px;background:var(--surface);border:1px solid var(--line);color:var(--ink);font-size:13px;overflow-wrap:anywhere;user-select:all}
+  .grid-kunci{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .grid-kunci select{min-height:40px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--surface);color:var(--ink)}
+  code{font-size:12px}
+  @media(max-width:700px){.grid-kunci{grid-template-columns:1fr}}
+</style>

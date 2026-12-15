@@ -1,0 +1,16 @@
+---
+import { daftarKantor } from '../../lib/staff';
+import AppLayout from '../../layouts/AppLayout.astro';
+import FormKaryawan from '../../components/FormKaryawan.astro';
+import { currentUser } from '../../lib/auth';
+import { boleh } from '../../lib/akses';
+import { peranKaryawanYangBisaDiberi, bolehUbahGaji } from '../../lib/karyawan';
+import { listDivisi } from '../../lib/divisi';
+
+const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
+if (!boleh(user, 'karyawan.kelola')) return Astro.redirect('/?error=' + encodeURIComponent('Anda tidak punya hak mengelola karyawan'));
+---
+<AppLayout title="Tambah karyawan" user={user} current="karyawan">
+  <div class="heading"><div><h1>Tambah karyawan</h1><p>Karyawan login di staff.invoiceku.test (termasuk absen) dengan email dan kata sandi ini.</p></div></div>
+  <FormKaryawan kunciGaji={!bolehUbahGaji(user)} action="/api/karyawan" peranBisa={peranKaryawanYangBisaDiberi(user)} batal="/karyawan" cekEmail="/api/karyawan/cek-email" divisi={listDivisi(user.organization_id)} kantor={daftarKantor(user.organization_id)} />
+</AppLayout>

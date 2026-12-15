@@ -5,9 +5,9 @@ import { setLifecycle } from '../../../../lib/db';
 import { bolehHapusDokumen, jenisDokumenSah, JENIS_DOKUMEN } from '../../../../lib/dokumenHapus';
 
 /**
- * Hapus (lunak) / pulihkan invoice atau kwitansi dari daftarnya.
+ * Hapus (lunak) / pulihkan penawaran, invoice, atau kwitansi dari daftarnya.
  *   action=hapus | pulihkan
- * Hanya Master Admin dan Admin perusahaan itu — peran lain 403 (dicek di
+ * Hanya Pemilik, Super admin perusahaan, dan Admin perusahaan itu — peran lain 403 (dicek di
  * server sebelum apa pun). Dokumen perusahaan lain tidak ditemukan (setLifecycle menyaring org).
  * Kwitansi: menghapus = membatalkan pembayarannya; memulihkan = menerapkannya lagi (lib/db.ts).
  */

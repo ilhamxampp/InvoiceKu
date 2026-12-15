@@ -41,6 +41,13 @@ if (appUrl) {
   }
 }
 
+// Subdomain portal karyawan (src/lib/portal.ts): staff.<host> dan absen.<host> dari aplikasi
+// yang sama. Tanpa ini, Host-nya diabaikan dan setiap form di portal ditolak sebagai lintas situs.
+for (const dasar of [...allowedDomains]) {
+  if (dasar.hostname === '127.0.0.1') continue;
+  for (const portal of ['staff', 'absen']) allowedDomains.push({ ...dasar, hostname: portal + '.' + dasar.hostname });
+}
+
 export default defineConfig({
   output: 'server',
   adapter: node({ mode: 'standalone' }),

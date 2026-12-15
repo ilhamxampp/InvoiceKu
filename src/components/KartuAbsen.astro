@@ -1,0 +1,233 @@
+---
+/**
+ * Status absen hari ini + tombol Absen (masuk/pulang) untuk karyawan.
+ *
+ * Absen dari HP maupun laptop. Lokasi dibaca lewat Geolocation API dengan batas 15 detik
+ * (mode akurasi tinggi) dan penjaga waktu sendiri — `timeout` bawaan peramban baru berjalan
+ * SETELAH izin diberikan, sehingga prompt izin yang tidak terjawab atau WebView aplikasi chat
+ * bisa membuat "Membaca lokasi…" menggantung tanpa ujung. Setiap kegagalan diberi pesan sendiri
+ * dan tombol "Coba lagi"; setelah gagal berulang muncul "Absen tanpa lokasi" (pengajuan yang
+ * menunggu persetujuan admin). Setelah lokasi terbaca, koordinat, akurasi, kantor terdekat,
+ * jarak, dan radiusnya ditampilkan di bawah tombol supaya masalah koordinat kantor vs posisi
+ * karyawan terlihat. Label Kantor/Lapangan & penanda akurasi rendah tetap dihitung server.
+ */
+import { absensiHari, hariIniDi, jamWib, jamZona, tanggalPanjang, zonaKaryawan, zonaSah, LABEL_ZONA, type Karyawan } from '../lib/karyawan';
+import { labelLokasiAbsen, daftarKantor, pengajuanAbsenHari } from '../lib/staff';
+interface Props { k: Karyawan; kembali?: string; tombolLain?: boolean }
+const { k, kembali = '/', tombolLain = false } = Astro.props;
+// Zona karyawan (kantor tempat ia biasa absen): "hari ini" dan jam di kartu memakai zona ini.
+const zona = zonaKaryawan(k);
+const tanggal = hariIniDi(zona);
+const hari = absensiHari(k.id, tanggal);
+const zonaHari = zonaSah(hari?.zona ?? zona);
+// Absen tanpa lokasi yang masih menunggu persetujuan dihitung "sudah diajukan".
+const pengajuan = pengajuanAbsenHari(k.id, tanggal);
+const tungguMasuk = pengajuan.find((p) => p.aksi === 'masuk' && p.status === 'menunggu');
+const tungguPulang = pengajuan.find((p) => p.aksi === 'pulang' && p.status === 'menunggu');
+const aksi = !hari?.masuk_at && !tungguMasuk ? 'masuk' : !hari?.pulang_at && !tungguPulang ? 'pulang' : null;
+const label = labelLokasiAbsen;
+// Titik kantor untuk keterangan jarak di peramban (perhitungan sahnya tetap di server).
+const kantor = daftarKantor(k.organization_id).map((x) => ({ nama: x.nama, lat: x.lat, lng: x.lng, radius: x.radius }));
+const statusTeks = hari?.masuk_at ? (hari.pulang_at ? 'Sudah absen lengkap' : 'Sudah absen masuk') : tungguMasuk ? 'Menunggu persetujuan' : 'Belum absen';
+---
+<section class="kartu kartu-absen" data-absen-hari-ini>
+  <div class="ka-kepala">
+    <h2>Absen hari ini</h2>
+    <span class={`lencana ${hari?.masuk_at ? 'hijau' : 'oranye'}`} data-status-absen={hari?.masuk_at ? 'sudah' : tungguMasuk ? 'menunggu' : 'belum'}>{statusTeks}</span>
+  </div>
+  <p class="muted kecil" style="margin:0 0 12px">{tanggalPanjang(tanggal)} · <span data-jam-sekarang data-zona={zona}></span> {LABEL_ZONA[zona]}</p>
+  <div class="ka-dua">
+    <div class="ka-kotak"><span class="muted kecil">Masuk</span>
+      {hari?.masuk_at ? <b data-jam-masuk>{jamWib(hari.masuk_at, zonaHari)}</b> : tungguMasuk ? <b data-jam-masuk>{jamZona(tungguMasuk.waktu, tungguMasuk.zona)}</b> : <b data-jam-masuk>—</b>}
+      {hari?.masuk_at && <span class="muted kecil" data-zona-absen>{LABEL_ZONA[zonaHari]}</span>}
+      {tungguMasuk && <span class="lokasi tunggu" data-masuk-menunggu>Tanpa lokasi · menunggu persetujuan</span>}
+      {label(hari?.masuk_lokasi, hari?.masuk_kantor) && <span class={`lokasi ${hari?.masuk_lokasi}`} data-lokasi-masuk>{label(hari?.masuk_lokasi, hari?.masuk_kantor)}</span>}
+    </div>
+    <div class="ka-kotak"><span class="muted kecil">Pulang</span>
+      {hari?.pulang_at ? <b data-jam-pulang>{jamWib(hari.pulang_at, zonaHari)}</b> : tungguPulang ? <b data-jam-pulang>{jamZona(tungguPulang.waktu, tungguPulang.zona)}</b> : <b data-jam-pulang>—</b>}
+      {tungguPulang && <span class="lokasi tunggu" data-pulang-menunggu>Menunggu persetujuan</span>}
+      {label(hari?.pulang_lokasi, hari?.pulang_kantor) && <span class={`lokasi ${hari?.pulang_lokasi}`}>{label(hari?.pulang_lokasi, hari?.pulang_kantor)}</span>}
+    </div>
+  </div>
+  {aksi ? (
+    <form method="post" action="/api/absen" class="ka-form" data-form-absen data-kantor={JSON.stringify(kantor)}>
+      <input type="hidden" name="aksi" value={aksi}>
+      <input type="hidden" name="mode" value="gps">
+      <input type="hidden" name="lat"><input type="hidden" name="lng"><input type="hidden" name="akurasi"><input type="hidden" name="sebab">
+      <input type="hidden" name="kembali" value={kembali}>
+      <button type="button" class={`tombol besar ${aksi}`} data-tombol-absen={aksi}>Absen {aksi === 'masuk' ? 'masuk' : 'pulang'}</button>
+      <div class="ka-pesan" data-pesan-absen role="status" aria-live="polite" hidden></div>
+      <div class="ka-aksi-gagal" data-aksi-gagal hidden>
+        <button type="button" class="tombol kedua" data-coba-lagi>Coba lagi</button>
+        <button type="button" class="tombol kedua" data-buka-tanpa-lokasi hidden>Absen tanpa lokasi</button>
+      </div>
+      <div class="ka-info" data-info-lokasi hidden></div>
+      <div class="ka-tanpa-lokasi" data-tanpa-lokasi hidden>
+        <label class="field">Di mana Anda sekarang? <span class="wajib">*</span>
+          <textarea name="keterangan" maxlength="300" rows="2" placeholder="mis. Di kantor Melak, ruang teknisi — GPS HP tidak bisa membaca lokasi" data-keterangan-lokasi></textarea>
+        </label>
+        <p class="muted kecil" style="margin:6px 0 10px">Absen ini <b>belum sah</b> sampai disetujui admin. Jam yang tercatat adalah jam sekarang.</p>
+        <button type="button" class="tombol" data-kirim-tanpa-lokasi>Kirim absen {aksi} tanpa lokasi</button>
+      </div>
+    </form>
+  ) : tungguMasuk || tungguPulang
+    ? <p class="ka-menunggu" data-absen-menunggu>Absen tanpa lokasi Anda sedang menunggu persetujuan admin.</p>
+    : <p class="ka-selesai" data-absen-selesai>✓ Absensi hari ini lengkap. Terima kasih!</p>}
+  {tombolLain && <div class="ka-lain"><a class="tombol kedua" href="/aktivitas" data-isi-aktivitas>Isi aktivitas</a><a class="tombol kedua" href="/izin" data-ajukan-izin>Izin</a></div>}
+</section>
+<style>
+  .ka-kepala{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.ka-kepala h2{margin:0}
+  .ka-dua{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
+  .ka-kotak{padding:14px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);display:grid;gap:6px;justify-items:start}
+  .ka-kotak b{font-size:var(--text-xl);font-weight:var(--weight-semibold);font-variant-numeric:tabular-nums}
+  .lokasi{font-size:11px;font-weight:var(--weight-semibold);padding:2px 8px;border-radius:99px;background:var(--brand-soft);color:var(--brand)}.lokasi.lapangan,.lokasi.tunggu{background:var(--orange-soft);color:var(--orange)}
+  .ka-form{margin:0}.besar{width:100%;min-height:56px;font-size:16px;border-radius:14px}.besar.pulang{background:var(--green)}
+  .besar:disabled{opacity:.55;cursor:not-allowed}
+  .ka-pesan{margin:10px 0 0;padding:10px 12px;border-radius:10px;font-size:12px;font-weight:var(--weight-medium);line-height:1.5;background:var(--red-soft);color:var(--red)}
+  .ka-pesan.info{background:var(--brand-soft);color:var(--brand)}
+  .ka-pesan ol{margin:6px 0 0;padding-left:18px;font-weight:600}
+  .ka-aksi-gagal{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.ka-aksi-gagal .tombol{flex:1;min-width:140px}
+  .ka-info{margin-top:10px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);font-size:12px;line-height:1.6;color:var(--ink-2)}
+  .ka-info b{color:var(--ink)}.ka-info .peringatan{margin-top:6px;padding:6px 8px;border-radius:8px;background:var(--orange-soft);color:var(--orange);font-weight:var(--weight-medium)}
+  .ka-info .aman{color:var(--green);font-weight:var(--weight-semibold)}
+  .ka-tanpa-lokasi{margin-top:10px;padding:12px;border-radius:12px;border:1px dashed var(--orange);background:var(--surface)}
+  .ka-tanpa-lokasi textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--surface);color:var(--ink);font:inherit}
+  .ka-tanpa-lokasi .tombol{width:100%}.wajib{color:var(--red)}
+  .ka-selesai{margin:0;padding:14px;border-radius:12px;background:var(--green-soft);color:var(--green);font-weight:var(--weight-semibold);text-align:center}
+  .ka-menunggu{margin:0;padding:14px;border-radius:12px;background:var(--orange-soft);color:var(--orange);font-weight:var(--weight-semibold);text-align:center}
+  .ka-lain{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.ka-lain .tombol{display:grid;place-items:center;text-align:center}
+</style>
+<script is:inline>
+  (function () {
+    var jam = document.querySelector('[data-jam-sekarang]');
+    if (jam) {
+      var f = new Intl.DateTimeFormat('id-ID', { timeZone: jam.getAttribute('data-zona') || 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+      var t = function () { jam.textContent = f.format(new Date()).replace(/\./g, ':'); }; t(); setInterval(t, 1000);
+    }
+    var form = document.querySelector('[data-form-absen]');
+    if (!form) return;
+    var BATAS = 15000;
+    var $ = function (s) { return form.querySelector(s); };
+    var tombol = $('[data-tombol-absen]'), pesan = $('[data-pesan-absen]'), info = $('[data-info-lokasi]');
+    var aksiGagal = $('[data-aksi-gagal]'), cobaLagi = $('[data-coba-lagi]'), bukaTanpa = $('[data-buka-tanpa-lokasi]'), panelTanpa = $('[data-tanpa-lokasi]');
+    var labelTombol = tombol.textContent;
+    var kantor = []; try { kantor = JSON.parse(form.getAttribute('data-kantor') || '[]'); } catch (e) { kantor = []; }
+    var gagal = 0, nomor = 0, posisi = null, posisiAt = 0, kirimSetelah = false, hitungMundur = null;
+    // WebView aplikasi chat/media sosial sering tidak meneruskan izin lokasi.
+    var dalamAplikasi = /FBAN|FBAV|Instagram|WhatsApp|Line\/|; wv\)|MicroMessenger|TikTok/i.test(navigator.userAgent || '');
+
+    var tampil = function (html, info) { pesan.innerHTML = html; pesan.className = 'ka-pesan' + (info ? ' info' : ''); pesan.hidden = !html; };
+    var siap = function () { clearInterval(hitungMundur); tombol.disabled = false; tombol.textContent = labelTombol; };
+    var rad = function (d) { return d * Math.PI / 180; };
+    var jarak = function (a, b) {
+      var h = Math.pow(Math.sin(rad(b.lat - a.lat) / 2), 2) + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.pow(Math.sin(rad(b.lng - a.lng) / 2), 2);
+      return 2 * 6371000 * Math.asin(Math.sqrt(h));
+    };
+    var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+
+    var PESAN = {
+      bukan_https: '<b>Halaman ini tidak dibuka lewat HTTPS</b>, sehingga peramban memblokir pembacaan lokasi. Buka alamat <b>https://staff.invoiceku.test</b> (dengan "https"), bukan http://.',
+      tidak_didukung: '<b>Peramban ini tidak mendukung pembacaan lokasi.</b> Buka staff.invoiceku.test di Chrome, Edge, atau Safari versi terbaru.',
+      ditolak: '<b>Izin lokasi ditolak.</b> Nyalakan kembali izin lokasi untuk staff.invoiceku.test:<ol>' +
+        '<li>Android/Chrome: ketuk ikon gembok atau ⓘ di samping alamat → <b>Izin</b> / <b>Setelan situs</b> → <b>Lokasi</b> → Izinkan.</li>' +
+        '<li>iPhone: Pengaturan → Privasi &amp; Keamanan → Layanan Lokasi → nyalakan, lalu pilih Safari/Chrome → <b>Saat Menggunakan App</b>. Di Safari juga: ikon "aA" → Pengaturan Situs Web → Lokasi → Izinkan.</li>' +
+        '<li>Laptop: klik ikon gembok di samping alamat → Lokasi → Izinkan, dan pastikan layanan lokasi Windows/macOS menyala.</li></ol>Setelah itu muat ulang halaman, lalu tekan Coba lagi.',
+      tidak_tersedia: '<b>Lokasi tidak tersedia.</b> Nyalakan GPS/Lokasi di HP (mode akurasi tinggi), keluar ruangan atau dekati jendela, lalu tekan Coba lagi.',
+      waktu_habis: '<b>Waktu habis — lokasi tidak terbaca dalam 15 detik.</b> Sinyal GPS mungkin lemah. Pastikan GPS menyala, pindah ke tempat terbuka, lalu tekan Coba lagi.',
+    };
+    var PERMANEN = { bukan_https: 1, tidak_didukung: 1 };
+
+    var gagalBaca = function (sebab) {
+      siap();
+      gagal++;
+      kirimSetelah = false;
+      form.querySelector('[name=sebab]').value = sebab;
+      tampil(PESAN[sebab] + (dalamAplikasi ? '<br><br>Anda membuka halaman ini dari dalam aplikasi (mis. WhatsApp). Buka di <b>Chrome</b> atau <b>Safari</b> supaya lokasi bisa dibaca.' : ''));
+      aksiGagal.hidden = false;
+      cobaLagi.hidden = Boolean(PERMANEN[sebab]);
+      // Jalan keluar setelah dicoba ulang (atau bila memang tidak mungkin membaca lokasi).
+      bukaTanpa.hidden = !(gagal >= 2 || PERMANEN[sebab]);
+    };
+
+    var tampilInfo = function (p) {
+      var lat = p.coords.latitude, lng = p.coords.longitude, ak = Math.round(p.coords.accuracy || 0);
+      var html = 'Lokasi terbaca: <b>' + lat.toFixed(6) + ', ' + lng.toFixed(6) + '</b> · akurasi <b>±' + ak + ' m</b>';
+      if (!kantor.length) {
+        html += '<br>Perusahaan belum mengatur lokasi kantor — absen tercatat tanpa label kantor.';
+      } else {
+        var dekat = null;
+        kantor.forEach(function (k) { var j = jarak(k, { lat: lat, lng: lng }); if (!dekat || j < dekat.j) dekat = { k: k, j: j }; });
+        var m = Math.round(dekat.j);
+        html += '<br>Kantor terdekat: <b>' + esc(dekat.k.nama) + '</b> · jarak <b>' + m + ' m</b> · radius diizinkan <b>' + dekat.k.radius + ' m</b>';
+        if (m <= dekat.k.radius) html += '<br><span class="aman">✓ Anda berada di dalam radius ' + esc(dekat.k.nama) + '.</span>';
+        else html += '<div class="peringatan">Anda berada ' + m + ' meter dari ' + esc(dekat.k.nama) + ', batas yang diizinkan ' + dekat.k.radius + ' meter. Absen tetap diterima dan tercatat sebagai Lapangan.</div>';
+        if (ak > dekat.k.radius) html += '<div class="peringatan">Akurasi GPS ±' + ak + ' m lebih besar dari radius kantor (' + dekat.k.radius + ' m). Absen tetap dicatat dengan tanda "akurasi rendah" untuk diperiksa admin.</div>';
+      }
+      info.innerHTML = html; info.hidden = false;
+    };
+
+    var kirimGps = function () {
+      form.querySelector('[name=mode]').value = 'gps';
+      form.querySelector('[name=lat]').value = posisi.coords.latitude;
+      form.querySelector('[name=lng]').value = posisi.coords.longitude;
+      form.querySelector('[name=akurasi]').value = Math.round(posisi.coords.accuracy || 0);
+      tombol.disabled = true; tampil('Mengirim absen…', true);
+      form.submit();
+    };
+
+    var baca = function (lalu) {
+      aksiGagal.hidden = true;
+      if (!window.isSecureContext) return gagalBaca('bukan_https');
+      if (!('geolocation' in navigator)) return gagalBaca('tidak_didukung');
+      var ini = ++nomor, selesai = false, sisa = BATAS / 1000;
+      kirimSetelah = lalu;
+      tombol.disabled = true;
+      tombol.textContent = 'Membaca lokasi… ' + sisa + ' dtk';
+      tampil('Membaca lokasi… (paling lama 15 detik)', true);
+      clearInterval(hitungMundur);
+      hitungMundur = setInterval(function () { sisa--; if (sisa >= 0 && !selesai) tombol.textContent = 'Membaca lokasi… ' + sisa + ' dtk'; }, 1000);
+      // Penjaga waktu sendiri: berlaku juga saat prompt izin tidak dijawab / WebView diam saja.
+      var jaga = setTimeout(function () { if (selesai || ini !== nomor) return; selesai = true; gagalBaca('waktu_habis'); }, BATAS + 1000);
+      navigator.geolocation.getCurrentPosition(function (p) {
+        if (ini !== nomor) return;
+        clearTimeout(jaga);
+        var terlambat = selesai; selesai = true;
+        posisi = p; posisiAt = Date.now(); gagal = 0;
+        siap(); tampilInfo(p); aksiGagal.hidden = true; panelTanpa.hidden = true;
+        // Hasil yang datang setelah waktu habis tetap ditampilkan, tetapi tidak mengirim sendiri.
+        if (kirimSetelah && !terlambat) kirimGps(); else tampil('', true);
+      }, function (err) {
+        if (ini !== nomor || selesai) return;
+        clearTimeout(jaga); selesai = true;
+        gagalBaca(err.code === 1 ? 'ditolak' : err.code === 3 ? 'waktu_habis' : 'tidak_tersedia');
+      }, { enableHighAccuracy: true, timeout: BATAS, maximumAge: 0 });
+    };
+
+    tombol.addEventListener('click', function () {
+      // Titik yang baru dibaca (≤ 60 detik) langsung dipakai; selain itu dibaca ulang lalu dikirim.
+      if (posisi && Date.now() - posisiAt < 60000) return kirimGps();
+      baca(true);
+    });
+    cobaLagi.addEventListener('click', function () { baca(false); });
+    bukaTanpa.addEventListener('click', function () { panelTanpa.hidden = false; panelTanpa.querySelector('textarea').focus(); });
+    $('[data-kirim-tanpa-lokasi]').addEventListener('click', function () {
+      var ket = $('[data-keterangan-lokasi]');
+      if (ket.value.trim().length < 5) { ket.setCustomValidity('Tulis singkat di mana Anda berada (minimal 5 karakter)'); ket.reportValidity(); return; }
+      ket.setCustomValidity('');
+      form.querySelector('[name=mode]').value = 'tanpa_lokasi';
+      this.disabled = true;
+      form.submit();
+    });
+
+    // Kondisi yang sudah pasti gagal ditampilkan sejak awal; izin yang sudah diberikan langsung
+    // membaca lokasi supaya keterangan jarak terlihat sebelum tombol ditekan.
+    if (!window.isSecureContext) return gagalBaca('bukan_https');
+    if (!('geolocation' in navigator)) return gagalBaca('tidak_didukung');
+    if (navigator.permissions && navigator.permissions.query) {
+      navigator.permissions.query({ name: 'geolocation' }).then(function (s) {
+        if (s.state === 'granted') baca(false);
+        else if (s.state === 'denied') gagalBaca('ditolak');
+      }).catch(function () {});
+    }
+  })();
+</script>

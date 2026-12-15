@@ -1,0 +1,76 @@
+---
+import LokasiAbsen from './LokasiAbsen.astro';
+/**
+ * Riwayat absensi sebulan + form tambah/koreksi/hapus. Dipakai halaman admin perusahaan
+ * (invoiceku.test/karyawan/[id]/absensi) dan portal super admin (/admin/karyawan/[id]/absensi);
+ * `aksi` menentukan endpoint mana yang menerima form-nya. `bisaBatal` menampilkan tombol
+ * "Batal absen" langsung di tiap baris (super admin utama).
+ */
+import { riwayatAbsensi, namaBulan, jamWib, jamZona, tanggalPanjang, hariIniDi, zonaKaryawan, LABEL_ZONA, type Karyawan } from '../lib/karyawan';
+import { labelLokasiAbsen, petaTitik } from '../lib/staff';
+interface Props { k: Karyawan; bulan: string; aksi: string; bisaUbah?: boolean; bisaBatal?: boolean }
+const { k, bulan, aksi, bisaUbah = true, bisaBatal = false } = Astro.props;
+const riwayat = riwayatAbsensi(k.id, bulan);
+const zona = zonaKaryawan(k);
+---
+{bisaUbah && <form class="card ak-kartu" method="post" action={aksi} data-form-tambah-absensi>
+  <div class="card-title" style="margin-bottom:10px">Tambah / koreksi absensi</div>
+  <div class="baris-absen">
+    <label class="field">Tanggal<input type="date" name="tanggal" required max={hariIniDi(zona)} value={hariIniDi(zona)}></label>
+    <label class="field">Jam masuk<input type="time" name="masuk"></label>
+    <label class="field">Jam pulang<input type="time" name="pulang"></label>
+    <label class="field">Catatan<input name="catatan" maxlength="200" placeholder="mis. lupa absen, izin dinas"></label>
+    <button class="primary" name="action" value="simpan">Simpan</button>
+  </div>
+  <p class="muted" style="font-size:11px;margin:8px 0 0">Jam dalam {LABEL_ZONA[zona]} (zona kantor karyawan ini). Tanggal yang sudah ada isinya akan ditimpa.</p>
+</form>}
+
+<div class="card">
+  <div class="table-wrap"><table class="table" data-riwayat-admin>
+    <thead><tr><th>Tanggal</th><th>Masuk</th><th>Pulang</th><th>Lokasi</th><th>Keterangan</th><th></th></tr></thead>
+    <tbody>{riwayat.length ? riwayat.map((r) => (
+      <tr data-tanggal={r.tanggal}>
+        <td>{tanggalPanjang(r.tanggal)}</td>
+        <td>{jamZona(r.masuk_at, r.zona) || '—'}</td>
+        <td>{jamZona(r.pulang_at, r.zona) || '—'}</td>
+        <td data-lokasi-absen>{r.masuk_lokasi || r.pulang_lokasi ? <>
+          {r.masuk_lokasi && <LokasiAbsen lokasi={r.masuk_lokasi} kantor={r.masuk_kantor} lat={r.masuk_lat} lng={r.masuk_lng} akurasiRendah={r.masuk_akurasi_rendah} akurasi={r.masuk_akurasi} sumber={r.sumber} />}
+          {r.pulang_lokasi && labelLokasiAbsen(r.pulang_lokasi, r.pulang_kantor) !== labelLokasiAbsen(r.masuk_lokasi, r.masuk_kantor) && <div class="muted" style="font-size:11px;margin-top:3px">pulang: {labelLokasiAbsen(r.pulang_lokasi, r.pulang_kantor)}</div>}
+        </> : r.sumber === 'tanpa_lokasi' ? <LokasiAbsen sumber="tanpa_lokasi" /> : petaTitik(r.masuk_lat, r.masuk_lng) ? <span class="muted" style="font-size:11px" data-tanpa-kantor>Kantor belum diatur · <a class="link" href={petaTitik(r.masuk_lat, r.masuk_lng)!} target="_blank" rel="noopener">peta</a></span> : <span class="muted">—</span>}</td>
+        <td>{r.sumber === 'admin' ? <span class="ak-tanda koreksi">dikoreksi admin</span> : r.sumber === 'tanpa_lokasi' ? <span class="ak-tanda koreksi" data-sumber-tanpa-lokasi>tanpa lokasi · disetujui</span> : <span class="ak-tanda sendiri">absen sendiri</span>}{r.catatan && <div class="muted" style="font-size:11px;margin-top:3px">{r.catatan}</div>}</td>
+        <td style="text-align:right">
+          {bisaBatal && <form method="post" action={aksi} class="batal-absen" data-batal-absen={r.tanggal}>
+            <input type="hidden" name="tanggal" value={r.tanggal}>
+            <button class="danger kecil-btn" name="action" value="hapus" data-nama={k.nama_lengkap} data-tgl={r.tanggal} onclick="return confirm('Batalkan absen ' + this.dataset.nama + ' tanggal ' + this.dataset.tgl + '? Catatan masuk & pulang hari itu dihapus.')">Batal absen</button>
+          </form>}
+          {bisaUbah && <details class="koreksi">
+            <summary class="link">Koreksi</summary>
+            <form method="post" action={aksi} class="koreksi-form">
+              <input type="hidden" name="tanggal" value={r.tanggal}>
+              <label class="field">Masuk<input type="time" name="masuk" value={jamWib(r.masuk_at, r.zona ?? null)}></label>
+              <label class="field">Pulang<input type="time" name="pulang" value={jamWib(r.pulang_at, r.zona ?? null)}></label>
+              <label class="field">Catatan<input name="catatan" maxlength="200" value={r.catatan || ''}></label>
+              <div style="display:flex;gap:6px;justify-content:flex-end">
+                <button class="primary" name="action" value="simpan">Simpan</button>
+                <button class="danger" name="action" value="hapus" formnovalidate onclick="return confirm('Hapus absensi tanggal ini?')">Hapus</button>
+              </div>
+            </form>
+          </details>}
+        </td>
+      </tr>
+    )) : <tr><td colspan="6" class="empty">Belum ada absensi di {namaBulan(bulan)}.</td></tr>}</tbody>
+  </table></div>
+</div>
+<style>
+  .ak-kartu{padding:20px;margin-bottom:16px}
+  .baris-absen{display:grid;grid-template-columns:repeat(3,minmax(0,150px)) minmax(0,1fr) auto;gap:12px;align-items:end}
+  .batal-absen{display:inline-block;margin:0 8px 0 0}
+  .kecil-btn{min-height:30px;padding:0 10px;font-size:12px}
+  .koreksi{display:inline-block}
+  .koreksi summary{cursor:pointer;list-style:none}.koreksi[open] summary{margin-bottom:8px}
+  .koreksi-form{display:grid;gap:8px;min-width:220px;text-align:left}
+  .ak-lok{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:var(--weight-semibold);background:var(--brand-soft);color:var(--brand)}.ak-lok.lapangan{background:var(--orange-soft);color:var(--orange)}
+  .ak-tanda{display:inline-block;padding:3px 9px;border-radius:99px;font-size:11px;font-weight:var(--weight-semibold)}
+  .ak-tanda.koreksi{background:var(--orange-soft);color:var(--orange)}.ak-tanda.sendiri{background:var(--green-soft);color:var(--green)}
+  @media(max-width:860px){.baris-absen{grid-template-columns:1fr 1fr}}
+</style>

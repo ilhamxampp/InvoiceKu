@@ -1,0 +1,74 @@
+---
+/**
+ * Pinjaman / kasbon.
+ *   KARYAWAN   riwayat pengajuan + form ajukan (wajib PIN verifikasi), batalkan selama diajukan.
+ *   SUPERUSER  ?tab=tim: putuskan pengajuan perusahaannya, tandai lunas.
+ */
+import PortalLayout from '../../layouts/PortalLayout.astro';
+import KelolaPinjaman from '../../components/KelolaPinjaman.astro';
+import VerifikasiCicilan from '../../components/VerifikasiCicilan.astro';
+import { penggunaPortal } from '../../lib/portal';
+import { pinjamanSaya, daftarPinjaman, pinjamanBerjalan, LABEL_JENIS_PINJAMAN, LABEL_STATUS_PINJAMAN } from '../../lib/pinjaman';
+import { money, dateLong } from '../../lib/format';
+
+const p = penggunaPortal(Astro.request);
+if (!p) return Astro.redirect('/login');
+const q = Astro.url.searchParams;
+const tab = p.su && (q.get('tab') === 'tim' || !p.k) ? 'tim' : 'saya';
+const k = p.k;
+const saya = k && tab === 'saya' ? pinjamanSaya(k) : [];
+const berjalan = k && tab === 'saya' ? pinjamanBerjalan(k.id) : 0;
+const status = q.get('status');
+const tim = tab === 'tim' ? daftarPinjaman(p.su!.org, status) : [];
+const WARNA: Record<string, string> = { diajukan: 'oranye', disetujui: 'biru', ditolak: 'merah', lunas: 'hijau' };
+const adaDiajukan = saya.some((x) => x.status === 'diajukan');
+---
+<PortalLayout title="Data pinjaman" sub={tab === 'tim' ? 'Pengajuan pinjaman tim' : 'Ajukan pinjaman & pantau statusnya'} p={p} aktif={tab === 'tim' ? 'pinjaman-tim' : 'pinjaman'} lebar>
+  {p.k && p.su && <nav class="tab"><a href="/pinjaman" class={tab === 'saya' ? 'aktif' : ''}>Pinjaman saya</a><a href="/pinjaman?tab=tim" class={tab === 'tim' ? 'aktif' : ''} data-tab-pinjaman-tim>Pinjaman tim</a></nav>}
+
+  {tab === 'saya' && k && <>
+    <div class="kepala-hal">
+      <p class="muted" style="margin:6px 0">Riwayat pengajuan pinjaman Anda{berjalan ? <> · berjalan <b>{money(berjalan)}</b></> : ''}</p>
+      {!adaDiajukan && <a class="tombol" href="#ajukan" data-buka-ajukan>＋ Ajukan pinjaman</a>}
+    </div>
+    <section class="card" data-pinjaman-saya>
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>No</th><th class="angka">Nominal</th><th>Tgl ajuan</th><th>Jenis</th><th>Tenor</th><th>Keterangan</th><th>Status</th><th>Aksi</th></tr></thead>
+        <tbody>{saya.length ? saya.map((x, i) => (
+          <tr data-pinjaman={x.id} data-status={x.status}>
+            <td class="muted">{i + 1}</td>
+            <td class="angka"><b style="color:var(--ink)">{money(x.nominal)}</b></td>
+            <td>{dateLong(x.created_at.slice(0, 10))}</td>
+            <td>{LABEL_JENIS_PINJAMAN[x.jenis]}</td>
+            <td>{x.jenis === 'kasbon' ? '—' : `${x.tenor_bulan} bln`}</td>
+            <td>{x.keterangan || '—'}{x.catatan_putusan && <div class="muted kecil">Catatan: {x.catatan_putusan}</div>}</td>
+            <td><span class={`lencana ${WARNA[x.status]}`}>{LABEL_STATUS_PINJAMAN[x.status]}</span></td>
+            <td style="text-align:right;white-space:nowrap">{x.status === 'disetujui' && <a class="tombol kecil" href={`/pinjaman/${x.id}`} data-lihat-cicilan={x.id}>Lihat cicilan</a>}{x.status === 'diajukan' && <form method="post" action="/api/pinjaman" style="margin:0"><input type="hidden" name="action" value="batal"><input type="hidden" name="id" value={x.id}><button class="tombol kedua kecil" onclick="return confirm('Batalkan pengajuan ini?')">Batalkan</button></form>}</td>
+          </tr>
+        )) : <tr><td colspan="8" class="empty">Belum ada pengajuan.</td></tr>}</tbody>
+      </table></div>
+    </section>
+
+    {!adaDiajukan && <form id="ajukan" class="kartu" method="post" action="/api/pinjaman" data-form-pintar data-form-pinjaman style="margin-top:16px;max-width:640px">
+      <h2>Ajukan pinjaman</h2>
+      <input type="hidden" name="action" value="ajukan">
+      {!k.pin_hash && <p class="flash error" style="margin:0 0 12px">Atur PIN verifikasi dulu di <a href="/profil#pin">Setting → Profil</a> — PIN dipakai untuk mengirim pengajuan.</p>}
+      <div class="grid">
+        <label class="field">Jenis<select name="jenis">{Object.entries(LABEL_JENIS_PINJAMAN).map(([v, l]) => <option value={v}>{l}</option>)}</select></label>
+        <label class="field"><span>Nominal (Rp) <span class="wajib">*</span></span><input name="nominal" inputmode="numeric" required placeholder="mis. 1.000.000"></label>
+        <label class="field">Tenor (bulan)<input name="tenor" type="number" min="1" max="60" value="1"><small class="muted">Kasbon selalu 1 kali potong gaji.</small></label>
+        <label class="field"><span>PIN verifikasi <span class="wajib">*</span></span><input name="pin" type="password" inputmode="numeric" maxlength="6" pattern="\d{6}" required autocomplete="off" placeholder="6 digit"></label>
+        <label class="field penuh"><span>Keperluan <span class="wajib">*</span></span><textarea name="keterangan" required maxlength="500" placeholder="mis. biaya sekolah anak"></textarea></label>
+      </div>
+      <div class="aksi"><button class="tombol" disabled={!k.pin_hash}>Kirim pengajuan</button></div>
+    </form>}
+  </>}
+
+  {tab === 'tim' && <>
+    <form method="get" class="saring"><input type="hidden" name="tab" value="tim">
+      <select name="status" onchange="this.form.submit()"><option value="">Semua status</option>{Object.entries(LABEL_STATUS_PINJAMAN).map(([v, l]) => <option value={v} selected={v === status}>{l}</option>)}</select>
+    </form>
+    <VerifikasiCicilan org={p.su!.org} aksi="/api/pinjaman/verifikasi" buktiUrl="/api/pinjaman/bukti?id=" kembali="/pinjaman?tab=tim" detail="/pinjaman/" />
+    <KelolaPinjaman detail="/pinjaman/" daftar={tim} aksi="/api/pinjaman/putus" kembali={`/pinjaman?tab=tim${status ? `&status=${status}` : ''}`} />
+  </>}
+</PortalLayout>

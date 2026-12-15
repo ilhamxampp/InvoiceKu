@@ -1,0 +1,72 @@
+---
+/**
+ * Kolom pencarian langsung untuk daftar karyawan. Pencariannya SELALU di server atas seluruh data
+ * (lib/karyawan.ts polaCariKaryawan) — peramban hanya mengambil ulang halaman yang sama dengan
+ * ?q=… (beserta filter lain di form yang sama) 150 ms setelah berhenti mengetik, lalu mengganti
+ * isi [data-hasil-cari] dan [data-jumlah-cari]. Tanpa JavaScript tetap berfungsi lewat Enter.
+ *
+ * Dipasang DI DALAM <form method="get"> yang memuat filter lain, supaya pencarian dan filter
+ * terkirim bersama dan tidak saling membatalkan.
+ */
+interface Props { cari: string; placeholder: string }
+const { cari, placeholder } = Astro.props;
+---
+<div class="cari-langsung" data-cari-langsung>
+  <span class="cl-ikon" aria-hidden="true">⌕</span>
+  <input type="search" name="q" value={cari} placeholder={placeholder} aria-label="Cari karyawan" maxlength="80" autocomplete="off" data-input-cari>
+  <button type="button" class="cl-hapus" data-hapus-cari aria-label="Kosongkan pencarian" title="Kosongkan pencarian" hidden={!cari}>✕</button>
+</div>
+<script is:inline>
+  (function () {
+    document.querySelectorAll('[data-cari-langsung]').forEach(function (kotak) {
+      if (kotak.__siap) return; kotak.__siap = true;
+      var input = kotak.querySelector('[data-input-cari]'), hapus = kotak.querySelector('[data-hapus-cari]');
+      var form = input.form, jeda = null, pengendali = null;
+      var muat = function () {
+        var data = new FormData(form), param = new URLSearchParams();
+        data.forEach(function (v, k) { if (String(v) !== '') param.set(k, String(v)); });
+        var url = location.pathname + (param.toString() ? '?' + param.toString() : '');
+        if (pengendali) pengendali.abort();
+        pengendali = new AbortController();
+        document.documentElement.classList.add('sedang-cari');
+        fetch(url, { headers: { 'X-Cari-Langsung': '1' }, signal: pengendali.signal, credentials: 'same-origin' })
+          .then(function (r) { return r.text(); })
+          .then(function (html) {
+            var dok = new DOMParser().parseFromString(html, 'text/html');
+            ['[data-hasil-cari]', '[data-jumlah-cari]'].forEach(function (sel) {
+              var baru = dok.querySelector(sel), lama = document.querySelector(sel);
+              if (baru && lama) lama.innerHTML = baru.innerHTML;
+            });
+            history.replaceState(null, '', url);
+            document.dispatchEvent(new CustomEvent('hasil-cari-diganti'));
+          })
+          .catch(function () { /* dibatalkan ketikan berikutnya */ })
+          .finally(function () { document.documentElement.classList.remove('sedang-cari'); });
+      };
+      input.addEventListener('input', function () {
+        hapus.hidden = !input.value;
+        clearTimeout(jeda); jeda = setTimeout(muat, 150);
+      });
+      hapus.addEventListener('click', function () { input.value = ''; hapus.hidden = true; input.focus(); clearTimeout(jeda); muat(); });
+      // Filter lain di form yang sama (select) ikut memuat ulang hasil tanpa membuang ketikan.
+      form.querySelectorAll('select').forEach(function (s) {
+        s.removeAttribute('onchange');
+        s.addEventListener('change', function () { clearTimeout(jeda); muat(); });
+      });
+      form.addEventListener('submit', function (e) { e.preventDefault(); clearTimeout(jeda); muat(); });
+    });
+  })();
+</script>
+<style is:global>
+  .cari-langsung{position:relative;flex:1 1 280px;display:flex;align-items:center;min-width:0}
+  .cari-langsung input{width:100%;min-height:40px;border:1px solid var(--line);border-radius:10px;padding:0 38px 0 34px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px}
+  .cari-langsung input::-webkit-search-cancel-button{display:none}
+  .cl-ikon{position:absolute;left:11px;color:var(--muted);font-size:16px;pointer-events:none}
+  .cl-hapus{position:absolute;right:6px;width:28px;height:28px;border:0;border-radius:8px;background:var(--surface-2);color:var(--muted);cursor:pointer;font-size:12px}
+  .cl-hapus:hover{color:var(--ink)}
+  .cl-hapus[hidden]{display:none}
+  mark.sorot-cari{background:var(--color-warning-bg);color:var(--color-warning);border-radius:2px;padding:0 1px}
+    html.sedang-cari [data-hasil-cari]{opacity:.6;transition:opacity .1s}
+  .kosong-cari{display:grid;gap:6px;justify-items:center;text-align:center;padding:26px 12px;color:var(--muted)}
+  .kosong-cari b{color:var(--ink);font-size:15px}
+</style>

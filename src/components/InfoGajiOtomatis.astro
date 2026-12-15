@@ -1,0 +1,29 @@
+---
+/**
+ * Keterangan pembuatan gaji otomatis (pengganti tombol Generate): kapan periode ini dibuat, atau
+ * bahwa data dibuat otomatis setiap tanggal 1 pukul 00.05 waktu kantor. Satu perusahaan.
+ */
+import { infoGajiOtomatis, LABEL_PEMICU } from '../lib/gajiOtomatis';
+import { formatTanggalJam, LABEL_ZONA } from '../lib/waktu';
+import { namaBulan } from '../lib/periode';
+interface Props { org: string; bulan: string; adaData: boolean }
+const { org, bulan, adaData } = Astro.props;
+const info = infoGajiOtomatis(org, bulan);
+const zona = LABEL_ZONA[info.zona];
+const berjalan = bulan === info.bulanBerjalan;
+---
+<p class="info-gaji-otomatis" data-info-gaji-otomatis data-ada={info.terakhir ? '1' : '0'}>
+  {info.terakhir
+    ? <>⟳ Data {namaBulan(bulan)} dibuat {LABEL_PEMICU[info.terakhir.pemicu] || 'otomatis'} pada <b>{formatTanggalJam(info.terakhir.selesai_at, info.zona, true)}</b> · {info.terakhir.dibuat} baris dibuat{info.terakhir.dilewati ? `, ${info.terakhir.dilewati} sudah ada` : ''}.</>
+    : berjalan && !adaData
+      ? <>Data gaji {namaBulan(bulan)} belum terbentuk. Data dibuat otomatis setiap tanggal 1 pukul 00.05 {zona}.</>
+      : berjalan
+        ? <>Data gaji dibuat otomatis setiap tanggal 1 pukul 00.05 {zona}.</>
+        : <>Periode ini dibuat sebelum pembuatan otomatis berlaku.</>}
+  {info.gagal && <span class="galat"> Percobaan terakhir gagal ({formatTanggalJam(info.gagal.mulai_at, info.zona, true)}): {info.gagal.galat}</span>}
+</p>
+<style>
+  .info-gaji-otomatis{margin:0 0 14px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2,var(--surface));color:var(--muted);font-size:13px;line-height:1.5}
+  .info-gaji-otomatis b{color:var(--ink)}
+  .info-gaji-otomatis .galat{display:block;color:var(--red);font-weight:var(--weight-medium)}
+</style>

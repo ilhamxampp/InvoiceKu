@@ -1,0 +1,24 @@
+---
+import AuthLayout from '../../layouts/AuthLayout.astro';
+import { superAdminSaatIni } from '../../lib/adminAuth';
+import { jumlahSuperAdmin } from '../../lib/platform';
+
+if (superAdminSaatIni(Astro.request)) return Astro.redirect('/admin');
+const belumAda = jumlahSuperAdmin() === 0;
+const error = Astro.url.searchParams.get('error');
+const success = Astro.url.searchParams.get('success');
+Astro.response.headers.set('Cache-Control', 'no-store');
+---
+<AuthLayout title="Masuk Super Admin">
+  <h1>Portal Super Admin</h1>
+  <p>Khusus pengelola platform InvoiceKU. Akun perusahaan masuk lewat <a href="/login" class="tautan-aksen">halaman login biasa</a>.</p>
+  {error && <div class="error">{error}</div>}
+  {success && <div class="sukses">{success}</div>}
+  {belumAda && <div class="peringatan">Belum ada akun super admin. Buat yang pertama di <a href="/admin/setup" class="tautan-tegas">/admin/setup</a>.</div>}
+  <form method="post" action="/admin/api/login" data-login-admin>
+    <label class="field">Email<input name="email" type="email" required autocomplete="username"></label>
+    <label class="field">Kata sandi<input name="password" type="password" required autocomplete="current-password"></label>
+    <button class="primary">Masuk ke portal</button>
+  </form>
+  <p class="tengah jarak-atas"><a href="/admin/lupa-sandi" class="tautan-aksen" data-lupa-sandi-link>Lupa kata sandi?</a></p>
+</AuthLayout>

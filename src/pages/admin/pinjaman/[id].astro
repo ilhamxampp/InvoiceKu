@@ -1,0 +1,15 @@
+---
+/** Detail satu pinjaman (semua super admin): data pengajuan + panel Cicilan. */
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import PanelCicilan from '../../../components/PanelCicilan.astro';
+import { getPinjaman } from '../../../lib/pinjaman';
+
+const admin = (Astro.locals as any).superAdmin;
+if (!admin) return Astro.redirect('/admin/login');
+const p = getPinjaman(String(Astro.params.id || ''), null);
+if (!p) return Astro.redirect('/admin/pinjaman?error=' + encodeURIComponent('Pinjaman tidak ditemukan'));
+---
+<AdminLayout title={`Pinjaman ${p.nama_lengkap}`} admin={admin} current="pinjaman">
+  <div class="heading"><div><h1>Detail pinjaman</h1><p>{p.nama_lengkap} · {p.nama_perusahaan}</p></div><a class="secondary" href="/admin/pinjaman">Kembali</a></div>
+  <PanelCicilan p={p} aksi="/admin/api/pinjaman" kembali={`/admin/pinjaman/${p.id}`} kembaliDaftar={`/admin/pinjaman/${p.id}`} buktiUrl="/admin/api/pinjaman/bukti?id=" />
+</AdminLayout>

@@ -1,0 +1,51 @@
+---
+import DokumenKaryawan from '../../../components/DokumenKaryawan.astro';
+/**
+ * Detail/ubah satu karyawan.
+ *   super admin utama  karyawan perusahaan mana pun
+ *   superuser          HANYA karyawan perusahaannya (getKaryawan dengan org-nya)
+ *   karyawan           hanya dirinya sendiri → dialihkan ke /karyawan; id lain = 404
+ * Id dibaca dari alamat (idDariUrl), bukan params — lihat catatan di portal.ts.
+ */
+import PortalLayout from '../../../layouts/PortalLayout.astro';
+import FormKaryawan from '../../../components/FormKaryawan.astro';
+import { superAdminPortal, penggunaPortal, idDariUrl } from '../../../lib/portal';
+import { getKaryawanLintas, getKaryawan, peranKaryawanYangBisaDiberi, bolehUbahGaji } from '../../../lib/karyawan';
+import { listDivisi } from '../../../lib/divisi';
+
+const id = idDariUrl(Astro.url);
+const sa = superAdminPortal(Astro.request);
+const p = sa ? null : penggunaPortal(Astro.request);
+if (!sa && !p) return Astro.redirect('/login');
+if (p && !p.su) {
+  if (p.k?.id === id) return Astro.redirect('/profil');
+  return new Response('Tidak ditemukan', { status: 404 });
+}
+const k = sa ? getKaryawanLintas(id) : getKaryawan(id, p!.su!.org);
+if (!k) return new Response('Tidak ditemukan', { status: 404 });
+const namaPerusahaan = sa ? (k as any).nama_perusahaan : p!.su!.namaPerusahaan;
+const peranBisa = sa ? ['owner', 'admin', 'noc', 'teknisi'] : peranKaryawanYangBisaDiberi({ role: p!.su!.role, is_master_utama: p!.su!.utama });
+// Semua akun dashboard admin (termasuk Owner) boleh mengubah data; nonaktifkan bukan untuk Owner.
+const bolehNonaktif = true;
+const kembali = sa ? `/karyawan?org=${k.organization_id}` : '/karyawan?tab=tim';
+---
+<PortalLayout title={k.nama_lengkap} p={p} sa={sa} aktif="karyawan" lebar>
+  <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start">
+    <div><h1>{k.nama_lengkap} {k.nonaktif_at && <span class="lencana oranye" style="vertical-align:middle">Nonaktif</span>}</h1><p class="sub">{namaPerusahaan} · {k.jabatan || 'Karyawan'} · {k.email}</p></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <a class="secondary" href={kembali}>Kembali</a>
+      {sa && <a class="secondary" href={`/absen?karyawan=${k.id}`}>Absensi</a>}
+      {!sa && !k.nonaktif_at && <form method="post" action={`/api/karyawan/${k.id}`} style="margin:0"><input type="hidden" name="action" value="kirim-login"><button class="secondary" data-kirim-login data-nama={k.nama_lengkap} onclick="return confirm('Kirim ulang info login ke WhatsApp ' + this.dataset.nama + '? Kata sandi BARU dibuat otomatis; kata sandi lama tidak berlaku lagi (juga untuk invoiceku.test bila ia punya akses).')">Kirim ulang login WA</button></form>}
+      {bolehNonaktif && <form method="post" action={`/api/karyawan/${k.id}`} style="margin:0">
+        {k.nonaktif_at
+          ? <button class="primary" name="action" value="aktifkan">Aktifkan kembali</button>
+          : <button class="danger" name="action" value="nonaktifkan" onclick={`return confirm('Nonaktifkan ${k.nama_lengkap}?')`}>Nonaktifkan</button>}
+      </form>}
+    </div>
+  </div>
+  <FormKaryawan kunciGaji={!sa && !bolehUbahGaji({ role: p!.su!.role, is_master_utama: p!.su!.utama })} k={k} action={`/api/karyawan/${k.id}`} peranBisa={peranBisa} batal={kembali} cekEmail="/api/karyawan/cek-email" divisi={listDivisi(k.organization_id)}><input type="hidden" name="kembali" value={kembali}></FormKaryawan>
+  <section class="kartu" style="margin-top:16px" data-dokumen-identitas>
+    <h2>Dokumen identitas</h2>
+    <DokumenKaryawan k={k as any} src={`/api/dokumen?id=${k.id}`} />
+  </section>
+</PortalLayout>

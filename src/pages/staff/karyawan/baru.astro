@@ -1,0 +1,32 @@
+---
+import { daftarKantor, daftarKantorSemua } from '../../../lib/staff';
+/** Tambah karyawan: superuser (ke perusahaannya) atau super admin utama (pilih perusahaan). */
+import PortalLayout from '../../../layouts/PortalLayout.astro';
+import FormKaryawan from '../../../components/FormKaryawan.astro';
+import { superAdminPortal, penggunaPortal } from '../../../lib/portal';
+import { pilihanPerusahaan } from '../../../lib/platform';
+import { peranKaryawanYangBisaDiberi, bolehUbahGaji } from '../../../lib/karyawan';
+import { listDivisi, listDivisiSemua } from '../../../lib/divisi';
+
+const sa = superAdminPortal(Astro.request);
+const p = sa ? null : penggunaPortal(Astro.request);
+if (!sa && !p) return Astro.redirect('/login');
+if (p && !p.su) return Astro.redirect('/karyawan');
+const perusahaan = sa ? pilihanPerusahaan().filter((x) => !x.nonaktif_at) : [];
+const pilih = Astro.url.searchParams.get('org');
+const peranBisa = sa ? ['owner', 'admin', 'noc', 'teknisi'] : peranKaryawanYangBisaDiberi({ role: p!.su!.role, is_master_utama: p!.su!.utama });
+---
+<PortalLayout title="Tambah karyawan" p={p} sa={sa} aktif="karyawan" lebar>
+  <h1>Tambah karyawan</h1>
+  <p class="sub">Karyawan login di staff.invoiceku.test dengan email dan kata sandi ini{p ? ` · ${p.su!.namaPerusahaan}` : ''}.</p>
+  {sa
+    ? <FormKaryawan kunciGaji={!sa && !bolehUbahGaji({ role: p!.su!.role, is_master_utama: p!.su!.utama })} action="/api/karyawan" peranBisa={peranBisa} batal="/karyawan" cekEmail="/api/karyawan/cek-email" cekOrg="select[name=org]" divisi={listDivisiSemua()} kantor={daftarKantorSemua()}>
+        <label class="field full">Perusahaan
+          <select name="org" required>
+            <option value="">— Pilih perusahaan —</option>
+            {perusahaan.map((x) => <option value={x.id} selected={x.id === pilih}title={x.name}>{x.pendek}</option>)}
+          </select>
+        </label>
+      </FormKaryawan>
+    : <FormKaryawan kunciGaji={!sa && !bolehUbahGaji({ role: p!.su!.role, is_master_utama: p!.su!.utama })} action="/api/karyawan" peranBisa={peranBisa} batal="/karyawan?tab=tim" cekEmail="/api/karyawan/cek-email" divisi={listDivisi(p!.su!.org)} kantor={daftarKantor(p!.su!.org)} />}
+</PortalLayout>

@@ -1,0 +1,82 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { ringkasanPlatform, daftarPerusahaanDasar, totalPlatform, auditPlatformTerbaru } from '../../lib/platform';
+import { money, dateId, dateTimeId } from '../../lib/format';
+
+// Middleware sudah menolak pengunjung tanpa sesi super admin.
+const admin = (Astro.locals as any).superAdmin;
+if (!admin) return Astro.redirect('/admin/login');
+// Angka keuangan lintas perusahaan hanya dihitung untuk super admin utama.
+const r = admin.utama ? ringkasanPlatform(admin) : null;
+const dasar = r ? r.baris : daftarPerusahaanDasar();
+// Kartu TOTAL platform tampil untuk semua super admin; rincian per perusahaan hanya utama.
+const t = totalPlatform();
+const jejak = auditPlatformTerbaru(8);
+const LABEL: Record<string, string> = {
+  setup: 'Super admin utama dibuat', login: 'Masuk', logout: 'Keluar', 'login.gagal': 'Percobaan login gagal',
+  'perusahaan.tambah': 'Perusahaan ditambahkan', 'perusahaan.aktifkan': 'Perusahaan diaktifkan', 'perusahaan.nonaktifkan': 'Perusahaan dinonaktifkan',
+  'perusahaan.masuk': 'Masuk ke aplikasi perusahaan',
+  'admin.peran': 'Peran super admin diubah', 'perusahaan.hapus': 'Perusahaan dihapus permanen', 'invoice.hapus': 'Invoice dihapus permanen', 'pelanggan.hapus': 'Pelanggan dihapus permanen', 'karyawan.hapus': 'Karyawan dihapus',
+  'karyawan.tambah': 'Karyawan ditambahkan', 'karyawan.ubah': 'Data karyawan diubah', 'karyawan.nonaktifkan': 'Karyawan dinonaktifkan', 'karyawan.aktifkan': 'Karyawan diaktifkan', 'absensi.simpan': 'Absensi disimpan', 'absensi.hapus': 'Absensi dihapus', 'perusahaan.keluar': 'Kembali dari aplikasi perusahaan',
+  'admin.tambah': 'Super admin ditambahkan', 'admin.aktifkan': 'Super admin diaktifkan', 'admin.nonaktifkan': 'Super admin dinonaktifkan',
+};
+---
+<AdminLayout title="Beranda" admin={admin} current="beranda">
+  <div class="heading"><div><h1>Halo, {admin.name.split(' ')[0]}</h1><p>{r ? 'Ringkasan seluruh perusahaan di platform InvoiceKU.' : 'Daftar perusahaan di platform InvoiceKU. Klik nama perusahaan untuk masuk ke aplikasinya.'}</p></div></div>
+
+  <section class="kpi kpi-lima" data-kpi-admin>
+    <article><span>Total invoice</span><b data-agregat="jumlah-invoice">{t.jumlahInvoice.toLocaleString('id-ID')}</b><small>Nilai {money(t.nilaiInvoice)}</small></article>
+    <article class="oranye"><span>Total piutang</span><b data-agregat="piutang">{money(t.piutang)}</b><small>{t.invoiceTerbuka} invoice masih terbuka</small></article>
+    <article class="hijau"><span>Diterima bulan ini</span><b data-agregat="diterima">{money(t.diterimaBulan)}</b><small>Seluruh perusahaan</small></article>
+    <article class="ungu"><span>Jumlah perusahaan</span><b data-agregat="perusahaan">{t.jumlahPerusahaan}</b><small>{t.perusahaanAktif} aktif · {t.jumlahPengguna} pengguna</small></article>
+    <article><span>Saldo rekening</span><b data-agregat="saldo">{money(t.saldo)}</b><small>{t.jumlahRekening} rekening · menurut mutasi Moota</small></article>
+  </section>
+
+  <section class="card" style="margin-bottom:18px">
+    <div class="card-head"><div class="card-title">Perusahaan</div><a class="link" href="/admin/perusahaan">{r ? 'Lihat monitoring lengkap' : 'Lihat semua'}</a></div>
+    <div class="table-wrap"><table class="table">
+      {r ? (
+        <>
+          <thead><tr><th>Perusahaan</th><th class="angka">Invoice</th><th class="angka">Piutang</th><th class="angka">Diterima bulan ini</th><th class="angka">Saldo rekening</th></tr></thead>
+          <tbody>{r.baris.length ? r.baris.map((p) => (
+            <tr>
+              <td><a class="link" style="font-size:13px" href={`/admin/perusahaan/${p.id}`}><span class={p.singkatan ? 'ada-singkatan' : ''} title={p.name}><span class="nama-panjang">{p.name}</span><span class="nama-pendek">{p.singkatan}</span></span></a> {p.nonaktif_at ? <span class="badge nonaktif">Nonaktif</span> : p.perlu_dilengkapi_at ? <span class="badge belum">Belum lengkap</span> : <span class="badge aktif">Aktif</span>}</td>
+              <td class="angka">{p.jumlah_invoice}</td>
+              <td class="angka">{money(p.piutang)}</td>
+              <td class="angka">{money(p.diterima_bulan)}</td>
+              <td class="angka">{p.rekening_bersaldo ? money(p.saldo) : <span class="muted">—</span>}</td>
+            </tr>
+          )) : <tr><td colspan="5" class="empty">Belum ada perusahaan.</td></tr>}</tbody>
+        </>
+      ) : (
+        <>
+          <thead><tr><th>Perusahaan</th><th>Status</th><th>Pengguna</th><th>Dibuat</th></tr></thead>
+          <tbody>{dasar.length ? dasar.map((p: any) => (
+            <tr data-org={p.id}>
+              <td>{p.nonaktif_at
+                ? <b style="color:var(--ink)"><span class={p.singkatan ? 'ada-singkatan' : ''} title={p.name}><span class="nama-panjang">{p.name}</span><span class="nama-pendek">{p.singkatan}</span></span></b>
+                : <form class="form-masuk" method="post" action={`/admin/api/masuk/${p.id}`}><button class="link tombol-link" style="font-size:13px" data-masuk-perusahaan={p.id} title="Masuk ke aplikasi perusahaan ini"><span class={p.singkatan ? 'ada-singkatan' : ''} title={p.name}><span class="nama-panjang">{p.name}</span><span class="nama-pendek">{p.singkatan}</span></span></button></form>}</td>
+              <td>{p.nonaktif_at ? <span class="badge nonaktif">Nonaktif</span> : p.perlu_dilengkapi_at ? <span class="badge belum">Belum lengkap</span> : <span class="badge aktif">Aktif</span>}</td>
+              <td>{p.jumlah_pengguna}</td>
+              <td class="muted">{dateId(p.created_at)}</td>
+            </tr>
+          )) : <tr><td colspan="4" class="empty">Belum ada perusahaan.</td></tr>}</tbody>
+        </>
+      )}
+    </table></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><div class="card-title">Aktivitas portal terbaru</div></div>
+    <div class="table-wrap"><table class="table" style="min-width:520px">
+      <tbody>{jejak.length ? jejak.map((j) => (
+        <tr><td class="muted" style="white-space:nowrap;width:180px">{dateTimeId(j.created_at)}</td><td>{LABEL[j.action] || j.action}{j.payload && JSON.parse(j.payload).nama ? ` · ${JSON.parse(j.payload).nama}` : ''}{j.payload && JSON.parse(j.payload).email ? ` · ${JSON.parse(j.payload).email}` : ''}</td><td class="muted">{j.admin_name || '—'}</td></tr>
+      )) : <tr><td class="empty">Belum ada aktivitas.</td></tr>}</tbody>
+    </table></div>
+  </section>
+</AdminLayout>
+<style>
+  .kpi-lima{grid-template-columns:repeat(5,minmax(0,1fr))}
+  @media(max-width:1200px){.kpi-lima{grid-template-columns:repeat(3,minmax(0,1fr))}}
+  @media(max-width:760px){.kpi-lima{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>

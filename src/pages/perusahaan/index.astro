@@ -1,0 +1,96 @@
+---
+import AppLayout from '../../layouts/AppLayout.astro';
+import { currentUser } from '../../lib/auth';
+import { listUserOrganizations, listMasterUtama } from '../../lib/db';
+import { boleh } from '../../lib/akses';
+import { dateId } from '../../lib/format';
+
+const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
+if (!boleh(user, 'perusahaan.buat')) return Astro.redirect('/?error=' + encodeURIComponent('Halaman ini khusus master utama'));
+
+const perusahaan = listUserOrganizations(user.id);
+const masterUtama = listMasterUtama();
+---
+<AppLayout title="Perusahaan" user={user} current="perusahaan">
+  <div class="heading"><div><h1>Perusahaan</h1><p>{perusahaan.length} perusahaan</p></div></div>
+
+  <div class="card">
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Perusahaan</th><th>Awalan</th><th>Pengguna</th><th>Pelanggan</th><th>Invoice</th><th>Dibuat</th><th></th></tr></thead>
+      <tbody>{perusahaan.map((p) => (
+        <tr>
+          <td><b>{p.name}</b>{p.id === user.organization_id && <span class="badge paid" style="margin-left:8px">Aktif</span>}</td>
+          <td><code style="font-size:11px">{p.invoice_prefix}</code></td>
+          <td>{p.member_count}</td>
+          <td>{p.customer_count}</td>
+          <td>{p.invoice_count}</td>
+          <td class="muted">{dateId(p.created_at)}</td>
+          <td style="text-align:right">
+            {p.id !== user.organization_id && (
+              <form method="post" action={`/api/organizations/${p.id}`}>
+                <input type="hidden" name="action" value="switch">
+                <input type="hidden" name="back" value="/">
+                <button class="link" style="border:0;background:none;padding:0">Buka</button>
+              </form>
+            )}
+          </td>
+        </tr>
+      ))}</tbody>
+    </table></div>
+  </div>
+
+  <div class="two-col">
+    <div class="card form-card">
+      <div class="card-title" style="margin-bottom:16px">Perusahaan baru</div>
+      <form method="post" action="/api/organizations">
+        <div class="form-grid">
+          <label class="field full">Nama perusahaan<input name="name" required minlength="2"></label>
+          <label class="field">Email<input name="email" type="email"></label>
+          <label class="field">Telepon<input name="phone"></label>
+          <label class="field full">Alamat<textarea name="address"></textarea></label>
+          <label class="field">NIB<input name="nib" maxlength="40" inputmode="numeric"></label>
+          <label class="field">NPWP<input name="npwp" maxlength="40" inputmode="numeric"></label>
+          <label class="field">Status pajak
+            <select name="taxStatus"><option value="pkp">PKP</option><option value="non_pkp">Non-PKP</option></select>
+          </label>
+          <label class="field">Tempo pembayaran (hari)<input name="paymentTerms" type="number" min="0" max="365" value="14"></label>
+          <label class="field">Awalan invoice<input name="invoicePrefix" required placeholder="MAJU"></label>
+          <label class="field">Awalan penawaran<input name="quotePrefix" required placeholder="MAJUQ"></label>
+          <label class="field">Awalan pembayaran<input name="paymentPrefix" required placeholder="MAJUP"></label>
+        </div>
+        <div class="card-title" style="margin:22px 0 14px">Super admin pertama</div>
+        <div class="form-grid">
+          <label class="field">Nama<input name="adminName" required minlength="2"></label>
+          <label class="field">Jabatan<input name="adminJobTitle"></label>
+          <label class="field">Email<input name="adminEmail" type="email" required autocomplete="off"></label>
+          <label class="field">Kata sandi awal<input name="adminPassword" type="password" required minlength="8" autocomplete="new-password"></label>
+        </div>
+        <div class="actions"><button class="primary">Buat perusahaan</button></div>
+      </form>
+    </div>
+
+    <div class="card form-card">
+      <div class="card-title" style="margin-bottom:12px">Master utama</div>
+      <div class="table-wrap" style="margin:0 -21px 18px"><table class="table">
+        <tbody>{masterUtama.map((m) => (
+          <tr><td><b>{m.name}</b><div class="muted" style="font-size:11px;margin-top:3px">{m.email}</div></td><td class="muted">{dateId(m.created_at)}</td></tr>
+        ))}</tbody>
+      </table></div>
+      <form method="post" action="/api/pengguna">
+        <input type="hidden" name="jenis" value="master-utama">
+        <div class="form-grid">
+          <label class="field">Nama<input name="name" required minlength="2"></label>
+          <label class="field">Jabatan<input name="jobTitle"></label>
+          <label class="field">Email<input name="email" type="email" required autocomplete="off"></label>
+          <label class="field">Kata sandi awal<input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+        </div>
+        <div class="actions"><button class="primary">Tambah master utama</button></div>
+      </form>
+    </div>
+  </div>
+</AppLayout>
+<style>
+  .two-col{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:18px;margin-top:18px;align-items:start}
+  .two-col .form-card{max-width:none}
+  @media(max-width:1000px){.two-col{grid-template-columns:minmax(0,1fr)}}
+</style>

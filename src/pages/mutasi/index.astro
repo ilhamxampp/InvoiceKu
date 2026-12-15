@@ -1,0 +1,239 @@
+---
+import InputTanggal from '../../components/InputTanggal.astro';
+import { formatTanggalJam } from '../../lib/waktu';
+import AppLayout from '../../layouts/AppLayout.astro';
+import { currentUser } from '../../lib/auth';
+import { listMutations, listBankAccounts, countMutasiBaru, tandaiMutasiDilihat, rekapUangMasuk, saldoTerakhir, getOrganization, isoDay } from '../../lib/db';
+import { boleh, masterUtama } from '../../lib/akses';
+import { mootaEnabled } from '../../lib/moota';
+import { appUrl, notifySettings } from '../../lib/notify';
+import { money } from '../../lib/format';
+
+/**
+ * Mutasi rekening dari Moota, bagian dari Laporan. Catatan saja.
+ *
+ * Halaman ini tidak mencocokkan apa pun ke invoice: uang masuk hanya dilihat, disimpan,
+ * dan dikabarkan. Membuka halaman ini menandai semua uang masuk sebagai sudah dilihat,
+ * jadi penanda "Baru" dihitung SEBELUM penandaan itu.
+ */
+const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
+if (!boleh(user, 'laporan')) return Astro.redirect('/?error=' + encodeURIComponent('Mutasi bank adalah bagian Laporan'));
+const org = user.organization_id;
+
+// Tabel disaring per tanggal (?tanggal=dd/mm/yyyy), bawaan hari ini; ?periode=semua tanpa batas.
+const POLA = /^\d{4}-\d{2}-\d{2}$/;
+/** "17/10/2026", "17-10-2026", "17102026" atau "2026-10-17" -> "2026-10-17"; selain itu ''. */
+const keIso = (v: string) => {
+  const t = v.trim();
+  if (POLA.test(t)) return t;
+  const m = t.match(/^(\d{1,2})[\/.-]?(\d{1,2})[\/.-]?(\d{4})$/) || t.match(/^(\d{2})(\d{2})(\d{4})$/);
+  if (!m) return '';
+  const iso = `${m[3]}-${m[2]!.padStart(2, '0')}-${m[1]!.padStart(2, '0')}`;
+  const d = new Date(`${iso}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === iso ? iso : '';
+};
+/** "2026-10-17" -> "17/10/2026". */
+const ddmmyyyy = (iso: string) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
+const hariIni = isoDay();
+const awalBulan = `${hariIni.slice(0, 7)}-01`;
+const semua = Astro.url.searchParams.get('periode') === 'semua';
+const tanggal = semua ? '' : keIso(Astro.url.searchParams.get('tanggal') || '') || hariIni;
+const dari = tanggal;
+const sampai = tanggal;
+/** "2026-10-17" digeser n hari. */
+const geserHari = (iso: string, n: number) => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+const cari = (Astro.url.searchParams.get('cari') || '').trim().slice(0, 100);
+
+// Satu tabel untuk uang masuk dan keluar; bisa disaring ke salah satunya lewat ?tipe=.
+const tipe = Astro.url.searchParams.get('tipe') === 'masuk' ? 'masuk' : Astro.url.searchParams.get('tipe') === 'keluar' ? 'keluar' : '';
+const mutasi = listMutations(org, { type: tipe === 'masuk' ? 'CR' : tipe === 'keluar' ? 'DB' : undefined, dari, sampai, cari });
+const totalMasuk = mutasi.filter((m) => m.type === 'CR').reduce((n, m) => n + Number(m.amount || 0), 0);
+const totalKeluar = mutasi.filter((m) => m.type !== 'CR').reduce((n, m) => n + Number(m.amount || 0), 0);
+const jumlahMasuk = mutasi.filter((m) => m.type === 'CR').length;
+const jumlahBaru = countMutasiBaru(org);
+if (jumlahBaru) tandaiMutasiDilihat(org);
+
+const rekapHari = rekapUangMasuk(org, hariIni);
+const rekapBulan = rekapUangMasuk(org, awalBulan);
+const rekapKeluarBulan = rekapUangMasuk(org, awalBulan, 'DB');
+const saldo = saldoTerakhir(org);
+const rekening = listBankAccounts(org);
+const bisnis = getOrganization(org);
+const kelola = boleh(user, 'pengaturan.operasional');
+const aktif = mootaEnabled();
+const wa = notifySettings(org).whatsapp;
+// Alamat webhook milik perusahaan ini (Pengaturan → Integrasi) bila sudah dibuat; selain itu alamat server.
+const kodeWebhook = (getOrganization(org) as any)?.webhook_kode as string | null;
+const alamatWebhook = kodeWebhook ? `${appUrl()}/api/webhooks/moota/${kodeWebhook}` : `${appUrl()}/api/webhooks/moota`;
+const labelPeriode = semua ? 'Semua tanggal' : `${ddmmyyyy(tanggal)}${tanggal === hariIni ? ' (hari ini)' : ''}`;
+/** Tautan ke tanggal lain dengan jenis & pencarian yang sama. */
+const keTanggal = (iso: string) => '/mutasi?' + new URLSearchParams({ tanggal: ddmmyyyy(iso), ...(tipe ? { tipe } : {}), ...(cari ? { cari } : {}) }).toString();
+
+/**
+ * Waktu mutasi sebagai dd/mm/yyyy. Moota mengirim waktu lokal bank "YYYY-MM-DD HH:mm:ss";
+ * banyak bank hanya menyebut tanggalnya (jam 00:00:00), maka jam ditampilkan hanya bila ada.
+ */
+const waktu = (m: any) => {
+  const asli = String(m.mutation_at || '').match(/^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}))?/);
+  if (asli) return `${ddmmyyyy(asli[1]!)}${asli[2] && asli[2] !== '00:00' ? ` ${asli[2]}` : ''}`;
+  if (!m.received_at) return '—';
+  return formatTanggalJam(m.received_at);
+};
+const rekeningDari = (m: any) => (m.bank_name ? `${m.bank_name} · ${m.bank_account_number}` : '');
+---
+<AppLayout title="Mutasi" user={user} current="mutasi">
+  <div class="heading">
+    <div>
+      <h1>Mutasi</h1>
+    </div>
+  </div>
+
+  {!aktif && <div class="notice" style="margin-bottom:18px">Moota belum aktif di server ini, jadi belum ada mutasi yang diterima.</div>}
+
+  <div class="ringkas-grid">
+    <div class="card kpi"><small>Uang masuk hari ini</small><b>{money(rekapHari.total)}</b><span>{rekapHari.jumlah} transaksi</span></div>
+    <div class="card kpi"><small>Uang masuk bulan ini</small><b>{money(rekapBulan.total)}</b><span>{rekapBulan.jumlah} transaksi</span></div>
+    <div class="card kpi"><small>Uang keluar bulan ini</small><b class="merah" data-keluar-bulan>{money(rekapKeluarBulan.total)}</b><span>{rekapKeluarBulan.jumlah} transaksi</span></div>
+    <div class="card kpi"><small>Saldo terakhir</small><b data-saldo-terakhir>{saldo ? money(saldo.balance) : '—'}</b><span>{saldo ? `${saldo.bank_name ? `${saldo.bank_name} · ${saldo.bank_account_number} · ` : ''}${waktu(saldo)}` : 'Belum ada data saldo dari Moota'}</span></div>
+  </div>
+
+  <form class="saring card" method="get" action="/mutasi">
+    <div class="field tanggal">Tanggal
+      <div class="tgl-baris">
+        <a class="geser" href={keTanggal(geserHari(tanggal || hariIni, -1))} aria-label="Hari sebelumnya" title="Hari sebelumnya">‹</a>
+        <span class="tgl"><InputTanggal name="tanggal" value={tanggal} label="Tanggal" maks="hari-ini" kirimSaatBerubah /></span>
+        <a class:list={['geser', tanggal && tanggal >= hariIni && 'mati']} href={keTanggal(geserHari(tanggal || hariIni, 1))} aria-label="Hari berikutnya" title="Hari berikutnya">›</a>
+      </div>
+    </div>
+    <label class="field">Jenis
+      <select name="tipe">
+        <option value="" selected={tipe === ''}>Masuk & keluar</option>
+        <option value="masuk" selected={tipe === 'masuk'}>Uang masuk</option>
+        <option value="keluar" selected={tipe === 'keluar'}>Uang keluar</option>
+      </select>
+    </label>
+    <label class="field cari">Cari keterangan<input name="cari" value={cari} placeholder="mis. nama pengirim" autocomplete="off"></label>
+    <div class="tombol">
+      <button class="primary">Terapkan</button>
+      <a class:list={['secondary', semua && 'aktif']} href={tipe ? `/mutasi?periode=semua&tipe=${tipe}` : '/mutasi?periode=semua'}>Semua tanggal</a>
+    </div>
+  </form>
+
+  <section class="card" data-tabel-mutasi>
+    <div class="card-head">
+      <div>
+        <div class="card-title">Mutasi rekening</div>
+        <div class="muted" style="font-size:12px;margin-top:3px">{labelPeriode}{cari && ` · "${cari}"`} · {mutasi.length} transaksi</div>
+      </div>
+      <div class="jumlah-dua">
+        <div class="jumlah"><small>Masuk ({jumlahMasuk})</small><b class="hijau">{money(totalMasuk)}</b></div>
+        <div class="jumlah"><small>Keluar ({mutasi.length - jumlahMasuk})</small><b class="merah">{money(totalKeluar)}</b></div>
+      </div>
+    </div>
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>No</th><th>Waktu</th><th>Rekening</th><th>Keterangan</th><th style="text-align:right">Masuk</th><th style="text-align:right">Keluar</th><th style="text-align:right">Saldo</th><th>Notifikasi WA</th></tr></thead>
+      <tbody>{mutasi.length ? mutasi.map((m, i) => (
+        <tr class:list={[m.type === 'CR' && !m.dilihat_at && 'baru']}>
+          <td class="muted">{i + 1}</td>
+          <td class="nowrap">{waktu(m)}{m.type === 'CR' && !m.dilihat_at && <span class="badge sent" style="margin-left:6px">Baru</span>}</td>
+          <td class="nowrap">{rekeningDari(m) || <span class="muted" data-rekening-belum-terdaftar>{m.note || '—'}{m.nomor_rekening ? ` · ${m.nomor_rekening}` : ''}</span>}</td>
+          <td style="max-width:340px"><div class="ket" title={m.description}>{m.description || '—'}</div></td>
+          <td class="nowrap" style="text-align:right">{m.type === 'CR' ? <b class="hijau">+ {money(m.amount)}</b> : <span class="muted">—</span>}</td>
+          <td class="nowrap" style="text-align:right">{m.type !== 'CR' ? <b class="merah">− {money(m.amount)}</b> : <span class="muted">—</span>}</td>
+          <td class="nowrap" style="text-align:right" data-saldo>{m.balance === null || m.balance === undefined ? <span class="muted">—</span> : money(m.balance)}</td>
+          <td class="muted" style="font-size:11px;max-width:200px"><div class="ket" title={m.notif_detail || ''}>{m.type === 'CR' ? m.notif_detail || '—' : '—'}</div></td>
+        </tr>
+      )) : <tr><td colspan="8" class="empty">Belum ada mutasi pada {semua ? 'semua periode' : 'periode ini'}.</td></tr>}</tbody>
+      {mutasi.length > 0 && <tfoot><tr><td colspan="4">Total</td><td class="nowrap hijau" style="text-align:right">{money(totalMasuk)}</td><td class="nowrap merah" style="text-align:right">{money(totalKeluar)}</td><td></td><td></td></tr></tfoot>}
+    </table></div>
+  </section>
+
+  <div class="dua">
+    <div class="card form-card">
+      <div class="card-title" style="margin-bottom:6px">Notifikasi WhatsApp uang masuk</div>
+      <p class="muted kecil">Setiap ada uang masuk, nomor di bawah dikabari lewat WhatsApp{wa.active ? '' : ' (saat ini WhatsApp masih mode simulasi, pesan hanya dicatat)'}. Kosongkan untuk mematikan.</p>
+      {kelola ? (
+        <form method="post" action="/api/mutasi-notif">
+          <label class="field">Nomor WhatsApp
+            <input name="nomor" value={bisnis?.notif_mutasi_wa || ''} placeholder="0812xxxxxxx, 0813xxxxxxx" maxlength="200" autocomplete="off">
+          </label>
+          <div class="actions"><button class="primary">Simpan</button></div>
+        </form>
+      ) : <p class="kecil"><b>{bisnis?.notif_mutasi_wa || 'Belum diatur'}</b></p>}
+    </div>
+
+    <div class="card">
+      <div class="card-head"><div class="card-title">Rekening</div></div>
+      <div class="panel">
+        {rekening.length ? rekening.map((b) => (
+          <div class="rek">
+            <span><b>{b.bank_name} · {b.account_number}</b><small>a.n. {b.account_holder}{b.moota_bank_id ? ` · Moota ${b.moota_bank_id}` : ' · dikenali dari nomor rekening'}</small></span>
+          </div>
+        )) : <p class="muted" style="margin:0;font-size:12px">Belum ada rekening.</p>}
+        {(user.role === 'master' || masterUtama(user)) && <p class="muted kecil" style="margin-top:12px">Alamat webhook untuk dasbor Moota:<br><code>{alamatWebhook}</code></p>}
+        {kelola && <p class="muted kecil">Rekening baru didaftarkan di <a class="link" href="/pengaturan">Pengaturan</a>.</p>}
+      </div>
+    </div>
+  </div>
+</AppLayout>
+<style>
+  .ringkas-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:14px}
+  .kpi{padding:16px 18px;display:grid;gap:4px}
+  .kpi small{font-size:10px;font-weight:var(--weight-semibold);letter-spacing:.6px;text-transform:uppercase;color:var(--muted)}
+  .kpi b{font-size:var(--text-lg);font-weight:var(--weight-semibold)}
+  .kpi span{font-size:11px;color:var(--muted)}
+  .saring{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;padding:14px 16px;margin-bottom:14px}
+  .saring .field{min-width:150px}
+  .saring .field.tanggal{min-width:250px}
+  .tgl{display:flex;position:relative;flex:1;min-width:0}
+  .tgl-baris{display:flex;gap:6px;align-items:center}
+  .geser{display:grid;place-items:center;width:40px;min-height:43px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink-2);font-size:16px;font-weight:var(--weight-semibold);flex:none}
+  .geser:hover{background:var(--brand-soft);color:var(--brand)}
+  .geser.mati{opacity:.35;pointer-events:none}
+  .tgl input[type=text]{padding-right:40px}
+  .tgl .kal{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:34px;height:34px;border:0;border-radius:8px;background:none;color:var(--muted);font-size:15px}
+  .tgl .kal:hover{background:var(--brand-soft);color:var(--brand)}
+  .tgl input[type=date]{position:absolute;right:0;bottom:0;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0}
+  .kpi span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .saring .cari{flex:1;min-width:200px}
+  .saring .tombol{display:flex;gap:8px}
+  .saring .secondary.aktif{background:var(--brand-soft);color:var(--brand);border-color:var(--color-accent)}
+  .jumlah{display:grid;text-align:right}
+  .jumlah small{font-size:11px;color:var(--muted)}
+  .jumlah b{font-size:var(--text-lg);font-weight:var(--weight-semibold)}
+  .hijau{color:var(--green)}
+  .merah{color:var(--red)}
+  .jumlah-dua{display:flex;gap:22px}
+  .table tfoot td{padding:13px 20px;border-top:2px solid var(--line);font-weight:var(--weight-semibold);color:var(--ink);background:var(--surface-2)}
+  .ket{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .nowrap{white-space:nowrap}
+  tr.baru td{background:var(--brand-soft)}
+  .kecil{font-size:12px;line-height:1.5;margin:0 0 12px}
+  .kecil code{font-size:11px;word-break:break-all;background:var(--surface-3);padding:2px 5px;border-radius:5px}
+  .dua{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:18px;align-items:start}
+  .dua .form-card{max-width:none}
+  .panel{padding:4px 21px 18px}
+  .rek{padding:11px 0;border-top:1px solid var(--line)}
+  .rek:first-child{border-top:0}
+  .rek b,.rek small{display:block}
+  .rek b{font-size:12px}
+  .rek small{margin-top:3px;color:var(--muted);font-size:10px}
+  @media(max-width:1000px){.dua{grid-template-columns:1fr}.ringkas-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media(max-width:640px){
+    .ringkas-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .kpi{padding:13px 14px}.kpi b{font-size:17px}
+    .saring{display:grid;grid-template-columns:1fr 1fr;padding:12px}
+    .saring .field{min-width:0}
+    .saring .cari,.saring .tombol,.saring .tanggal{grid-column:1/-1}
+    .saring .field.tanggal{min-width:0}
+    .saring .tombol>*{flex:1}
+    .table td{white-space:nowrap}
+    .card-head{flex-wrap:wrap}
+    .jumlah-dua{width:100%;justify-content:space-between}
+    .jumlah-dua .jumlah{text-align:left}
+  }
+</style>

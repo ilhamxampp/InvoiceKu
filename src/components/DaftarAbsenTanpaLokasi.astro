@@ -1,0 +1,53 @@
+---
+/**
+ * Daftar absen tanpa lokasi yang harus diputus — staff.invoiceku.test (tab Tim, superuser) dan
+ * /admin/cuti. Yang menunggu di atas; jam ditampilkan dalam zona pengajuannya beserta labelnya.
+ */
+import { jamZona, LABEL_ZONA, zonaSah } from '../lib/karyawan';
+import { SEBAB_TANPA_LOKASI, petaTitik, type PengajuanAbsen } from '../lib/staff';
+import { formatTanggal, formatTanggalJam } from '../lib/waktu';
+interface Props { daftar: PengajuanAbsen[]; action: string; kembali: string; perusahaan?: boolean; tombolSetuju?: string; tombolTolak?: string }
+const { daftar, action, kembali, perusahaan = false, tombolSetuju = 'tombol kecil', tombolTolak = 'tombol kedua kecil' } = Astro.props;
+const menunggu = daftar.filter((p) => p.status === 'menunggu').length;
+const LABEL: Record<string, string> = { menunggu: 'Menunggu persetujuan', disetujui: 'Disetujui', ditolak: 'Ditolak' };
+---
+<section class="kartu atl" id="absen-tanpa-lokasi" data-absen-tanpa-lokasi>
+  <h2 class="atl-judul">Absen tanpa lokasi <span class={`atl-hitung${menunggu ? ' ada' : ''}`}>{menunggu} menunggu</span></h2>
+  <p class="atl-ket">Diajukan karyawan yang lokasinya gagal dibaca. Belum dihitung hadir sampai disetujui; jam yang tercatat adalah jam saat diajukan.</p>
+  {daftar.length ? <ul class="atl-daftar">{daftar.map((p) => (
+    <li data-pengajuan-absen={p.id} data-status={p.status}>
+      <div class="atl-isi">
+        <b>{p.nama_lengkap}</b>{perusahaan && <span class="atl-muted"> · {p.nama_perusahaan}</span>}
+        <div>Absen <b>{p.aksi}</b> · {formatTanggal(p.tanggal)} pukul {jamZona(p.waktu, p.zona)} {LABEL_ZONA[zonaSah(p.zona)]}</div>
+        <div class="atl-muted">“{p.keterangan}”{p.sebab && ` · sebab: ${SEBAB_TANPA_LOKASI[p.sebab] || p.sebab}`}</div>
+        {p.lat != null && p.lng != null && <div class="atl-muted">Titik GPS: <a class="link" href={petaTitik(p.lat, p.lng)!} target="_blank" rel="noopener">{p.lat}, {p.lng}</a>{p.akurasi != null && ` (±${p.akurasi} m)`}</div>}
+        {p.status !== 'menunggu' && <div class="atl-muted">{LABEL[p.status]}{p.diputus_at ? ` ${formatTanggalJam(p.diputus_at)}` : ''}{p.catatan_putusan ? ` · ${p.catatan_putusan}` : ''}</div>}
+      </div>
+      {p.status === 'menunggu'
+        ? <form method="post" action={action} class="atl-putus" data-form-pintar>
+            <input type="hidden" name="id" value={p.id}><input type="hidden" name="kembali" value={kembali}>
+            <input name="catatan" maxlength="300" placeholder="Catatan (opsional)" aria-label="Catatan putusan">
+            <div class="atl-tombol"><button class={tombolSetuju} name="putusan" value="setujui" data-setujui-absen>Setujui</button><button class={tombolTolak} name="putusan" value="tolak" data-tolak-absen>Tolak</button></div>
+          </form>
+        : <span class={`atl-status ${p.status}`}>{LABEL[p.status]}</span>}
+    </li>
+  ))}</ul> : <p class="atl-muted" style="margin:0">Belum ada pengajuan absen tanpa lokasi.</p>}
+</section>
+<style>
+  .atl{margin-bottom:18px}
+  .atl-judul{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 4px;font-size:var(--text-md);font-weight:var(--weight-semibold);color:var(--ink)}
+  .atl-hitung{font-size:var(--text-xs);font-weight:var(--weight-medium);padding:2px 8px;border-radius:99px;background:var(--surface-2);color:var(--muted)}
+  .atl-hitung.ada{background:var(--orange-soft);color:var(--orange)}
+  .atl-ket{margin:0 0 10px;font-size:12px;line-height:1.5;color:var(--muted)}
+  .atl-daftar{list-style:none;margin:0;padding:0}
+  .atl-daftar li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);font-size:13px;color:var(--ink-2)}
+  .atl-daftar li:first-child{border-top:0}
+  .atl-isi{display:grid;gap:3px;min-width:0;flex:1}.atl-isi b{color:var(--ink)}
+  .atl-muted{font-size:12px;color:var(--muted)}
+  .atl-putus{display:grid;gap:6px;min-width:220px;flex:none;margin:0}
+  .atl-putus input{min-height:36px;border:1px solid var(--line);border-radius:9px;padding:0 10px;background:var(--surface);color:var(--ink)}
+  .atl-tombol{display:flex;gap:6px;justify-content:flex-end}
+  .atl-status{font-size:11px;font-weight:var(--weight-semibold);padding:3px 9px;border-radius:99px;white-space:nowrap;background:var(--orange-soft);color:var(--orange)}
+  .atl-status.disetujui{background:var(--green-soft);color:var(--green)}.atl-status.ditolak{background:var(--red-soft);color:var(--red)}
+  @media(max-width:760px){.atl-putus{min-width:0;width:100%}}
+</style>

@@ -1,0 +1,59 @@
+---
+import AppLayout from '../../layouts/AppLayout.astro';
+import ItemsEditor from '../../components/ItemsEditor.astro';
+import PenerimaBaru from '../../components/PenerimaBaru.astro';
+import KirimSekali from '../../components/KirimSekali.astro';
+import { currentUser } from '../../lib/auth';
+import { listCustomers, listProducts, addDays, getOrganization } from '../../lib/db';
+import { money } from '../../lib/format';
+const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
+const customers = listCustomers(user.organization_id);
+const products = listProducts(user.organization_id);
+const preselect = Astro.url.searchParams.get('customer') || '';
+const bolehPpn = getOrganization(user.organization_id)?.tax_status !== 'non_pkp';
+---
+<AppLayout title="Penawaran baru" user={user} current="invoices">
+  <div class="heading"><div><h1>Buat penawaran</h1></div><a class="secondary" href="/quotes">Kembali</a></div>
+  <form class="card form-card" method="post" action="/api/quotes" data-form-penawaran>
+    <KirimSekali />
+    <input type="hidden" name="konfirmasiKembar" value="" data-konfirmasi-kembar>
+    <div class="form-grid">
+      <PenerimaBaru customers={customers} preselect={preselect} label="Penerima penawaran" />
+
+      <div class="field full">Item penawaran<ItemsEditor ppnDefault={11} ppnAktif={false} ppnTersedia={bolehPpn} /></div>
+      <label class="field">Berlaku hingga<input name="expiryDate" type="date" value={addDays(new Date(), 14)} required></label>
+      <label class="field">Perihal<input name="subject" placeholder="Penawaran Harga" maxlength="200"></label>
+      <label class="field full">Catatan<textarea name="notes" placeholder="Ruang lingkup pekerjaan, syarat, atau catatan lain."></textarea></label>
+    </div>
+    <div class="actions">
+      <a class="secondary" href="/quotes">Batal</a>
+      <button class="secondary" name="aksi" value="simpan">Simpan</button>
+      <button class="primary" name="aksi" value="cetak">Cetak &amp; simpan</button>
+    </div>
+  </form>
+  <datalist id="products">{products.map((p) => <option value={p.name}>{p.description} — {money(p.unit_price)}</option>)}</datalist>
+</AppLayout>
+<script is:inline>
+  // Sebelum menyimpan: adakah penawaran serupa (pelanggan, tanggal, total sama)? Bila ada,
+  // minta konfirmasi. Didengarkan di fase capture dokumen supaya jalan SEBELUM KirimSekali
+  // menonaktifkan tombol. Server tetap memeriksa ulang (api/quotes.ts).
+  (function () {
+    var f = document.querySelector('[data-form-penawaran]'); if (!f) return;
+    var tanda = f.querySelector('[data-konfirmasi-kembar]');
+    document.addEventListener('submit', function (e) {
+      if (e.target !== f || tanda.value === 'ya' || f.__cekKembar) return;
+      if (!f.checkValidity()) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      var s = e.submitter; f.__cekKembar = true;
+      fetch('/api/quotes/cek-kembar', { method: 'POST', body: new FormData(f), credentials: 'same-origin' })
+        .then(function (r) { return r.ok ? r.json() : { nomor: null }; })
+        .catch(function () { return { nomor: null }; })
+        .then(function (j) {
+          f.__cekKembar = false;
+          if (j && j.nomor && !confirm('Penawaran serupa sudah ada dengan nomor ' + j.nomor + ', tetap simpan?')) return;
+          tanda.value = 'ya';
+          if (f.requestSubmit) f.requestSubmit(s || undefined); else f.submit();
+        });
+    }, true);
+  })();
+</script>

@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { databasePath } from './sqlite';
 
 /**
- * Enkripsi token integrasi (Fonnte) sebelum disimpan di database.
+ * Enkripsi token integrasi (Fonnte, Moota) sebelum disimpan di database.
  *
  * AES-256-GCM: selain merahasiakan, juga menolak isi yang diubah-ubah. Kuncinya TIDAK
  * disimpan di database, jadi salinan backup database yang bocor tidak membocorkan token.

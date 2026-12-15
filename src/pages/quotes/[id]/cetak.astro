@@ -1,0 +1,129 @@
+---
+import CetakLayout from '../../../layouts/CetakLayout.astro';
+import KopSurat from '../../../components/KopSurat.astro';
+import TabelDokumen from '../../../components/TabelDokumen.astro';
+import TandaTangan from '../../../components/TandaTangan.astro';
+import { currentUser } from '../../../lib/auth';
+import { getQuote, getQuoteItems, getOrganization, rekapDokumen } from '../../../lib/db';
+import { money, dateLong, kotaSurat, tujuanSurat } from '../../../lib/format';
+import { pdfTersedia } from '../../../lib/pdf';
+
+const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
+const quote = getQuote(Astro.params.id!);
+if (!quote || quote.organization_id !== user.organization_id) return new Response('Penawaran tidak ditemukan', { status: 404 });
+
+const items = getQuoteItems(quote.id);
+const org = getOrganization(user.organization_id);
+// Dua gaya dokumen dari data yang sama. Nilai apa pun selain "ringkas" jatuh ke surat
+// resmi, jadi tautan lama maupun URL yang diketik keliru tetap menghasilkan dokumen.
+const gaya = Astro.url.searchParams.get('gaya') === 'ringkas' ? 'ringkas' : 'surat';
+const auto = Astro.url.searchParams.get('auto') === '1';
+const kota = kotaSurat(org);
+const rekap = rekapDokumen(quote, items);
+const tujuan = tujuanSurat(quote.customer_type, quote.customer_name);
+const perihal = quote.subject || 'Penawaran Harga';
+const tautan = (g: string) => `/quotes/${quote.id}/cetak?gaya=${g}`;
+---
+<CetakLayout title={`Penawaran ${quote.number}`} kembali="/quotes" auto={auto} pdf={pdfTersedia() ? `/quotes/${quote.id}/pdf?gaya=${gaya}` : undefined}>
+  <div slot="aksi">
+    <a href={tautan('surat')} class={gaya === 'surat' ? 'aktif' : ''}>Surat resmi</a>
+    <a href={tautan('ringkas')} class={gaya === 'ringkas' ? 'aktif' : ''}>Lembar ringkas</a>
+  </div>
+
+  {gaya === 'surat' ? (
+    <>
+      <KopSurat org={org} variant="surat" />
+      <div class="tanggal">{kota ? `${kota}, ` : ''}{dateLong(quote.issue_date)}</div>
+      <table class="meta">
+        <tbody>
+          <tr><td>Nomor</td><td>:</td><td><b>{quote.number}</b></td></tr>
+          <tr><td>Lampiran</td><td>:</td><td>—</td></tr>
+          <tr><td>Perihal</td><td>:</td><td><b>{perihal}</b></td></tr>
+        </tbody>
+      </table>
+
+      <div class="tujuan">
+        <div>Kepada Yth.</div>
+        {tujuan.map((baris) => <div class="tegas">{baris}</div>)}
+        {quote.customer_address && <div class="alamat">{quote.customer_address}</div>}
+        <div>di tempat</div>
+      </div>
+
+      <p>Dengan hormat,</p>
+      <p>
+        Sehubungan dengan kebutuhan {tujuan[1]}, bersama surat ini kami sampaikan penawaran harga
+        atas produk dan layanan berikut:
+      </p>
+
+      <TabelDokumen items={items} subtotal={rekap.subtotal} pajak={rekap.pajak} total={rekap.total} ppnAktif={rekap.ppnAktif} ppnRate={rekap.ppnRate} />
+
+      {quote.notes && <div class="catatan"><b>Catatan</b><div>{quote.notes}</div></div>}
+
+      <p class="berlaku">
+        Penawaran ini berlaku sampai dengan <b>{dateLong(quote.expiry_date)}</b>.
+        Harga di atas dapat kami sesuaikan bila ruang lingkup pekerjaan berubah.
+      </p>
+      <p>
+        Demikian penawaran ini kami sampaikan. Atas perhatian dan kerja sama Bapak/Ibu,
+        kami ucapkan terima kasih.
+      </p>
+
+      <TandaTangan org={org} />
+    </>
+  ) : (
+    <>
+      <KopSurat org={org} variant="dokumen" />
+      <div class="panel">
+        <div class="blok">
+          <div class="label">Kepada</div>
+          <div class="tegas">{quote.customer_name}</div>
+          {quote.customer_address && <div class="samar">{quote.customer_address}</div>}
+          {quote.customer_phone && <div class="samar">{quote.customer_phone}</div>}
+          {quote.customer_email && <div class="samar">{quote.customer_email}</div>}
+        </div>
+        <div class="blok kanan">
+          <div class="pasangan"><span>Tanggal</span><b>{dateLong(quote.issue_date)}</b></div>
+          <div class="pasangan"><span>Berlaku hingga</span><b>{dateLong(quote.expiry_date)}</b></div>
+          <div class="pasangan"><span>Perihal</span><b>{perihal}</b></div>
+          <div class="pasangan besar"><span>Nilai penawaran</span><b>{money(quote.total)}</b></div>
+        </div>
+      </div>
+
+      <TabelDokumen items={items} subtotal={rekap.subtotal} pajak={rekap.pajak} total={rekap.total} ppnAktif={rekap.ppnAktif} ppnRate={rekap.ppnRate} />
+
+      {quote.notes && <div class="catatan"><b>Catatan</b><div>{quote.notes}</div></div>}
+      <div class="kaki">Penawaran berlaku sampai {dateLong(quote.expiry_date)}. Diterbitkan oleh {org?.name}.</div>
+    </>
+  )}
+</CetakLayout>
+
+<style>
+  .tanggal{text-align:right;margin:6mm 0 4mm}
+  .meta{border-collapse:collapse;margin-bottom:6mm}
+  .meta td{padding:1px 0;vertical-align:top}
+  .meta td:first-child{width:22mm;color:var(--samar)}
+  .meta td:nth-child(2){width:5mm;color:var(--samar)}
+  .tujuan{margin-bottom:6mm;line-height:1.5}
+  .tujuan .alamat{white-space:pre-line;color:var(--samar)}
+  .tegas{font-weight:700}
+  .berlaku{margin-top:5mm}
+  .catatan{margin-top:6mm;padding:9px 11px;background:#f6f7fa;border-left:3px solid var(--garis);break-inside:avoid}
+  .catatan b{display:block;font-size:11px;letter-spacing:.3px;text-transform:uppercase;color:#404857;margin-bottom:2px}
+  .catatan div{white-space:pre-line}
+  .panel{display:flex;justify-content:space-between;gap:20px;margin-bottom:7mm}
+  .blok{min-width:0}
+  .blok .label{font-size:10.5px;letter-spacing:.5px;text-transform:uppercase;color:var(--samar);margin-bottom:3px}
+  .blok .samar{color:var(--samar);white-space:pre-line}
+  .blok.kanan{text-align:right;flex:none;min-width:70mm}
+  .pasangan{display:flex;justify-content:space-between;gap:16px;padding:2px 0}
+  .pasangan span{color:var(--samar)}
+  .pasangan.besar{border-top:1px solid var(--garis-tipis);margin-top:4px;padding-top:5px}
+  .pasangan.besar b{font-size:14px}
+  .kaki{margin-top:8mm;padding-top:4mm;border-top:1px solid var(--garis-tipis);color:var(--samar);font-size:11px;text-align:center}
+
+  @media screen and (max-width:640px){
+    .panel{flex-direction:column;gap:6mm}
+    .blok.kanan{text-align:left;min-width:0}
+    .pasangan{justify-content:space-between}
+  }
+</style>

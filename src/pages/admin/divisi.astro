@@ -1,0 +1,52 @@
+---
+/** Divisi & kuota cuti karyawan per perusahaan (diubah utama & super admin; Owner melihat). */
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { pilihanPerusahaan, bolehUbahData } from '../../lib/platform';
+import { listDivisi, kuotaCutiPerusahaan } from '../../lib/divisi';
+import FormKuotaCuti from '../../components/FormKuotaCuti.astro';
+
+const admin = (Astro.locals as any).superAdmin;
+if (!admin) return Astro.redirect('/admin/login');
+const perusahaan = pilihanPerusahaan().filter((p) => !p.nonaktif_at);
+const minta = Astro.url.searchParams.get('org');
+const org = perusahaan.find((p) => p.id === minta)?.id || perusahaan[0]?.id || null;
+const divisi = org ? listDivisi(org) : [];
+const kuota = org ? kuotaCutiPerusahaan(org) : null;
+const kembali = `/admin/divisi?org=${org}`;
+const bisaUbah = bolehUbahData(admin);
+---
+<AdminLayout title="Divisi & kuota cuti" admin={admin} current="divisi">
+  <div class="heading"><div><h1>Divisi &amp; kuota cuti</h1><p>Divisi dipakai untuk menyaring absensi dan membagi tugas. Kuota cuti berlaku untuk seluruh karyawan perusahaan (sama dengan Pengaturan perusahaan di invoiceku.test).</p></div></div>
+  <form method="get" class="saring"><select name="org" onchange="this.form.submit()">{perusahaan.map((p) => <option value={p.id} selected={p.id === org}title={p.name}>{p.pendek}</option>)}</select></form>
+  {org && <div class="dua-admin">
+    <section class="kartu kuota-satu">{kuota && <FormKuotaCuti kuota={kuota} bisaUbah={bisaUbah} action="/admin/api/divisi" tersembunyi={{ org: org!, action: 'kuota', kembali }} kelasTombol="tombol" />}</section>
+    <section class="kartu" data-daftar-divisi>
+      <h2>Divisi ({divisi.length})</h2>
+      {bisaUbah && <form method="post" action="/admin/api/divisi" data-form-pintar class="baris-tambah">
+        <input type="hidden" name="org" value={org}><input type="hidden" name="action" value="tambah"><input type="hidden" name="kembali" value={kembali}>
+        <label class="field" style="flex:1"><span class="sr">Nama divisi baru</span><input name="nama" required maxlength="60" placeholder="mis. NOC, Teknisi, Finance"></label>
+        <button class="tombol">＋ Tambah</button>
+      </form>}
+      {divisi.length ? <table class="table" style="margin-top:12px">
+        <thead><tr><th>Divisi</th><th class="angka">Karyawan aktif</th><th></th></tr></thead>
+        <tbody>{divisi.map((d) => (
+          <tr data-divisi={d.id}>
+            <td>{bisaUbah ? <form method="post" action="/admin/api/divisi" class="baris-ubah"><input type="hidden" name="org" value={org}><input type="hidden" name="id" value={d.id}><input type="hidden" name="action" value="ubah"><input type="hidden" name="kembali" value={kembali}>
+              <input name="nama" value={d.nama} required maxlength="60" aria-label="Nama divisi"><button class="tombol kedua kecil">Simpan</button></form> : <b>{d.nama}</b>}</td>
+            <td class="angka">{d.jumlah}</td>
+            <td style="text-align:right">{bisaUbah && <form method="post" action="/admin/api/divisi" style="margin:0"><input type="hidden" name="org" value={org}><input type="hidden" name="id" value={d.id}><input type="hidden" name="action" value="hapus"><input type="hidden" name="kembali" value={kembali}>
+              <button class="tombol bahaya kecil" data-nama={d.nama} onclick="return confirm('Hapus divisi ' + this.dataset.nama + '? Karyawan & tugasnya menjadi tanpa divisi.')">Hapus</button></form>}</td>
+          </tr>
+        ))}</tbody>
+      </table> : <p class="muted kecil" style="margin:12px 0 0">Belum ada divisi.</p>}
+    </section>
+  </div>}
+</AdminLayout>
+<style>
+  .dua-admin{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1.4fr);gap:16px;align-items:start}
+  .kuota-satu :global(.kc-grid){grid-template-columns:minmax(0,1fr)}
+  .baris-tambah{display:flex;gap:8px;align-items:flex-end}
+  .baris-ubah{display:flex;gap:6px;margin:0}.baris-ubah input{min-height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--surface);color:var(--ink);min-width:0;flex:1}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  @media(max-width:900px){.dua-admin{grid-template-columns:1fr}}
+</style>

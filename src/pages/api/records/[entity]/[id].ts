@@ -26,8 +26,8 @@ export const POST: APIRoute = formHandler('/arsip', ({ user, form, params }) => 
   const back = safeBack(String(form.get('back') || '/arsip'));
   // Menghapus pelanggan — walau hanya lunak — mengikuti hak hapus pelanggan.
   if (entity === 'customer' && action === 'delete') wajib(user, 'pelanggan.hapus');
-  // Hapus / pulihkan invoice dan kwitansi: hanya Master Admin dan Admin (sama dengan /api/dokumen).
-  if ((entity === 'invoice' || entity === 'payment') && (action === 'delete' || action === 'restore') && !bolehHapusDokumen(user)) {
+  // Hapus / pulihkan penawaran, invoice, kwitansi: hanya Pemilik, Super admin perusahaan, Admin (sama dengan /api/dokumen).
+  if ((entity === 'quote' || entity === 'invoice' || entity === 'payment') && (action === 'delete' || action === 'restore') && !bolehHapusDokumen(user)) {
     throw new AksesDitolak('Peran Anda tidak boleh menghapus atau memulihkan dokumen');
   }
   setLifecycle(entity, params.id!, user.organization_id, action, user.id);

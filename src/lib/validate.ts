@@ -67,10 +67,11 @@ export const invoiceSchema = z.object({
   // Kontak konfirmasi pembayaran di blok "Keterangan" bawah invoice. Kosong = tidak dicetak.
   keteranganEmail: z.string().trim().max(120, 'Email terlalu panjang').refine((v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), 'Email konfirmasi tidak valid').optional(),
   keteranganWa: z.string().trim().max(40, 'Nomor terlalu panjang').optional(),
-  // Kosong berarti "hari ini".
+  // Kosong berarti "hari ini" — invoice berulang dan konversi penawaran tidak menyebut
+  // tanggal terbit, dan mewajibkannya di sini akan mematikan jalur itu.
   issueDate: isoDate.optional(),
   dueDate: isoDate,
-  // Lokasi pekerjaan, mis. "Sleman" — opsional; kosong = baris tanggal tanpa kolom Lokasi.
+  // Lokasi pekerjaan, mis. "Muara Wahau" — opsional; kosong = baris tanggal tanpa kolom Lokasi.
   lokasi: z.string().trim().max(60, 'Lokasi maksimal 60 karakter').optional(),
   notes: z.string().trim().max(1000).optional(),
   sendNow: z.boolean().default(false),
@@ -78,21 +79,31 @@ export const invoiceSchema = z.object({
   // tidak dipaksakan ke pola PREFIX/TAHUN/URUT — sistem lama milik pengguna belum tentu
   // memakai pola itu, dan menolaknya di sini berarti menolak nomor yang sah bagi mereka.
   // Kosong berarti "pakai urutan otomatis". Form selalu mengirimnya (terisi nomor usulan),
-  // tetapi tidak diwajibkan di sini (mis. data demo tidak menyebut nomor).
+  // tetapi tidak diwajibkan di sini: invoice berulang, konversi penawaran, dan pemanggilan
+  // dari skrip tidak punya nomor untuk disebut, dan menolaknya akan mematikan jalur itu.
   number: z.string().trim().max(60, 'Nomor invoice maksimal 60 karakter').optional(),
   bankAccountId: z.string().trim().optional(),
   signerName: z.string().trim().max(120, 'Nama penanda tangan terlalu panjang').optional(),
   signerTitle: z.string().trim().max(120, 'Jabatan terlalu panjang').optional(),
 });
 
+export const quoteSchema = z.object({
+  customerId: z.string().trim().min(1, 'Pelanggan wajib dipilih'),
+  expiryDate: isoDate,
+  notes: z.string().trim().max(1000).optional(),
+  subject: z.string().trim().max(200, 'Perihal terlalu panjang').optional(),
+});
+
 /** Nilai customerId yang berarti "penerima diketik langsung, belum ada di daftar". */
 export const PENERIMA_BARU = 'baru';
 
 /**
- * Penerima yang belum terdaftar, diketik langsung di form invoice.
+ * Penerima yang belum terdaftar, diketik langsung di form penawaran.
  *
- * Aturannya sengaja lebih longgar daripada customerSchema: email dan telepon boleh kosong,
- * supaya orang tidak mengarang alamat palsu yang kemudian dikirimi tagihan.
+ * Aturannya sengaja lebih longgar daripada customerSchema dalam satu hal: email dan
+ * telepon boleh kosong. Penawaran sering dibuat saat baru ada nama perusahaan di kartu
+ * nama — memaksa email di titik itu hanya membuat orang mengarang alamat palsu yang
+ * kemudian dikirimi tagihan.
  */
 export const penerimaSchema = z.object({
   type: z.enum(['company', 'person'], { errorMap: () => ({ message: 'Pilih perusahaan atau perorangan' }) }),
@@ -146,8 +157,18 @@ export const paymentSchema = z.object({
   // pembayaran umum membiarkannya kosong karena invoicenya baru dipilih saat itu juga.
   number: z.string().trim().max(60, 'Nomor kwitansi maksimal 60 karakter').optional(),
   // Nominal dibaca terpisah lewat parseNominalDanPph (form baru memakai field "nominal").
-  method: z.enum(['transfer', 'cash', 'card'], { errorMap: () => ({ message: 'Metode pembayaran tidak dikenal' }) }),
+  method: z.enum(['transfer', 'cash', 'card', 'gateway_mock'], { errorMap: () => ({ message: 'Metode pembayaran tidak dikenal' }) }),
   reference: z.string().trim().max(120).optional(),
+});
+
+export const recurringSchema = z.object({
+  customerId: z.string().trim().min(1, 'Pelanggan wajib dipilih'),
+  name: z.string().trim().min(2, 'Nama template minimal 2 karakter').max(120),
+  frequency: z.enum(['weekly', 'monthly', 'quarterly', 'yearly'], { errorMap: () => ({ message: 'Frekuensi tidak dikenal' }) }),
+  nextRunAt: isoDate,
+  dueDays: z.coerce.number().int('Tempo harus bilangan bulat').min(0, 'Tempo tidak boleh negatif').max(365, 'Tempo maksimal 365 hari'),
+  autoSend: z.boolean().default(false),
+  notes: z.string().trim().max(1000).optional(),
 });
 
 /**
@@ -155,7 +176,7 @@ export const paymentSchema = z.object({
  *
  * Form baru mengirim `nominal` + `pphMode` (tidak | persen | nominal) + `pphRate`/`pphNominal`.
  * `bolehPph` false = invoice tanpa item berkategori jasa: isian PPh diabaikan. Klien lama (dan
- * pemanggil lain) hanya mengirim `amount` — itu dibaca sebagai nominal tagihan tanpa
+ * pencocokan mutasi) hanya mengirim `amount` — itu dibaca sebagai nominal tagihan tanpa
  * potongan, persis seperti sebelum fitur PPh ada. Jumlah diterima TIDAK dibaca dari form:
  * selalu dihitung di server dari dua angka di atas.
  */

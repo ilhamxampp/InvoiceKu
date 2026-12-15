@@ -5,11 +5,11 @@ import { fail } from '../../lib/http';
 import { messageOf } from '../../lib/validate';
 
 /**
- * Portal setup sekali pakai: membuat akun Master Admin pertama.
+ * Portal setup sekali pakai: membuat akun master utama pertama.
  *
  * Hanya berlaku selama database belum punya akun sama sekali. Pemeriksaan ini diulang di
  * dalam transaksi pembuatnya (setupAwal), jadi dua permintaan yang datang bersamaan tidak
- * bisa sama-sama menjadi Master Admin. Begitu satu akun ada, endpoint ini menjawab 404
+ * bisa sama-sama menjadi master utama. Begitu satu akun ada, endpoint ini menjawab 404
  * selamanya — tidak ada sakelar untuk membukanya kembali.
  */
 export const POST: APIRoute = async ({ request }) => {

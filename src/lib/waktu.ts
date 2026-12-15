@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 /**
- * Format tanggal & jam terpusat untuk SELURUH aplikasi (aplikasi dan proses latar).
+ * Format tanggal & jam terpusat untuk SELURUH aplikasi (invoiceku.test, /admin, staff.invoiceku.test).
  *
  *   formatTanggal(v, zona?)        30/10/2026
  *   formatTanggalJam(v, zona?)     30/10/2026 08:15
@@ -9,11 +9,12 @@ import { AsyncLocalStorage } from 'node:async_hooks';
  *   hariIni(zona?)                 "2026-10-30" — batas hari dalam zona itu, bukan zona server
  *
  * Database menyimpan cap waktu ISO UTC dan tanggal kalender "YYYY-MM-DD"; konversi zona
- * hanya terjadi di sini, saat ditampilkan. Tanggal kalender (tanggal invoice, jatuh tempo, …)
+ * hanya terjadi di sini, saat ditampilkan. Tanggal kalender (jatuh tempo, tanggal lahir, …)
  * tidak punya zona, jadi hanya disusun ulang tanpa digeser.
  *
- * Zona bawaan tiap permintaan diatur middleware (denganZona): zona perusahaan pengguna,
- * atau WIB untuk proses latar dan pengunjung tanpa sesi.
+ * Zona bawaan tiap permintaan diatur middleware (denganZona): zona perusahaan pengguna di
+ * invoiceku.test & staff, WIB di /admin dan proses latar. Absen selalu memakai zonanya sendiri
+ * (zona kantor tempat absen) — pemanggilnya meneruskan zona itu secara eksplisit.
  */
 export const ZONA_BAWAAN = 'Asia/Jakarta';
 export const LABEL_ZONA: Record<string, string> = { 'Asia/Jakarta': 'WIB', 'Asia/Makassar': 'WITA', 'Asia/Jayapura': 'WIT' };

@@ -1,0 +1,42 @@
+---
+/**
+ * staff.invoiceku.test untuk super admin utama: daftar karyawan seluruh perusahaan, dengan
+ * saringan perusahaan. Ubah/tambah lewat /karyawan/... di host yang sama.
+ */
+import { listKaryawanSemua } from '../lib/karyawan';
+import { pilihanPerusahaan } from '../lib/platform';
+import { LABEL_PERAN } from '../lib/akses';
+import { money } from '../lib/format';
+interface Props { org: string | null }
+const perusahaan = pilihanPerusahaan();
+const org = perusahaan.some((p) => p.id === Astro.props.org) ? Astro.props.org : null;
+const daftar = listKaryawanSemua(org);
+---
+<div class="kepala-pantau">
+  <div><h1>Karyawan semua perusahaan</h1><p class="sub">{daftar.length} karyawan · mode pantau</p></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <a class="secondary" href="/absen">Papan absensi</a>
+    <a class="primary" href={`/karyawan/baru${org ? `?org=${org}` : ''}`} data-pantau-tambah>＋ Tambah karyawan</a>
+  </div>
+</div>
+<form method="get" class="saring"><select name="org" onchange="this.form.submit()"><option value="">Semua perusahaan</option>{perusahaan.map((p) => <option value={p.id} selected={p.id === org}title={p.name}>{p.pendek}</option>)}</select><noscript><button class="secondary">Saring</button></noscript></form>
+<section class="card">
+  <div class="table-wrap"><table class="table" data-pantau-staff>
+    <thead><tr><th>Nama</th><th>Perusahaan</th><th>Jabatan</th><th>Kontak</th><th class="angka">Gaji</th><th>invoiceku.test</th><th></th></tr></thead>
+    <tbody>{daftar.length ? daftar.map((k) => (
+      <tr data-karyawan={k.id}>
+        <td><b>{k.nama_lengkap}</b>{k.nonaktif_at && <span class="lencana oranye" style="margin-left:6px">Nonaktif</span>}</td>
+        <td>{k.nama_perusahaan}</td>
+        <td>{k.jabatan || <span class="muted">—</span>}</td>
+        <td>{k.email}<div class="muted kecil">{k.no_hp || ''}</div></td>
+        <td class="angka">{money(k.gaji)}</td>
+        <td>{k.peran_invoiceku ? <span class="lencana hijau">{LABEL_PERAN[k.peran_invoiceku] || k.peran_invoiceku}</span> : <span class="muted">—</span>}</td>
+        <td style="text-align:right"><a class="link" href={`/karyawan/${k.id}`}>Ubah</a></td>
+      </tr>
+    )) : <tr><td colspan="7" class="empty">Belum ada karyawan.</td></tr>}</tbody>
+  </table></div>
+</section>
+<style>
+  .kepala-pantau{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+  .saring select{min-width:240px;max-width:100%}
+</style>

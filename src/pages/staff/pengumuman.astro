@@ -1,0 +1,45 @@
+---
+/** Superuser: buat, ubah (?ubah=<id>), dan hapus pengumuman perusahaannya. */
+import PortalLayout from '../../layouts/PortalLayout.astro';
+import { penggunaPortal } from '../../lib/portal';
+import { hariIniWib } from '../../lib/karyawan';
+import { listPengumuman, getPengumuman } from '../../lib/staff';
+import { dateLong } from '../../lib/format';
+
+const p = penggunaPortal(Astro.request);
+if (!p) return Astro.redirect('/login');
+if (!p.su) return Astro.redirect('/?error=' + encodeURIComponent('Pengumuman dikelola superuser perusahaan'));
+const daftar = listPengumuman(p.su.org, 100);
+const ubah = Astro.url.searchParams.get('ubah') ? getPengumuman(String(Astro.url.searchParams.get('ubah')), p.su.org) : undefined;
+---
+<PortalLayout title="Pengumuman" sub="Kabar untuk seluruh karyawan" p={p} aktif="pengumuman">
+  <h1>Pengumuman</h1>
+  <p class="sub">Tampil di beranda semua karyawan {p.su.namaPerusahaan}.</p>
+  <form class="kartu" method="post" action="/api/pengumuman" data-form-pintar data-form-pengumuman>
+    <h2>{ubah ? 'Ubah pengumuman' : 'Pengumuman baru'}</h2>
+    {ubah && <input type="hidden" name="id" value={ubah.id}>}
+    <input type="hidden" name="kembali" value={ubah ? `/pengumuman?ubah=${ubah.id}` : '/pengumuman'}>
+    <div class="grid">
+      <label class="field"><span>Judul <span class="wajib">*</span></span><input name="judul" required minlength="3" maxlength="150" value={ubah?.judul || ''}></label>
+      <label class="field"><span>Tanggal <span class="wajib">*</span></span><input type="date" name="tanggal" required value={ubah?.tanggal || hariIniWib()}></label>
+      <label class="field penuh"><span>Isi <span class="wajib">*</span></span><textarea name="isi" required maxlength="5000">{ubah?.isi || ''}</textarea></label>
+    </div>
+    <div class="aksi">{ubah && <a class="tombol kedua" href="/pengumuman">Batal</a>}<button class="tombol" name="action" value="simpan">{ubah ? 'Simpan perubahan' : 'Terbitkan'}</button></div>
+  </form>
+  <section class="kartu" data-daftar-pengumuman>
+    <h2>Semua pengumuman</h2>
+    {daftar.length ? <ul class="daftar">{daftar.map((g) => (
+      <li data-pengumuman={g.id}><div><b>{g.judul}</b><div class="muted kecil">{dateLong(g.tanggal)}</div><p class="isi-teks">{g.isi}</p></div>
+        <div class="kanan"><a class="link" href={`/pengumuman?ubah=${g.id}`}>Ubah</a>
+          <form method="post" action="/api/pengumuman"><input type="hidden" name="id" value={g.id}><input type="hidden" name="kembali" value="/pengumuman"><button class="link hapus" name="action" value="hapus" onclick="return confirm('Hapus pengumuman ini?')">Hapus</button></form></div></li>
+    ))}</ul> : <p class="muted kecil" style="margin:0">Belum ada pengumuman.</p>}
+  </section>
+</PortalLayout>
+<style>
+  .wajib{color:var(--red)}
+  .kartu textarea{width:100%;min-height:120px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface);color:var(--ink)}
+  .daftar{list-style:none;margin:0;padding:0}.daftar li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}.daftar li:first-child{border-top:0}
+  .isi-teks{margin:4px 0 0;white-space:pre-line;line-height:1.5;color:var(--ink-2)}
+  .kanan{display:grid;gap:6px;justify-items:end;flex:none}.kanan form{margin:0}
+  .hapus{border:0;background:none;padding:0;cursor:pointer;color:var(--red);font:inherit;font-weight:var(--weight-semibold);font-size:12px}
+</style>

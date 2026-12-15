@@ -1,10 +1,10 @@
 ---
 /**
- * Dialog konfirmasi hapus dokumen (invoice / kwitansi). Tombol pemicu:
+ * Dialog konfirmasi hapus dokumen (penawaran / invoice / kwitansi). Tombol pemicu:
  *   <button data-hapus-dokumen data-jenis="quote" data-id="…" data-nomor data-pelanggan
  *           data-tanggal data-total [data-peringatan] [data-tombol]>Hapus</button>
  * Dialog menampilkan nomor, pelanggan, tanggal terbit, dan total supaya tidak salah pilih;
- * peringatan tambahan (mis. invoice yang sisa tagihannya kembali)
+ * peringatan tambahan (mis. invoice turunan penawaran, invoice yang sisa tagihannya kembali)
  * ditampilkan bila ada. Mengirim action=hapus ke /api/dokumen/<jenis>/<id>.
  */
 ---

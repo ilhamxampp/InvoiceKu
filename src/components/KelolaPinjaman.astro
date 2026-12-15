@@ -1,0 +1,50 @@
+---
+/**
+ * Daftar pengajuan pinjaman/kasbon untuk pengelola: setujui / tolak (yang diajukan) dan tandai
+ * lunas (yang disetujui). Dipakai superuser (staff.invoiceku.test/pinjaman?tab=tim) dan super admin
+ * (/admin/pinjaman). Form mengirim id + aksi=setujui|tolak|lunas + catatan ke `aksi`.
+ */
+import { LABEL_JENIS_PINJAMAN, LABEL_STATUS_PINJAMAN, type Pinjaman } from '../lib/pinjaman';
+import { LABEL_METODE } from '../lib/cicilan';
+import { money, dateLong } from '../lib/format';
+interface Props { daftar: Pinjaman[]; aksi: string; kembali: string; tampilPerusahaan?: boolean; /** Awalan tautan detail, mis. "/admin/pinjaman/". */ detail?: string }
+const { daftar, aksi, kembali, tampilPerusahaan = false, detail } = Astro.props;
+const WARNA: Record<string, string> = { diajukan: 'oranye', disetujui: 'biru', ditolak: 'merah', lunas: 'hijau' };
+---
+<section class="card" data-daftar-pinjaman-kelola>
+  <div class="table-wrap"><table class="table" style="min-width:880px">
+    <thead><tr><th>Karyawan</th>{tampilPerusahaan && <th>Perusahaan</th>}<th>Jenis</th><th class="angka">Nominal</th><th>Tenor</th><th>Tgl ajuan</th><th>Keperluan</th><th>Status</th><th>Aksi</th></tr></thead>
+    <tbody>{daftar.length ? daftar.map((p) => (
+      <tr data-pinjaman={p.id} data-status={p.status}>
+        <td><b style="color:var(--ink)">{p.nama_lengkap}</b>{p.divisi_nama && <div class="muted kecil">{p.divisi_nama}</div>}</td>
+        {tampilPerusahaan && <td>{p.nama_perusahaan}</td>}
+        <td>{LABEL_JENIS_PINJAMAN[p.jenis]}</td>
+        <td class="angka"><b>{money(p.nominal)}</b></td>
+        <td>{p.jenis === 'kasbon' ? '—' : `${p.tenor_bulan} bln`}</td>
+        <td>{dateLong(p.created_at.slice(0, 10))}</td>
+        <td style="max-width:240px">{p.keterangan || '—'}{p.catatan_putusan && <div class="muted kecil">Catatan: {p.catatan_putusan}</div>}</td>
+        <td><span class={`lencana ${WARNA[p.status]}`}>{LABEL_STATUS_PINJAMAN[p.status]}</span>{p.status !== 'diajukan' && p.status !== 'ditolak' && <div class="muted kecil">{LABEL_METODE[p.metode_bayar || 'potong_gaji']}</div>}</td>
+        <td style="text-align:right;white-space:nowrap">
+          {p.status === 'diajukan' && <form method="post" action={aksi} class="kp-putus">
+            <input type="hidden" name="id" value={p.id}><input type="hidden" name="kembali" value={kembali}>
+            <input name="catatan" maxlength="300" placeholder="Catatan (opsional)">
+            <select name="metode" aria-label="Metode bayar cicilan" title="Metode bayar cicilan" data-pilih-metode>{Object.entries(LABEL_METODE).map(([v, l]) => <option value={v}>{l}</option>)}</select>
+            <button class="tombol kecil" name="aksi" value="setujui">Setujui</button>
+            <button class="tombol kedua kecil" name="aksi" value="tolak">Tolak</button>
+          </form>}
+          {p.status === 'disetujui' && detail && <a class="tombol kecil kp-lihat" href={`${detail}${p.id}`} data-lihat-cicilan={p.id}>Lihat cicilan</a>}
+          {p.status === 'disetujui' && <form method="post" action={aksi} style="margin:0;display:inline">
+            <input type="hidden" name="id" value={p.id}><input type="hidden" name="kembali" value={kembali}>
+            <button class="tombol kedua kecil" name="aksi" value="lunas" onclick="return confirm('Tandai pinjaman ini lunas?')">Tandai lunas</button>
+          </form>}
+        </td>
+      </tr>
+    )) : <tr><td colspan={tampilPerusahaan ? 9 : 8} class="empty">Belum ada pengajuan.</td></tr>}</tbody>
+  </table></div>
+</section>
+<style>
+  .kp-putus{display:flex;gap:6px;align-items:center;margin:0}
+  .kp-putus select{min-height:32px;border:1px solid var(--line);border-radius:8px;padding:0 6px;background:var(--surface);color:var(--ink);font-size:12px}
+  .kp-lihat{margin-right:6px;display:inline-flex;align-items:center}
+  .kp-putus input{min-height:32px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--surface);color:var(--ink);width:150px;font-size:12px}
+</style>

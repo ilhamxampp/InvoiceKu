@@ -1,0 +1,121 @@
+---
+import { formatTanggalJam } from '../../lib/waktu';
+/**
+ * Penugasan.
+ *   KARYAWAN   Tugas saya (lapor progres + catatan, lepas tugas) dan Tugas tersedia untuk
+ *              divisinya (ambil).
+ *   SEMUA      ?tab=semua: mode gabungan lintas perusahaan — HANYA super admin platform (mode pantau).
+ *              Selain itu ditolak 403. Kolom Perusahaan, saring perusahaan & status, urut deadline,
+ *              form dengan field Perusahaan + centang "Tampilkan tugas ini di semua perusahaan".
+ *   PENGELOLA  ?tab=kelola: buat / ubah / batalkan / hapus tugas perusahaannya — superuser dan
+ *              semua karyawan KECUALI jabatan Teknisi (Teknisi membuka ?tab=kelola → 403).
+ */
+import PortalLayout from '../../layouts/PortalLayout.astro';
+import KelolaTugas from '../../components/KelolaTugas.astro';
+import { penggunaPortal, pengelolaTugas, teknisi, superAdminPortal } from '../../lib/portal';
+import { pilihanPerusahaan } from '../../lib/platform';
+import { listDivisiSemua } from '../../lib/divisi';
+import { karyawanSemuaPerusahaan } from '../../lib/karyawan';
+import { tiketAktifSemua } from '../../lib/tiket';
+import { tugasSaya, tugasTersedia, daftarTugas, riwayatTugas, LABEL_PRIORITAS, LABEL_STATUS_TUGAS } from '../../lib/tugas';
+import { tanggalAktivitasTugas } from '../../lib/bonusAktivitas';
+import { formatTanggal } from '../../lib/waktu';
+import { listDivisi } from '../../lib/divisi';
+import { listKaryawan } from '../../lib/karyawan';
+import { tiketAktif } from '../../lib/tiket';
+import { dateLong } from '../../lib/format';
+
+const q = Astro.url.searchParams;
+const sa = superAdminPortal(Astro.request);
+const p = sa ? null : penggunaPortal(Astro.request);
+if (!sa && !p) return Astro.redirect('/login');
+// Mode gabungan hanya untuk super admin platform; pengguna perusahaan yang mengetik URL-nya ditolak.
+if (q.get('tab') === 'semua' && !sa) return new Response('Mode Semua perusahaan hanya untuk super admin platform', { status: 403, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+if (sa && q.get('tab') !== 'semua') return Astro.redirect('/tugas?tab=semua');
+const semuaPt = sa ? pilihanPerusahaan().filter((o) => !o.nonaktif_at) : [];
+const orgSaring = sa ? (semuaPt.find((o) => o.id === q.get('org'))?.id || null) : null;
+const semua = sa ? daftarTugas(orgSaring, { status: q.get('status'), urut: 'deadline' }) : [];
+const pt = sa ? null : pengelolaTugas(p);
+if (q.get('tab') === 'kelola' && teknisi(p)) return new Response('Teknisi tidak boleh membuat atau mengelola tugas tim', { status: 403, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+const tab = sa ? 'semua' : pt && (q.get('tab') === 'kelola' || !p!.k) ? 'kelola' : 'saya';
+const k = p?.k ?? null;
+const saya = k && tab === 'saya' ? tugasSaya(k) : [];
+const tersedia = k && tab === 'saya' ? tugasTersedia(k) : [];
+const status = q.get('status');
+const kelola = tab === 'kelola' ? daftarTugas(pt!.org, { status }) : [];
+const divisi = tab === 'kelola' ? listDivisi(pt!.org) : [];
+const tim = tab === 'kelola' ? listKaryawan(pt!.org) : [];
+const WARNA_PRIO: Record<string, string> = { rendah: '', sedang: 'biru', tinggi: 'merah' };
+const waktu = (iso: string) => formatTanggalJam(iso);
+---
+<PortalLayout title="Penugasan" sub={tab === 'semua' ? 'Tugas seluruh perusahaan' : tab === 'kelola' ? 'Kelola tugas tim' : 'Ambil & jalankan tugas tim'} p={p} sa={sa} aktif={tab === 'semua' ? 'tugas-semua' : tab === 'kelola' ? 'tugas-tim' : 'tugas'} lebar>
+  {p?.k && pt && <nav class="tab"><a href="/tugas" class={tab === 'saya' ? 'aktif' : ''}>Tugas saya</a><a href="/tugas?tab=kelola" class={tab === 'kelola' ? 'aktif' : ''} data-tab-kelola-tugas>Kelola tugas tim</a></nav>}
+  {sa && <nav class="tab"><span class="tab-mati" title="Hanya untuk akun karyawan">Tugas saya</span><span class="tab-mati" title="Hanya untuk pengelola perusahaan">Kelola tugas tim</span><a href="/tugas?tab=semua" class="aktif" data-tab-semua-tugas>Semua perusahaan</a></nav>}
+
+  {tab === 'semua' && <>
+    <form method="get" class="saring" data-saring-semua><input type="hidden" name="tab" value="semua">
+      <select name="org" onchange="this.form.submit()" aria-label="Perusahaan"><option value="">Semua perusahaan</option>{semuaPt.map((o) => <option value={o.id} selected={o.id === orgSaring}>{o.name}</option>)}</select>
+      <select name="status" onchange="this.form.submit()" aria-label="Status"><option value="">Semua status</option>{Object.entries(LABEL_STATUS_TUGAS).map(([v, l]) => <option value={v} selected={v === q.get('status')}>{l}</option>)}</select>
+    </form>
+    <KelolaTugas gabungan={{ perusahaan: semuaPt, pilih: orgSaring }} tampilPerusahaan tugas={semua} divisi={listDivisiSemua()} karyawan={karyawanSemuaPerusahaan()} tiket={tiketAktifSemua()}
+      aksi="/api/tugas/semua" kembali={`/tugas?${new URLSearchParams({ tab: 'semua', ...(orgSaring ? { org: orgSaring } : {}), ...(q.get('status') ? { status: q.get('status')! } : {}) })}`} />
+  </>}
+
+  {tab === 'saya' && k && <>
+    <h2 class="judul-bagian">Tugas saya</h2>
+    {saya.length ? saya.map((t) => (
+      <section class="kartu" id={`tugas-${t.id}`} data-tugas-saya={t.id} data-status={t.status}>
+        <div class="kepala" style="margin-bottom:6px">
+          <div><b style="font-size:15px">{t.judul}</b> <span class={`lencana ${WARNA_PRIO[t.prioritas]}`}>{LABEL_PRIORITAS[t.prioritas]}</span> <span class={`lencana ${t.status === 'selesai' ? 'hijau' : 'biru'}`}>{LABEL_STATUS_TUGAS[t.status]}</span></div>
+          {t.deadline && <span class="muted kecil">Deadline {dateLong(t.deadline)}</span>}
+        </div>
+        {t.tiket_nomor && <p class="kecil" style="margin:0 0 6px">Tiket <a class="link" href={`/tiket/${t.tiket_id}`} data-tiket-tugas>{t.tiket_nomor}</a> · {t.tiket_judul}</p>}
+        {t.deskripsi && <p class="muted kecil" style="margin:0 0 8px;white-space:pre-line">{t.deskripsi}</p>}
+        <div style="display:flex;align-items:center;gap:10px"><div class="batang" style="flex:1"><i style={`width:${t.progres}%`}></i></div><b class="kecil">{t.progres}%</b></div>
+        {t.status === 'dikerjakan' && <form method="post" action="/api/tugas" class="lapor" data-form-pintar data-form-progres>
+          <input type="hidden" name="action" value="progres"><input type="hidden" name="id" value={t.id}>
+          <label class="field">Progres<select name="progres">{[10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map((n) => <option value={n} selected={n === Math.min(100, Math.max(10, Math.ceil((t.progres + 10) / 10) * 10))}>{n}%{n === 100 ? ' — selesai' : ''}</option>)}</select></label>
+          <label class="field" style="flex:1">Catatan<input name="catatan" maxlength="500" placeholder="mis. sedang dicek, tinggal konfigurasi"></label>
+          <button class="tombol">Update</button>
+        </form>}
+        {riwayatTugas(t.id).length > 0 && <div class="riwayat">
+          <div class="muted kecil" style="font-weight:var(--weight-semibold);letter-spacing:.6px;text-transform:uppercase;font-size:10px">Riwayat update</div>
+          <ul>{riwayatTugas(t.id).map((u) => <li><b>{u.progres}%</b> <span class="muted">{waktu(u.created_at)}</span>{u.catatan && ` · ${u.catatan}`}</li>)}</ul>
+        </div>}
+        {tanggalAktivitasTugas(t.id).length > 0 && <div class="riwayat" data-tanggal-aktivitas>
+          <div class="muted kecil" style="font-weight:var(--weight-semibold);letter-spacing:.6px;text-transform:uppercase;font-size:10px">Tanggal aktivitas ({tanggalAktivitasTugas(t.id).length} hari)</div>
+          <ul>{tanggalAktivitasTugas(t.id).map((a) => <li><b>{formatTanggal(a.tanggal)}</b> <span class="muted">{a.jenis === 'ambil' ? 'diambil' : 'lanjutan'}</span>{a.catatan && ` · ${a.catatan}`}</li>)}</ul>
+        </div>}
+        {t.status === 'dikerjakan' && <form method="post" action="/api/tugas" style="margin:8px 0 0;text-align:right"><input type="hidden" name="action" value="lepas"><input type="hidden" name="id" value={t.id}><button class="tombol kedua kecil" onclick="return confirm('Lepas tugas ini? Tugas kembali tersedia untuk orang lain dan progresnya mulai dari 0.')">Lepas tugas</button></form>}
+      </section>
+    )) : <section class="kartu"><p class="muted kecil" style="margin:0">Belum ada tugas yang Anda kerjakan.</p></section>}
+
+    <h2 class="judul-bagian" id="tersedia">Tugas tersedia</h2>
+    <section class="kartu" data-tugas-tersedia>
+      {tersedia.length ? <ul class="daftar">{tersedia.map((t) => (
+        <li data-tugas={t.id}>
+          <div><b>{t.judul}</b> <span class={`lencana ${WARNA_PRIO[t.prioritas]}`}>{LABEL_PRIORITAS[t.prioritas]}</span>
+            <div class="muted kecil">{t.divisi_nama ? `Divisi ${t.divisi_nama}` : 'Semua divisi'}{t.deadline ? ` · deadline ${dateLong(t.deadline)}` : ''}{t.lintas ? ` · Lintas perusahaan (${t.nama_perusahaan})` : ''}</div>
+            {t.deskripsi && <div class="muted kecil" style="white-space:pre-line">{t.deskripsi}</div>}
+          </div>
+          <form method="post" action="/api/tugas" style="margin:0"><input type="hidden" name="action" value="ambil"><input type="hidden" name="id" value={t.id}><button class="tombol kecil">Ambil</button></form>
+        </li>
+      ))}</ul> : <p class="muted kecil" style="margin:0"><i>Tidak ada tugas tersedia untuk divisimu.</i></p>}
+    </section>
+  </>}
+
+  {tab === 'kelola' && <>
+    <form method="get" class="saring"><input type="hidden" name="tab" value="kelola">
+      <select name="status" onchange="this.form.submit()"><option value="">Semua status</option>{Object.entries(LABEL_STATUS_TUGAS).map(([v, l]) => <option value={v} selected={v === status}>{l}</option>)}</select>
+    </form>
+    <KelolaTugas tiket={tiketAktif(pt!.org)} tautanTiket="/tiket/" tugas={kelola} divisi={divisi} karyawan={tim} aksi="/api/tugas/kelola" kembali={`/tugas?tab=kelola${status ? `&status=${status}` : ''}`} />
+  </>}
+</PortalLayout>
+<style>
+  .tab-mati{padding:8px 14px;color:var(--muted);opacity:.55;cursor:not-allowed;font-weight:var(--weight-medium);font-size:13px}
+  .judul-bagian{font-size:var(--text-md);font-weight:var(--weight-semibold);margin:6px 0 10px}
+  .lapor{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-top:12px}
+  .lapor .field select{min-width:150px}
+  .riwayat{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+  .riwayat ul{margin:6px 0 0;padding-left:16px;display:grid;gap:4px;font-size:12px;color:var(--ink-2)}
+</style>

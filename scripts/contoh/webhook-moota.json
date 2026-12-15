@@ -1,0 +1,22 @@
+[
+  {
+    "mutation_id": "contoh-mutasi-0001",
+    "bank_id": "contoh-bank-01",
+    "account_number": "0001112222",
+    "type": "CR",
+    "amount": 2000123,
+    "description": "TRF DARI PT NUSANTARA DEMO (CONTOH)",
+    "balance": 27000123,
+    "date": "2026-12-01 10:15:00"
+  },
+  {
+    "mutation_id": "contoh-mutasi-0002",
+    "bank_id": "contoh-bank-01",
+    "account_number": "0001112222",
+    "type": "DB",
+    "amount": 6500,
+    "description": "BIAYA ADMIN (CONTOH)",
+    "balance": 26993623,
+    "date": "2026-12-01 23:59:00"
+  }
+]

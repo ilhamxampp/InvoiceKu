@@ -1,0 +1,36 @@
+---
+import DokumenKaryawan from '../../components/DokumenKaryawan.astro';
+import AppLayout from '../../layouts/AppLayout.astro';
+import FormKaryawan from '../../components/FormKaryawan.astro';
+import { currentUser } from '../../lib/auth';
+import { boleh } from '../../lib/akses';
+import { getKaryawan, peranKaryawanYangBisaDiberi, bolehUbahGaji } from '../../lib/karyawan';
+import { listDivisi } from '../../lib/divisi';
+import { dateTimeId } from '../../lib/format';
+import { jalurKembali } from '../../lib/http';
+
+const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
+if (!boleh(user, 'karyawan.kelola')) return Astro.redirect('/?error=' + encodeURIComponent('Anda tidak punya hak mengelola karyawan'));
+const k = getKaryawan(String(Astro.params.id), user.organization_id);
+if (!k) return new Response('Karyawan tidak ditemukan', { status: 404 });
+---
+<AppLayout title={k.nama_lengkap} user={user} current="karyawan">
+  <div class="heading">
+    <div><h1>{k.nama_lengkap} {k.nonaktif_at && <span class="badge cancelled" style="vertical-align:middle">Nonaktif</span>}</h1><p>{k.jabatan || 'Karyawan'} · {k.email}</p></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <a class="secondary" href={`/karyawan/${k.id}/absensi`}>Absensi</a>
+      {!k.nonaktif_at && <form method="post" action={`/api/karyawan/${k.id}`} style="margin:0"><input type="hidden" name="action" value="kirim-login"><button class="secondary" data-kirim-login data-nama={k.nama_lengkap} onclick="return confirm('Kirim ulang info login ke WhatsApp ' + this.dataset.nama + '? Kata sandi BARU dibuat otomatis; kata sandi lama tidak berlaku lagi (juga untuk invoiceku.test bila ia punya akses).')">Kirim ulang login WA</button></form>}
+      <form method="post" action={`/api/karyawan/${k.id}`} style="margin:0">
+        {k.nonaktif_at
+          ? <button class="primary" name="action" value="aktifkan">Aktifkan kembali</button>
+          : <button class="danger" name="action" value="nonaktifkan" data-nonaktifkan-karyawan onclick={`return confirm('Nonaktifkan ${k.nama_lengkap}? Ia tidak bisa masuk staff/absen, dan akses invoiceku.test-nya dicabut.')`}>Nonaktifkan</button>}
+      </form>
+    </div>
+  </div>
+  {k.nonaktif_at && <div class="flash error">Dinonaktifkan {dateTimeId(k.nonaktif_at)}. Data dan riwayat absensinya tetap tersimpan.</div>}
+  <FormKaryawan kunciGaji={!bolehUbahGaji(user)} k={k} action={`/api/karyawan/${k.id}`} peranBisa={peranKaryawanYangBisaDiberi(user)} batal="/karyawan" cekEmail="/api/karyawan/cek-email" divisi={listDivisi(user.organization_id)}><input type="hidden" name="kembali" value={jalurKembali(Astro.url.searchParams.get('kembali'), '/karyawan', '/karyawan')}></FormKaryawan>
+  <section class="card" style="padding:20px;margin-top:18px" data-dokumen-identitas>
+    <div class="card-title" style="margin-bottom:12px">Dokumen identitas</div>
+    <DokumenKaryawan k={k as any} src={`/api/karyawan/${k.id}/dokumen`} />
+  </section>
+</AppLayout>

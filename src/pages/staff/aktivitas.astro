@@ -1,0 +1,93 @@
+---
+/**
+ * Aktivitas harian (karyawan): ringkasan bulan berjalan (hari beraktivitas & bonus), entri
+ * otomatis dari tugas (penanda "dari tugas" / "lanjutan", catatan bisa ditambah, judul tetap),
+ * dan isian teks harian (kosongkan untuk menghapus). Tanggal dipilih (31 hari terakhir).
+ */
+import PortalLayout from '../../layouts/PortalLayout.astro';
+import { penggunaPortal } from '../../lib/portal';
+import { hariIniDi, zonaKaryawan, tanggalPanjang } from '../../lib/karyawan';
+import { aktivitasHari, aktivitasSaya, geserHari } from '../../lib/staff';
+import { entriTugasHari, entriTugasSejak, ringkasanAktivitasBulan, bonusHarianPerusahaan } from '../../lib/bonusAktivitas';
+import { money } from '../../lib/format';
+
+const p = penggunaPortal(Astro.request);
+if (!p) return Astro.redirect('/login');
+if (!p.k) return Astro.redirect('/?error=' + encodeURIComponent('Aktivitas harian untuk akun karyawan'));
+const hariIni = hariIniDi(zonaKaryawan(p.k));
+const minta = Astro.url.searchParams.get('tanggal') || '';
+const tanggal = /^\d{4}-\d{2}-\d{2}$/.test(minta) && minta <= hariIni && minta >= geserHari(hariIni, -31) ? minta : hariIni;
+const ada = aktivitasHari(p.k.id, tanggal);
+const entri = entriTugasHari(p.k.id, tanggal);
+const ringkas = ringkasanAktivitasBulan(p.k.id, hariIni.slice(0, 7));
+const perHari = bonusHarianPerusahaan(p.k.organization_id);
+// Riwayat 31 hari: teks harian + entri tugas, dikelompokkan per tanggal.
+const dari = geserHari(hariIni, -31);
+const teksPerTanggal = new Map(aktivitasSaya(p.k.id, 31).map((a) => [a.tanggal, a.isi]));
+const tugasPerTanggal = new Map<string, ReturnType<typeof entriTugasSejak>>();
+for (const e of entriTugasSejak(p.k.id, dari)) tugasPerTanggal.set(e.tanggal, [...(tugasPerTanggal.get(e.tanggal) ?? []), e]);
+const tanggalRiwayat = [...new Set([...teksPerTanggal.keys(), ...tugasPerTanggal.keys()])].sort().reverse();
+const kembali = `/aktivitas?tanggal=${tanggal}`;
+const LABEL_ENTRI: Record<string, string> = { ambil: 'dari tugas', lanjutan: 'dari tugas · lanjutan' };
+---
+<PortalLayout title="Aktivitas" p={p} aktif="aktivitas">
+  <h1>Aktivitas harian</h1>
+  <p class="sub">Tugas yang Anda ambil tercatat otomatis. Tambahkan catatan atau tulis aktivitas lain (31 hari terakhir).</p>
+
+  <section class="ringkas-dua" data-ringkasan-aktivitas>
+    <div class="kartu mini"><span class="muted kecil">Hari beraktivitas bulan ini</span><b class="angka-besar" data-hari-aktivitas>{ringkas.hariAktivitas}</b><span class="muted kecil">{ringkas.hariBonus} hari memenuhi syarat bonus</span></div>
+    <div class="kartu mini"><span class="muted kecil">Bonus aktivitas bulan ini</span><b class="angka-besar" data-total-bonus>{money(ringkas.total)}</b><span class="muted kecil">{perHari ? `${money(perHari)}/hari · absen masuk + minimal satu aktivitas` : 'Belum ada bonus dari perusahaan'} · di luar gaji</span></div>
+  </section>
+
+  <section class="kartu" data-entri-tugas>
+    <div class="kepala-baris"><h2>Dari tugas · {tanggalPanjang(tanggal)}</h2><a class="link" href="/tugas">Penugasan →</a></div>
+    {entri.length ? <ul class="daftar">{entri.map((e) => (
+      <li data-entri={e.id}>
+        <div class="entri-isi">
+          <b>{e.judul || 'Tugas dihapus'}</b> <span class="penanda" data-penanda-tugas>{LABEL_ENTRI[e.jenis]}</span>
+          <div class="muted kecil">{e.tiket_nomor && <>Tiket {e.tiket_nomor} · </>}<a class="link" href={`/tugas#tugas-${e.tugas_id}`}>Buka tugas</a></div>
+          <form method="post" action="/api/aktivitas" class="catatan-entri" data-form-pintar>
+            <input type="hidden" name="action" value="catatan-tugas"><input type="hidden" name="id" value={e.id}><input type="hidden" name="kembali" value={kembali}>
+            <input name="catatan" maxlength="1000" value={e.catatan || ''} placeholder="Tambah catatan (opsional)" aria-label="Catatan">
+            <button class="tombol kedua kecil">Simpan</button>
+          </form>
+        </div>
+        <form method="post" action="/api/aktivitas" style="margin:0"><input type="hidden" name="action" value="hapus-tugas"><input type="hidden" name="id" value={e.id}><input type="hidden" name="kembali" value={kembali}>
+          <button class="tombol-teks" onclick="return confirm('Hapus entri aktivitas ini?')">Hapus</button></form>
+      </li>
+    ))}</ul> : <p class="muted kecil" style="margin:0">Belum ada tugas tercatat pada tanggal ini. Ambil tugas di Penugasan — tugas yang masih dikerjakan tercatat lagi setiap Anda absen masuk.</p>}
+  </section>
+
+  <form class="kartu" method="post" action="/api/aktivitas" data-form-pintar data-form-aktivitas>
+    <label class="field">Tanggal<input type="date" name="tanggal" value={tanggal} max={hariIni} min={geserHari(hariIni, -31)} required onchange="location.href='/aktivitas?tanggal='+this.value"></label>
+    <input type="hidden" name="kembali" value={kembali}>
+    <label class="field" style="margin-top:12px">Aktivitas lain {tanggalPanjang(tanggal)}<textarea name="isi" maxlength="3000" placeholder="Tulis pekerjaan yang dilakukan">{ada?.isi || ''}</textarea>
+      {ada && <small class="muted">Kosongkan lalu simpan untuk menghapus aktivitas ini.</small>}</label>
+    <div class="aksi"><a class="tombol kedua" href="/absen">Kembali</a><button class="tombol">{ada ? 'Simpan perubahan' : 'Simpan aktivitas'}</button></div>
+  </form>
+
+  <section class="kartu">
+    <h2>Riwayat aktivitas</h2>
+    {tanggalRiwayat.length ? <ul class="daftar">{tanggalRiwayat.map((t) => (
+      <li><div><b>{tanggalPanjang(t)}</b>
+        {(tugasPerTanggal.get(t) ?? []).map((e) => <div class="kecil riwayat-tugas">☑ {e.judul || 'Tugas dihapus'} <span class="penanda">{LABEL_ENTRI[e.jenis]}</span>{e.catatan && <span class="muted"> — {e.catatan}</span>}</div>)}
+        {teksPerTanggal.get(t) && <p class="isi-teks">{teksPerTanggal.get(t)}</p>}
+      </div><a class="link" href={`/aktivitas?tanggal=${t}`}>Ubah</a></li>
+    ))}</ul> : <p class="muted kecil" style="margin:0">Belum ada aktivitas.</p>}
+  </section>
+</PortalLayout>
+<style>
+  .kartu textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface);color:var(--ink);min-height:120px}
+  .daftar{list-style:none;margin:0;padding:0}.daftar li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}.daftar li:first-child{border-top:0}
+  .isi-teks{margin:4px 0 0;white-space:pre-line;line-height:1.5;color:var(--ink-2)}
+  .ringkas-dua{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .ringkas-dua .mini{display:grid;gap:4px}.angka-besar{font-size:var(--text-xl);font-weight:var(--weight-semibold);color:var(--ink)}
+  .kepala-baris{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}.kepala-baris h2{margin:0}
+  .penanda{display:inline-block;font-size:10.5px;font-weight:var(--weight-semibold);padding:1px 8px;border-radius:99px;background:var(--brand-soft);color:var(--brand)}
+  .entri-isi{display:grid;gap:4px;flex:1;min-width:0}
+  .catatan-entri{display:flex;gap:6px;margin:4px 0 0}
+  .catatan-entri input{flex:1;min-width:0;min-height:34px;border:1px solid var(--line);border-radius:9px;padding:0 10px;background:var(--surface);color:var(--ink)}
+  .tombol-teks{border:0;background:none;padding:0;cursor:pointer;font:inherit;color:var(--red)}
+  .riwayat-tugas{margin-top:3px;color:var(--ink-2)}
+  @media(max-width:640px){.ringkas-dua{grid-template-columns:1fr}}
+</style>

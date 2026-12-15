@@ -1,11 +1,11 @@
 ---
 import AppLayout from '../../layouts/AppLayout.astro';
 import { currentUser } from '../../lib/auth';
-import { getUserById, getOrganization, akunBerSandiBawaan, listAudit } from '../../lib/db';
+import { getUserById, listUserOrganizations, akunBerSandiBawaan, listAudit } from '../../lib/db';
 import { dateTimeId } from '../../lib/format';
 const sesi = currentUser(Astro.request); if (!sesi) return Astro.redirect('/login');
 const user = getUserById(sesi.id);
-const perusahaan = getOrganization(sesi.organization_id);
+const bisnis = listUserOrganizations(sesi.id);
 // Peringatan hanya relevan bila menyangkut akun yang sedang dibuka, bukan akun orang lain.
 const pakaiSandiBawaan = akunBerSandiBawaan().includes(user.email);
 const riwayat = listAudit(sesi.organization_id, 'user', sesi.id, 8);
@@ -63,9 +63,12 @@ import TabHalaman from '../../components/TabHalaman.astro';
     <section class="card">
       <div class="card-head"><div class="card-title">Akses Anda</div></div>
       <div class="panel-body">
-        <div class="row-line"><span>Peran</span><b>{PERAN[sesi.role] || sesi.role}</b></div>
+        <div class="row-line"><span>Peran</span><b>{PERAN[sesi.role] || sesi.role}{sesi.is_master_utama ? ' · Master utama' : ''}</b></div>
         <div class="row-line"><span>Bergabung</span><b>{dateTimeId(user.created_at)}</b></div>
-        <div class="row-line"><span>Perusahaan</span><b>{perusahaan?.name}</b></div>
+        <div class="row-line"><span>Bisnis</span><b>{bisnis.length} bisnis</b></div>
+        {bisnis.map((o: any) => (
+          <div class="row-line"><span>·</span><b>{o.name}</b></div>
+        ))}
         
       </div>
     </section>

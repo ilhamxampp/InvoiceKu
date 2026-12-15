@@ -1,0 +1,41 @@
+---
+/**
+ * Label lokasi satu absen, sama di semua daftar (karyawan, superuser, /admin, invoiceku.test):
+ *   di radius kantor   → nama kantor (mis. "Kantor Jogja")
+ *   di luar semua      → "Lapangan" + tautan peta https://www.google.com/maps?q=LAT,LONG
+ *   belum ada kantor   → "Kantor belum diatur" + tautan peta bila titiknya ada
+ *   data lama tanpa GPS → "—"
+ *   absen tanpa lokasi yang disetujui admin → "Tanpa lokasi"
+ * Penanda tambahan "akurasi rendah ±N m" bila akurasi GPS saat absen lebih besar dari radius kantor.
+ * Tanpa layanan peta / reverse geocoding: hanya koordinat yang tersimpan saat absen.
+ */
+import { labelLokasiAbsen, petaTitik } from '../lib/staff';
+interface Props {
+  lokasi?: string | null; kantor?: string | null; lat?: number | null; lng?: number | null; kecil?: boolean;
+  akurasiRendah?: number | boolean | null; akurasi?: number | null; sumber?: string | null;
+}
+const { lokasi, kantor, lat, lng, kecil = false, akurasiRendah, akurasi, sumber } = Astro.props;
+const label = labelLokasiAbsen(lokasi, kantor);
+const peta = petaTitik(lat, lng);
+const lapangan = lokasi === 'lapangan' || lokasi === 'rumah';
+---
+{label ? (
+  <span class={`lokasi-absen ${lapangan ? 'lapangan' : 'kantor'}${kecil ? ' kecil' : ''}`} data-lokasi={lapangan ? 'lapangan' : 'kantor'}>
+    <span class="lokasi-label">{label}</span>{lapangan && peta && <> · <a href={peta} target="_blank" rel="noopener" data-peta-absen>peta</a></>}
+  </span>
+) : peta ? (
+  <span class="lokasi-absen kosong" data-tanpa-kantor>Kantor belum diatur · <a href={peta} target="_blank" rel="noopener" data-peta-absen>peta</a></span>
+) : sumber === 'tanpa_lokasi' ? <span class="lokasi-absen kosong" data-tanpa-lokasi>Tanpa lokasi · disetujui admin</span>
+  : <span class="lokasi-absen kosong">—</span>}
+{akurasiRendah ? <span class={`akurasi-rendah${kecil ? ' kecil' : ''}`} data-akurasi-rendah title="Akurasi GPS lebih besar dari radius kantor — periksa">⚠ akurasi rendah{akurasi != null ? ` ±${Math.round(akurasi)} m` : ''}</span> : null}
+
+<style>
+  .lokasi-absen{display:inline-flex;align-items:center;gap:3px;flex-wrap:wrap;font-size:12px;font-weight:var(--weight-medium)}
+  .lokasi-absen .lokasi-label{display:inline-block;padding:2px 8px;border-radius:99px;background:var(--green-soft);color:var(--green);font-weight:var(--weight-semibold);font-size:11px}
+  .lokasi-absen.lapangan .lokasi-label{background:var(--orange-soft);color:var(--orange)}
+  .lokasi-absen.kosong{color:var(--muted);font-weight:600}
+  .lokasi-absen a{color:var(--brand);font-weight:var(--weight-semibold)}
+  .lokasi-absen.kecil{font-size:11px}
+  .akurasi-rendah{display:inline-block;margin-left:4px;padding:2px 8px;border-radius:99px;background:var(--red-soft);color:var(--red);font-size:11px;font-weight:var(--weight-semibold);white-space:nowrap}
+  .akurasi-rendah.kecil{font-size:10px;padding:1px 6px}
+</style>

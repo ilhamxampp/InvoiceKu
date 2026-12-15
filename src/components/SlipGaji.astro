@@ -1,0 +1,57 @@
+---
+/**
+ * Isi slip gaji satu karyawan satu periode (dicetak lewat CetakLayout). Barisnya persis rumus:
+ *   Gaji pokok + Tunjangan (+ Bonus + Lembur) = Total gaji
+ *   Total gaji − Potongan − Cicilan pinjaman  = Gaji diterima
+ * Bonus kehadiran dicetak terpisah sebagai "di luar gaji" — tidak dijumlahkan.
+ */
+import { BONUS_LEMBUR_AKTIF, type BarisGaji } from '../lib/gajiBulanan';
+import BandingGaji from './BandingGaji.astro';
+import { namaBulan } from '../lib/periode';
+import { money, dateId } from '../lib/format';
+import { LABEL_ZONA, zonaSah } from '../lib/waktu';
+interface Props { g: BarisGaji & { nama_perusahaan: string; zona: string | null } }
+const { g } = Astro.props;
+const zona = zonaSah(g.zona);
+const tambah: [string, number][] = [['Gaji pokok', g.gaji], ['Tunjangan', g.tunjangan],
+  ...(BONUS_LEMBUR_AKTIF && g.bonus ? [['Bonus', g.bonus] as [string, number]] : []), ...(BONUS_LEMBUR_AKTIF && g.lembur ? [['Lembur', g.lembur] as [string, number]] : [])];
+const kurang: [string, number][] = [['Potongan', g.potongan], ['Cicilan pinjaman', g.cicilan]];
+---
+<article class="slip" data-slip-gaji={g.id}>
+  <header>
+    <div><b class="perusahaan">{g.nama_perusahaan}</b><div class="samar">Slip gaji</div></div>
+    <div class="periode"><b>{namaBulan(g.bulan)}</b><div class="samar">{g.status === 'dibayar' ? `Dibayar ${dateId(g.dibayar_at, zona)} (${LABEL_ZONA[zona]})` : 'Belum dibayar'}</div></div>
+  </header>
+  <dl class="identitas">
+    <div><dt>Nama</dt><dd>{g.nama}</dd></div>
+    <div><dt>Jabatan</dt><dd>{g.jabatan || '—'}</dd></div>
+    <div><dt>Rekening</dt><dd>{g.bank_nomor ? `${g.bank_nama || ''} ${g.bank_nomor}` : '—'}</dd></div>
+  </dl>
+  <table class="rincian">
+    <tbody>
+      {tambah.map(([l, n]) => <tr data-slip-baris={l}><td>{l}</td><td class="angka">{money(n)}</td></tr>)}
+      <tr class="sub" data-slip-baris="Total gaji"><td>Total gaji</td><td class="angka">{money(g.total)}</td></tr>
+      <tr class="banding-baris" data-slip-banding><td class="samar">Gaji pokok + tunjangan dibanding bulan sebelumnya</td><td class="angka"><BandingGaji kini={g.pokok_tunjangan} lalu={g.pokok_tunjangan_lalu} bulan={g.bulan} /></td></tr>
+      {kurang.map(([l, n]) => <tr data-slip-baris={l}><td>{l}</td><td class="angka">{n ? `− ${money(n)}` : money(0)}</td></tr>)}
+      <tr class="akhir" data-slip-baris="Gaji diterima"><td>Gaji diterima</td><td class="angka">{money(g.diterima)}</td></tr>
+    </tbody>
+  </table>
+  <table class="rincian luar">
+    <tbody><tr data-slip-baris="Bonus kehadiran"><td>Bonus kehadiran (di luar gaji)<div class="samar">{g.hari_hadir} hari hadir — tidak termasuk Total gaji maupun Gaji diterima</div></td><td class="angka">{money(g.bonus_kehadiran)}</td></tr>
+      <tr data-slip-baris="Bonus aktivitas"><td>Bonus aktivitas (di luar gaji)<div class="samar">{g.hari_bonus_aktivitas} hari absen + aktivitas — tidak termasuk Total gaji maupun Gaji diterima</div></td><td class="angka">{money(g.bonus_aktivitas)}</td></tr></tbody>
+  </table>
+</article>
+<style>
+  .slip{display:grid;gap:16px}
+  header{display:flex;justify-content:space-between;gap:16px;border-bottom:2px solid var(--ink);padding-bottom:10px}
+  .perusahaan{font-size:16px}.periode{text-align:right}
+  .samar{color:var(--samar);font-size:11px}
+  .identitas{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0}
+  .identitas dt{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--samar)}.identitas dd{margin:2px 0 0;font-weight:600}
+  .rincian{width:100%;border-collapse:collapse}
+  .rincian td{padding:7px 4px;border-bottom:1px solid var(--garis-tipis)}
+  .rincian .angka{text-align:right;white-space:nowrap}
+  .rincian .sub td{font-weight:700;border-top:1px solid var(--garis)}
+  .rincian .akhir td{font-weight:800;font-size:14px;border-top:2px solid var(--ink);border-bottom:2px solid var(--ink)}
+  .rincian.luar td{background:#f4f6f9;border:1px dashed var(--garis)}
+</style>

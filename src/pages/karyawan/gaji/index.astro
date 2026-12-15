@@ -1,0 +1,116 @@
+---
+/**
+ * Gaji bulanan di invoiceku.test — hanya perusahaan yang sedang aktif (organization_id sesi).
+ *   Super admin perusahaan & Pemilik  rincian nominal + ubah status bayar
+ *   Admin                             status bayar saja (nominal tidak dirender) + ubah status bayar
+ * Status bisa dua arah (Belum ⇄ Sudah dibayar) dan setiap perubahan dicatat (gaji_status_log);
+ * pengubah & waktu terakhir tampil di baris. Hak dicek lagi di server (/api/gaji/status, 403).
+ * Nilai gaji tidak diubah di sini. Rumus sama dengan slip (lib/gajiBulanan.ts).
+ */
+import AppLayout from '../../../layouts/AppLayout.astro';
+import TabKaryawan from '../../../components/TabKaryawan.astro';
+import BandingGaji from '../../../components/BandingGaji.astro';
+import { currentUser } from '../../../lib/auth';
+import { boleh } from '../../../lib/akses';
+import { daftarGaji, bulanSah, bulanSekarang, BONUS_LEMBUR_AKTIF } from '../../../lib/gajiBulanan';
+import { pastikanGajiPeriode } from '../../../lib/gajiOtomatis';
+import InfoGajiOtomatis from '../../../components/InfoGajiOtomatis.astro';
+import { namaBulan } from '../../../lib/periode';
+import { money } from '../../../lib/format';
+import { zonaPerusahaan } from '../../../lib/karyawan';
+import { LABEL_ZONA, formatTanggalJam } from '../../../lib/waktu';
+import { db } from '../../../lib/sqlite';
+
+const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
+const lihatNominal = boleh(user, 'karyawan.kelola');
+const bisaUbah = boleh(user, 'gaji.status');
+if (!lihatNominal && !bisaUbah) return Astro.redirect('/?error=' + encodeURIComponent('Anda tidak punya hak melihat data gaji'));
+const org = user.organization_id;
+const zona = zonaPerusahaan(org);
+// Jaring pengaman: periode berjalan belum dibuat (penjadwal terlewat) → dibuat sekarang, idempoten.
+pastikanGajiPeriode(org);
+const bulan = bulanSah(Astro.url.searchParams.get('bulan'), zona);
+const daftar = daftarGaji(org, bulan);
+const tersedia = db.prepare('SELECT DISTINCT bulan FROM gaji_bulanan WHERE organization_id=? ORDER BY bulan DESC LIMIT 36').pluck().all(org) as string[];
+const pilihan = [...new Set([bulanSekarang(zona), ...tersedia, bulan])].sort().reverse();
+const jumlah = (f: (g: (typeof daftar)[number]) => number) => daftar.reduce((n, g) => n + f(g), 0);
+const belum = daftar.filter((g) => g.status !== 'dibayar').length;
+const kembali = `/karyawan/gaji?bulan=${bulan}`;
+const waktu = (v: string | null) => (v ? formatTanggalJam(v, zona, true) : '');
+const kolom = lihatNominal ? (BONUS_LEMBUR_AKTIF ? 12 : 11) : 4;
+---
+<AppLayout title="Gaji bulanan" user={user} current="karyawan">
+  <div class="heading">
+    <div><h1>Gaji bulanan</h1><p>{namaBulan(bulan)} · {bisaUbah ? 'tandai status bayar per karyawan' : 'hanya bisa dilihat'}{lihatNominal ? ' — nilai gaji tidak diubah di sini' : ''}</p></div>
+    <form method="get" style="margin:0"><select name="bulan" onchange="this.form.submit()" aria-label="Bulan" data-pilih-bulan>{pilihan.map((b) => <option value={b} selected={b === bulan}>{namaBulan(b)}</option>)}</select></form>
+  </div>
+  {lihatNominal && <TabKaryawan aktif="gaji" />}
+  <InfoGajiOtomatis org={org} bulan={bulan} adaData={daftar.length > 0} />
+  <div class="ringkas" data-ringkas-gaji-invoiceku>
+    {lihatNominal ? <>
+      <article><span>Total gaji</span><b>{money(jumlah((g) => g.total))}</b></article>
+      <article><span>Total diterima</span><b>{money(jumlah((g) => g.diterima))}</b></article>
+      <article><span>Bonus kehadiran (di luar gaji)</span><b>{money(jumlah((g) => g.bonus_kehadiran))}</b></article>
+      <article><span>Bonus aktivitas (di luar gaji)</span><b>{money(jumlah((g) => g.bonus_aktivitas))}</b></article>
+    </> : <>
+      <article><span>Karyawan</span><b>{daftar.length}</b></article>
+      <article><span>Sudah dibayar</span><b style="color:var(--green)">{daftar.length - belum}</b></article>
+      <article><span>Belum dibayar</span><b style="color:var(--red)">{belum}</b></article>
+    </>}
+  </div>
+  {bisaUbah && belum > 0 && (
+    <form method="post" action="/api/gaji/status" class="aksi-massal" data-tandai-semua>
+      <input type="hidden" name="action" value="semua"><input type="hidden" name="bulan" value={bulan}><input type="hidden" name="kembali" value={kembali}>
+      <button class="secondary" data-jumlah={belum} data-periode={namaBulan(bulan)}
+        onclick="return confirm('Tandai ' + this.dataset.jumlah + ' gaji yang belum dibayar pada ' + this.dataset.periode + ' sebagai SUDAH DIBAYAR?')">✓ Tandai semua dibayar ({belum})</button>
+    </form>
+  )}
+  <div class="card" style="margin-top:4px">
+    <div class="table-wrap"><table class="table" style={lihatNominal ? 'min-width:1100px' : 'min-width:0'} data-gaji-lihat>
+      <thead><tr><th class="no">No</th><th>Nama</th>
+        {lihatNominal && <><th class="angka">Gaji pokok</th><th class="angka">Tunjangan</th>{BONUS_LEMBUR_AKTIF && <th class="angka">Bonus + lembur</th>}<th class="angka">Total gaji</th><th class="angka">Potongan</th><th class="angka">Diterima</th><th class="angka">Bonus kehadiran (di luar gaji)</th><th class="angka luar">Bonus aktivitas (di luar gaji)</th></>}
+        <th>Status</th>{lihatNominal ? <th></th> : <th class="sembunyi"></th>}</tr></thead>
+      <tbody>{daftar.length ? daftar.map((g, i) => (
+        <tr data-gaji={g.id} data-status={g.status}>
+          <td class="no">{i + 1}</td>
+          <td><b>{g.nama}</b>{g.jabatan && <div class="muted kecil">{g.jabatan}</div>}</td>
+          {lihatNominal && <>
+            <td class="angka">{money(g.gaji)}</td>
+            <td class="angka">{money(g.tunjangan)}</td>
+            {BONUS_LEMBUR_AKTIF && <td class="angka">{money(g.bonus + g.lembur)}</td>}
+            <td class="angka"><b>{money(g.total)}</b><div><BandingGaji kini={g.pokok_tunjangan} lalu={g.pokok_tunjangan_lalu} bulan={g.bulan} ringkas /></div></td>
+            <td class="angka">{g.potongan + g.cicilan ? `− ${money(g.potongan + g.cicilan)}` : '—'}{g.cicilan > 0 && <div class="muted kecil">termasuk cicilan {money(g.cicilan)}</div>}</td>
+            <td class="angka"><b>{money(g.diterima)}</b></td>
+            <td class="angka luar">{money(g.bonus_kehadiran)}<div class="muted kecil">{g.hari_hadir} hari hadir</div></td>
+            <td class="angka luar" data-bonus-aktivitas>{money(g.bonus_aktivitas)}<div class="muted kecil">{g.hari_bonus_aktivitas} hari</div></td>
+          </>}
+          <td>{g.status === 'dibayar' ? <span class="badge paid">Sudah dibayar</span> : <span class="badge draft">Belum dibayar</span>}
+            {g.status_at ? <div class="muted kecil" data-status-terakhir>Diubah {g.status_oleh || '—'} · {waktu(g.status_at)}</div>
+              : g.status === 'dibayar' && g.dibayar_at ? <div class="muted kecil">{waktu(g.dibayar_at)}</div> : null}
+          {bisaUbah && (
+            <form method="post" action="/api/gaji/status" class="ubah-status" data-ubah-status-gaji>
+              <input type="hidden" name="action" value="ubah"><input type="hidden" name="id" value={g.id}><input type="hidden" name="kembali" value={kembali}>
+              {g.status === 'dibayar'
+                ? <button class="secondary kecil-btn" name="status" value="belum" data-nama={g.nama} onclick="return confirm('Kembalikan gaji ' + this.dataset.nama + ' menjadi BELUM DIBAYAR?')">↺ Belum dibayar</button>
+                : <button class="primary kecil-btn" name="status" value="dibayar">✓ Tandai dibayar</button>}
+            </form>
+          )}</td>
+          {lihatNominal ? <td style="text-align:right"><a class="link" href={`/karyawan/gaji/${g.id}/slip`} target="_blank" rel="noopener" data-slip-gaji>Slip</a></td> : <td class="sembunyi"></td>}
+        </tr>
+      )) : <tr><td colspan={kolom} class="empty">Belum ada data gaji untuk {namaBulan(bulan)}.</td></tr>}</tbody>
+    </table></div>
+  </div>
+  {lihatNominal && <p class="muted" style="font-size:12px;margin-top:12px"><b>Total gaji</b> = gaji pokok + tunjangan{BONUS_LEMBUR_AKTIF && ' + bonus + lembur'}. <b>Gaji diterima</b> = total gaji − potongan (termasuk cicilan pinjaman). Bonus kehadiran dicatat terpisah, di luar gaji.</p>}
+  <p class="muted" style="font-size:12px;margin-top:6px">Waktu dalam {LABEL_ZONA[zona]}.</p>
+</AppLayout>
+<style>
+  .ringkas{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:4px 0 14px}
+  .ringkas article{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;gap:3px}
+  .ringkas span{font-size:12px;color:var(--muted);font-weight:var(--weight-medium)}.ringkas b{font-size:18px;color:var(--ink)}
+  .luar{background:var(--surface-2)}
+  .aksi-massal{display:flex;justify-content:flex-end;margin:0 0 12px}
+  .ubah-status{margin:6px 0 0}
+  .kecil-btn{min-height:34px;padding:0 12px;font-size:12.5px;white-space:nowrap}
+  .sembunyi{display:none}
+  @media(max-width:640px){.ringkas{grid-template-columns:1fr}.aksi-massal button{width:100%}}
+</style>

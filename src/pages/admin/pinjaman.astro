@@ -1,0 +1,28 @@
+---
+/** Pinjaman / kasbon karyawan semua perusahaan: putuskan & tandai lunas (semua super admin). */
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import KelolaPinjaman from '../../components/KelolaPinjaman.astro';
+import VerifikasiCicilan from '../../components/VerifikasiCicilan.astro';
+import { pilihanPerusahaan } from '../../lib/platform';
+import { daftarPinjaman, LABEL_STATUS_PINJAMAN } from '../../lib/pinjaman';
+import { money } from '../../lib/format';
+
+const admin = (Astro.locals as any).superAdmin;
+if (!admin) return Astro.redirect('/admin/login');
+const q = Astro.url.searchParams;
+const perusahaan = pilihanPerusahaan().filter((p) => !p.nonaktif_at);
+const org = perusahaan.find((p) => p.id === q.get('org'))?.id || null;
+const status = q.get('status');
+const daftar = daftarPinjaman(org, status);
+const berjalan = daftar.filter((p) => p.status === 'disetujui').reduce((n, p) => n + p.nominal, 0);
+const kembali = `/admin/pinjaman?${new URLSearchParams({ ...(org ? { org } : {}), ...(status ? { status } : {}) })}`;
+---
+<AdminLayout title="Pinjaman" admin={admin} current="pinjaman">
+  <div class="heading"><div><h1>Pinjaman &amp; kasbon</h1><p>{daftar.filter((p) => p.status === 'diajukan').length} menunggu keputusan · berjalan {money(berjalan)}</p></div></div>
+  <form method="get" class="saring">
+    <select name="org" onchange="this.form.submit()"><option value="">Semua perusahaan</option>{perusahaan.map((p) => <option value={p.id} selected={p.id === org}title={p.name}>{p.pendek}</option>)}</select>
+    <select name="status" onchange="this.form.submit()"><option value="">Semua status</option>{Object.entries(LABEL_STATUS_PINJAMAN).map(([v, l]) => <option value={v} selected={v === status}>{l}</option>)}</select>
+  </form>
+  <VerifikasiCicilan org={org} aksi="/admin/api/pinjaman/verifikasi" buktiUrl="/admin/api/pinjaman/bukti?id=" kembali={kembali} detail="/admin/pinjaman/" tampilPerusahaan={!org} />
+  <KelolaPinjaman detail="/admin/pinjaman/" daftar={daftar} aksi="/admin/api/pinjaman" kembali={kembali} tampilPerusahaan={!org} />
+</AdminLayout>

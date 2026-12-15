@@ -1,0 +1,220 @@
+---
+import { formatTanggalJam } from '../lib/waktu';
+/**
+ * Kelola penugasan: form buat tugas + daftar tugas dengan ubah / batal / hapus.
+ * Dipakai superuser (staff.invoiceku.test/tugas?tab=kelola), super admin (/admin/tugas), dan mode
+ * GABUNGAN "Semua perusahaan" (staff.invoiceku.test, super admin platform lewat mode pantau).
+ * Form mengirim action=simpan|batal|hapus ke `aksi`; `kembali` = halaman ini.
+ *
+ * Mode gabungan (`gabungan` diisi): form diawali field Perusahaan; pilihan divisi, karyawan, dan
+ * tiket mengikuti perusahaan terpilih (atribut data-org, disaring skrip). Centang "Tampilkan tugas
+ * ini di semua perusahaan" = tugas lintas perusahaan; pilihan karyawan terbuka untuk semua perusahaan.
+ * Di luar mode gabungan, tugas lintas perusahaan hanya ditampilkan (berlabel), tidak bisa diubah.
+ */
+import { LABEL_PRIORITAS, LABEL_STATUS_TUGAS, riwayatTugas, type Tugas } from '../lib/tugas';
+import { dateLong } from '../lib/format';
+type Pilihan = { id: string; organization_id?: string };
+interface Props {
+  tugas: Tugas[];
+  divisi: (Pilihan & { nama: string })[];
+  karyawan: (Pilihan & { nama_lengkap: string; nonaktif_at: string | null; perusahaan?: string; jabatan?: string | null; divisi_id?: string | null; divisi_nama?: string | null })[];
+  aksi: string; kembali: string; org?: string; tampilPerusahaan?: boolean;
+  /** Tiket Terbuka/Diproses untuk pilihan "Tiket"; undefined = field tiket tidak ditampilkan. */
+  tiket?: (Pilihan & { nomor: string; judul: string })[];
+  /** Awalan tautan detail tiket, mis. "/tiket/" (staff); kosong = nomor tiket tanpa tautan. */
+  tautanTiket?: string;
+  /** Mode "Semua perusahaan": daftar perusahaan untuk field Perusahaan (super admin platform). */
+  gabungan?: { perusahaan: { id: string; name: string }[]; pilih?: string | null };
+}
+const { tugas, divisi, karyawan, aksi, kembali, org, tampilPerusahaan = false, tiket, tautanTiket, gabungan } = Astro.props;
+const aktif = karyawan.filter((k) => !k.nonaktif_at);
+const WARNA_PRIO: Record<string, string> = { rendah: '', sedang: 'biru', tinggi: 'merah' };
+const WARNA_STATUS: Record<string, string> = { tersedia: 'oranye', dikerjakan: 'biru', selesai: 'hijau', batal: 'merah' };
+const orgAwal = gabungan ? (gabungan.pilih || gabungan.perusahaan[0]?.id || '') : '';
+// Tugas lintas perusahaan hanya bisa diubah di mode gabungan (dicek lagi di server).
+const bisaUbah = (t: Tugas) => Boolean(gabungan) || !t.lintas;
+// "Nama Lengkap (Jabatan)" supaya nama yang mirip tidak tertukar; mode gabungan + perusahaannya.
+const labelKaryawan = (k: (typeof aktif)[number]) => `${k.nama_lengkap}${k.jabatan ? ` (${k.jabatan})` : ''}${gabungan && k.perusahaan ? ` · ${k.perusahaan}` : ''}`;
+/**
+ * SEMUA karyawan aktif, dikelompokkan per divisi (abjad), nama urut abjad di tiap kelompok;
+ * yang belum punya divisi di kelompok terakhir "Tanpa divisi". Tanpa batas jumlah.
+ * Mode gabungan: kelompok per divisi per perusahaan (data-org untuk disaring skrip).
+ */
+const abjad = (a: string, b: string) => a.localeCompare(b, 'id', { sensitivity: 'base' });
+const kelompok = (() => {
+  const peta = new Map<string, { kunci: string; label: string; divisi: string; org: string; isi: typeof aktif }>();
+  for (const k of aktif) {
+    const org = k.organization_id || '';
+    const kunci = `${org}|${k.divisi_id || ''}`;
+    if (!peta.has(kunci)) peta.set(kunci, { kunci, label: k.divisi_id ? (k.divisi_nama || 'Divisi') : 'Tanpa divisi', divisi: k.divisi_id || '', org, isi: [] });
+    peta.get(kunci)!.isi.push(k);
+  }
+  const daftar = [...peta.values()];
+  for (const g of daftar) g.isi.sort((a, b) => abjad(a.nama_lengkap, b.nama_lengkap));
+  return daftar.sort((a, b) => (a.divisi ? 0 : 1) - (b.divisi ? 0 : 1) || abjad(a.label, b.label));
+})();
+const divisiUrut = [...divisi].sort((a, b) => abjad(a.nama, b.nama));
+---
+<details class="kartu kt-baru" open={!tugas.length} data-form-tugas-baru>
+  <summary class="tombol" style="display:inline-grid;place-items:center">＋ Buat tugas</summary>
+  <form method="post" action={aksi} data-form-pintar style="margin-top:14px" data-form-tugas={gabungan ? 'gabungan' : 'perusahaan'}>
+    <input type="hidden" name="action" value="simpan"><input type="hidden" name="kembali" value={kembali}>
+    {org && !gabungan && <input type="hidden" name="org" value={org}>}
+    <div class="grid">
+      {gabungan && <label class="field penuh"><span>Perusahaan <span class="wajib">*</span></span><select name="org" required data-pilih-org-tugas>{gabungan.perusahaan.map((p) => <option value={p.id} selected={p.id === orgAwal}>{p.name}</option>)}</select></label>}
+      <label class="field penuh"><span>Judul tugas <span class="wajib">*</span></span><input name="judul" required maxlength="150" placeholder="mis. Maintenance router pelanggan A"></label>
+      {tiket && <label class="field penuh">Tiket<select name="tiketId" data-pilih-tiket><option value="">— Tanpa tiket —</option>{tiket.map((x) => <option value={x.id} data-org={x.organization_id}>{x.nomor} · {x.judul}</option>)}</select></label>}
+      <label class="field penuh">Deskripsi<textarea name="deskripsi" maxlength="3000" placeholder="Detail pekerjaan, alamat, kontak…"></textarea></label>
+      <label class="field">Prioritas<select name="prioritas">{Object.entries(LABEL_PRIORITAS).map(([v, l]) => <option value={v} selected={v === 'sedang'}>{l}</option>)}</select></label>
+      <label class="field">Deadline<input type="date" name="deadline"></label>
+      <label class="field">Untuk divisi<select name="divisiId" data-pilih-divisi><option value="">Semua divisi</option>{divisiUrut.map((d) => <option value={d.id} data-org={d.organization_id}>{d.nama}</option>)}</select>
+        <small class="muted kt-tanpa-divisi" data-tanpa-divisi hidden={divisiUrut.length > 0 && !gabungan}>Belum ada divisi, tambahkan dulu di menu Divisi</small></label>
+      <label class="field">Tugaskan langsung ke
+        {aktif.length > 8 && <input type="search" class="kt-cari" placeholder="Cari nama karyawan…" aria-label="Cari karyawan" data-cari-karyawan>}
+        <select name="karyawanId" data-pilih-karyawan><option value="">— Biarkan tersedia untuk diambil —</option>{gabungan && <option value="*semua" data-untuk-semua>— Tersedia untuk diambil semua karyawan (semua perusahaan) —</option>}{kelompok.map((g) => <optgroup label={gabungan ? `${g.label} · ${g.isi[0]?.perusahaan || ''}` : g.label} data-org={g.org} data-divisi={g.divisi}>{g.isi.map((k) => <option value={k.id} data-org={k.organization_id}>{labelKaryawan(k)}</option>)}</optgroup>)}</select></label>
+      {gabungan && <label class="field penuh kt-lintas"><span><input type="checkbox" name="lintas" value="yes" data-centang-lintas> Tampilkan tugas ini di semua perusahaan</span><small class="muted">Tugas muncul di daftar tugas setiap perusahaan dengan label "Lintas perusahaan", dan boleh ditugaskan ke karyawan perusahaan mana pun.</small></label>}
+    </div>
+    <div class="aksi"><button class="tombol">Simpan tugas</button></div>
+  </form>
+</details>
+
+<section class="card" data-daftar-tugas-kelola>
+  <div class="table-wrap"><table class="table" style="min-width:1040px">
+    <thead><tr><th>Tugas</th>{tampilPerusahaan && <th>Perusahaan</th>}<th>Tiket</th><th>Divisi</th><th>Prioritas</th><th>Deadline</th><th>Dikerjakan</th><th>Progres</th><th>Status</th><th></th></tr></thead>
+    <tbody>{tugas.length ? tugas.map((t) => (
+      <tr data-tugas={t.id} data-status={t.status} data-lintas={t.lintas ? '1' : undefined}>
+        <td style="max-width:280px"><b style="color:var(--ink)">{t.judul}</b>{t.lintas ? <span class="kt-label-lintas" data-label-lintas>Lintas perusahaan</span> : null}{t.deskripsi && <div class="muted kecil kt-desk">{t.deskripsi}</div>}</td>
+        {tampilPerusahaan && <td data-kolom-perusahaan>{t.nama_perusahaan}</td>}
+        <td data-kolom-tiket>{t.tiket_nomor ? (tautanTiket ? <a class="link" href={`${tautanTiket}${t.tiket_id}`} title={t.tiket_judul || ''}>{t.tiket_nomor}</a> : <span title={t.tiket_judul || ''}>{t.tiket_nomor}</span>) : <span class="muted">—</span>}</td>
+        <td>{t.divisi_nama || <span class="muted">Semua</span>}</td>
+        <td><span class={`lencana ${WARNA_PRIO[t.prioritas]}`}>{LABEL_PRIORITAS[t.prioritas]}</span></td>
+        <td>{t.deadline ? dateLong(t.deadline) : '—'}</td>
+        <td>{t.nama_karyawan || <span class="muted">—</span>}{t.lintas && t.perusahaan_karyawan ? <div class="muted kecil">{t.perusahaan_karyawan}</div> : null}</td>
+        <td style="min-width:110px"><div class="batang"><i style={`width:${t.progres}%`}></i></div><span class="muted kecil">{t.progres}%</span></td>
+        <td><span class={`lencana ${WARNA_STATUS[t.status]}`}>{LABEL_STATUS_TUGAS[t.status]}</span></td>
+        <td style="text-align:right;white-space:nowrap">
+          <details class="kt-aksi">
+            <summary class="link">{bisaUbah(t) ? 'Kelola' : 'Rincian'}</summary>
+            <div class="kt-panel">
+              {!bisaUbah(t) && <p class="muted kecil" style="margin:0" data-lintas-baca>Tugas lintas perusahaan — hanya bisa diubah super admin dari mode Semua perusahaan.</p>}
+              {bisaUbah(t) && t.status !== 'selesai' && t.status !== 'batal' && <form method="post" action={aksi} data-form-pintar data-form-tugas={gabungan ? 'gabungan' : 'perusahaan'} data-org-tetap={t.organization_id}>
+                <input type="hidden" name="action" value="simpan"><input type="hidden" name="id" value={t.id}><input type="hidden" name="kembali" value={kembali}>
+                {gabungan && <input type="hidden" name="org" value={t.organization_id}>}
+                <label class="field">Judul<input name="judul" required maxlength="150" value={t.judul}></label>
+                {tiket && <label class="field">Tiket<select name="tiketId"><option value="">— Tanpa tiket —</option>
+                  {t.tiket_id && !tiket.some((x) => x.id === t.tiket_id) && <option value={t.tiket_id} selected data-org={t.organization_id}>{t.tiket_nomor} · {t.tiket_judul}</option>}
+                  {tiket.filter((x) => !gabungan || x.organization_id === t.organization_id).map((x) => <option value={x.id} selected={x.id === t.tiket_id} data-org={x.organization_id}>{x.nomor} · {x.judul}</option>)}</select></label>}
+                <label class="field">Deskripsi<textarea name="deskripsi" maxlength="3000">{t.deskripsi || ''}</textarea></label>
+                <label class="field">Prioritas<select name="prioritas">{Object.entries(LABEL_PRIORITAS).map(([v, l]) => <option value={v} selected={v === t.prioritas}>{l}</option>)}</select></label>
+                <label class="field">Deadline<input type="date" name="deadline" value={t.deadline || ''}></label>
+                <label class="field">Divisi<select name="divisiId" data-pilih-divisi><option value="">Semua divisi</option>{divisiUrut.filter((d) => !gabungan || d.organization_id === t.organization_id).map((d) => <option value={d.id} selected={d.id === t.divisi_id}>{d.nama}</option>)}</select></label>
+                <label class="field">Dikerjakan oleh
+                  {aktif.length > 8 && <input type="search" class="kt-cari" placeholder="Cari nama karyawan…" aria-label="Cari karyawan" data-cari-karyawan>}
+                  <select name="karyawanId" data-pilih-karyawan><option value="" selected={!t.karyawan_id && !(gabungan && t.lintas)}>— Tersedia untuk diambil —</option>{gabungan && <option value="*semua" data-untuk-semua selected={!t.karyawan_id && Boolean(t.lintas)}>— Tersedia untuk diambil semua karyawan (semua perusahaan) —</option>}{kelompok.map((g) => <optgroup label={gabungan ? `${g.label} · ${g.isi[0]?.perusahaan || ''}` : g.label} data-org={g.org} data-divisi={g.divisi}>{g.isi.map((k) => <option value={k.id} selected={k.id === t.karyawan_id} data-org={k.organization_id}>{labelKaryawan(k)}</option>)}</optgroup>)}</select></label>
+                {gabungan && <label class="field kt-lintas"><span><input type="checkbox" name="lintas" value="yes" checked={Boolean(t.lintas)} data-centang-lintas> Tampilkan di semua perusahaan</span></label>}
+                <button class="tombol kecil">Simpan</button>
+              </form>}
+              <div class="kt-riwayat">
+                <b class="kecil">Riwayat update</b>
+                {riwayatTugas(t.id).length ? <ul>{riwayatTugas(t.id).map((u) => <li><b>{u.progres}%</b> <span class="muted">{formatTanggalJam(u.created_at)}</span>{u.nama && ` · ${u.nama}`}{u.catatan && ` — ${u.catatan}`}</li>)}</ul> : <p class="muted kecil" style="margin:4px 0 0">Belum ada update.</p>}
+              </div>
+              {bisaUbah(t) && <div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap">
+                {t.status !== 'selesai' && t.status !== 'batal' && <form method="post" action={aksi}><input type="hidden" name="action" value="batal"><input type="hidden" name="id" value={t.id}><input type="hidden" name="kembali" value={kembali}>{gabungan && <input type="hidden" name="org" value={t.organization_id}>}<button class="tombol kedua kecil" onclick="return confirm('Batalkan tugas ini?')">Batalkan</button></form>}
+                <form method="post" action={aksi}><input type="hidden" name="action" value="hapus"><input type="hidden" name="id" value={t.id}><input type="hidden" name="kembali" value={kembali}>{gabungan && <input type="hidden" name="org" value={t.organization_id}>}<button class="tombol bahaya kecil" onclick="return confirm('Hapus tugas ini beserta riwayatnya?')">Hapus</button></form>
+              </div>}
+            </div>
+          </details>
+        </td>
+      </tr>
+    )) : <tr><td colspan={tampilPerusahaan ? 10 : 9} class="empty">Belum ada tugas.</td></tr>}</tbody>
+  </table></div>
+</section>
+{gabungan && <script is:inline>
+  // Mode gabungan: pilihan divisi / tiket / karyawan mengikuti perusahaan terpilih. Tugas lintas
+  // perusahaan membuka pilihan karyawan dari semua perusahaan.
+  document.querySelectorAll('form[data-form-tugas="gabungan"]').forEach(function (f) {
+    if (f.__kt) return; f.__kt = true;
+    var pilihOrg = f.querySelector('[data-pilih-org-tugas]'), lintas = f.querySelector('[data-centang-lintas]');
+    var org = function () { return pilihOrg ? pilihOrg.value : f.dataset.orgTetap; };
+    // Divisi & tiket mengikuti perusahaan terpilih. Karyawan: SEMUA perusahaan selalu tampil;
+    // memilih karyawan perusahaan lain otomatis menjadikan tugas ini lintas perusahaan.
+    var pilihKaryawan = f.querySelector('[data-pilih-karyawan]');
+    var saring = function () {
+      var o = org();
+      f.querySelectorAll('select:not([data-pilih-karyawan]) option[data-org]').forEach(function (op) {
+        var sel = op.closest('select'), tampil = op.dataset.org === o;
+        op.hidden = !tampil; op.disabled = !tampil;
+        if (!tampil && op.selected) sel.value = '';
+      });
+      var hint = f.querySelector('[data-tanpa-divisi]');
+      if (hint) hint.hidden = Boolean(f.querySelector('[data-pilih-divisi] option[data-org="' + o + '"]'));
+      // Kelompok karyawan perusahaan terpilih di atas, perusahaan lain di bawahnya.
+      if (pilihKaryawan) {
+        var grup = Array.prototype.slice.call(pilihKaryawan.querySelectorAll('optgroup[data-org]'));
+        grup.filter(function (g) { return g.dataset.org !== o; }).forEach(function (g) { pilihKaryawan.appendChild(g); });
+      }
+      cekLintas();
+    };
+    var cekLintas = function () {
+      if (!pilihKaryawan || !lintas) return;
+      var op = pilihKaryawan.selectedOptions[0];
+      var luar = op && ((op.dataset.org && op.dataset.org !== org()) || op.hasAttribute('data-untuk-semua'));
+      if (luar && !lintas.checked) lintas.checked = true;
+    };
+    if (pilihOrg) pilihOrg.addEventListener('change', saring);
+    if (pilihKaryawan) pilihKaryawan.addEventListener('change', cekLintas);
+    if (lintas) lintas.addEventListener('change', function () {
+      // Lintas dimatikan padahal karyawannya dari perusahaan lain → kosongkan pilihan karyawan.
+      var op = pilihKaryawan && pilihKaryawan.selectedOptions[0];
+      if (!lintas.checked && op && ((op.dataset.org && op.dataset.org !== org()) || op.hasAttribute('data-untuk-semua'))) pilihKaryawan.value = '';
+    });
+    saring();
+  });
+</script>}
+<script is:inline>
+  // Semua form tugas: (1) kolom cari menyaring nama tanpa memotong daftar bila kosong;
+  // (2) kelompok divisi yang dipilih di "Untuk divisi" dipindah ke paling atas — karyawan
+  // divisi lain TETAP bisa dipilih.
+  document.querySelectorAll('[data-form-tugas]').forEach(function (f) {
+    if (f.__ktUmum) return; f.__ktUmum = true;
+    var sel = f.querySelector('[data-pilih-karyawan]'), div = f.querySelector('[data-pilih-divisi]'), cari = f.querySelector('[data-cari-karyawan]');
+    if (!sel) return;
+    var urutan = Array.prototype.slice.call(sel.querySelectorAll('optgroup'));
+    var pilihOrg = f.querySelector('[data-pilih-org-tugas]');
+    var tataUlang = function () {
+      var pilih = div ? div.value : '';
+      urutan.forEach(function (g) { sel.appendChild(g); });
+      // Mode gabungan: kelompok perusahaan terpilih di atas, perusahaan lain di bawahnya.
+      if (pilihOrg) urutan.forEach(function (g) { if (g.dataset.org !== pilihOrg.value) sel.appendChild(g); });
+      if (pilih) { var g = sel.querySelector('optgroup[data-divisi="' + pilih + '"]'); if (g) sel.insertBefore(g, sel.querySelector('optgroup')); }
+    };
+    if (div) div.addEventListener('change', tataUlang);
+    if (pilihOrg) pilihOrg.addEventListener('change', tataUlang);
+    if (cari) cari.addEventListener('input', function () {
+      var q = cari.value.trim().toLowerCase();
+      sel.querySelectorAll('optgroup').forEach(function (g) {
+        var ada = false;
+        g.querySelectorAll('option').forEach(function (op) {
+          if (op.disabled && !q) return;
+          var cocok = !q || op.textContent.toLowerCase().indexOf(q) >= 0;
+          op.hidden = !cocok || op.disabled; if (cocok && !op.disabled) ada = true;
+        });
+        if (!g.hidden || !q) g.style.display = ada || !q ? '' : 'none';
+      });
+    });
+    tataUlang();
+  });
+</script>
+<style>
+  .kt-cari{min-height:34px;margin:4px 0 6px;border:1px solid var(--line);border-radius:9px;padding:0 10px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px;width:100%}
+  .kt-tanpa-divisi{display:block;margin-top:4px;font-size:11.5px}
+  .kt-baru summary{list-style:none;cursor:pointer}.kt-baru summary::-webkit-details-marker{display:none}
+  .kt-desk{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal}
+  .kt-aksi summary{cursor:pointer;list-style:none}
+  .kt-panel{display:grid;gap:10px;min-width:280px;text-align:left;margin-top:8px;white-space:normal}
+  .kt-panel form{display:grid;gap:8px;margin:0}
+  .kt-riwayat ul{margin:6px 0 0;padding-left:16px;font-size:12px;color:var(--ink-2);display:grid;gap:3px}
+  .kt-label-lintas{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:99px;background:var(--brand-soft);color:var(--brand);font-size:10.5px;font-weight:var(--weight-semibold);vertical-align:middle}
+  .kt-lintas span{display:flex;align-items:center;gap:7px;font-weight:var(--weight-medium)}
+  .kt-lintas small{font-weight:500}
+</style>

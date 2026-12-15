@@ -1,0 +1,49 @@
+---
+import { formatTanggalJam } from '../../lib/waktu';
+/**
+ * Integrasi WhatsApp (Fonnte) & Moota SEMUA perusahaan — HANYA super admin utama
+ * (middleware menolak yang lain). Aplikasi perusahaan dan Owner tidak melihat integrasi lagi.
+ */
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import FormIntegrasi from '../../components/FormIntegrasi.astro';
+import { pilihanPerusahaan } from '../../lib/platform';
+import { ringkasIntegrasi } from '../../lib/integrasi';
+import { appUrl, notifySettings } from '../../lib/notify';
+
+const admin = (Astro.locals as any).superAdmin;
+if (!admin?.utama) return Astro.redirect('/admin?error=' + encodeURIComponent('Integrasi hanya diatur super admin utama'));
+const perusahaan = pilihanPerusahaan().filter((p) => !p.nonaktif_at);
+const org = perusahaan.find((p) => p.id === Astro.url.searchParams.get('org')) || null;
+const ringkas = (id: string) => ringkasIntegrasi(id, appUrl());
+const pilih = org ? ringkas(org.id) : null;
+const SUMBER: Record<string, [string, string]> = { perusahaan: ['WhatsApp sendiri', 'hijau'], server: ['WhatsApp server', 'biru'], belum: ['Belum tersambung', 'merah'] };
+---
+<AdminLayout title="Integrasi" admin={admin} current="integrasi">
+  <div class="heading"><div><h1>Integrasi</h1><p>WhatsApp (Fonnte) dan Moota tiap perusahaan. Hanya super admin utama yang bisa melihat dan mengubahnya.</p></div></div>
+  {org && pilih ? (
+    <form class="card" style="padding:22px" method="post" action="/admin/api/integrasi" data-form-integrasi-admin>
+      <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:12px"><b style="font-size:var(--text-md);font-weight:var(--weight-semibold)">{org.name}</b><a class="secondary" href="/admin/integrasi">← Semua perusahaan</a></div>
+      <input type="hidden" name="org" value={org.id}>
+      <FormIntegrasi ringkas={pilih} webhookUrl={pilih.moota.webhookUrl} tesUrl="/admin/api/integrasi/tes-wa" bisnis={org.name} orgId={org.id} />
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px"><button class="primary">Simpan integrasi</button></div>
+    </form>
+  ) : (
+    <section class="card" data-daftar-integrasi>
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>Perusahaan</th><th>WhatsApp</th><th>Moota</th><th></th></tr></thead>
+        <tbody>{perusahaan.map((p) => {
+          const r = ringkas(p.id);
+          const wa = notifySettings(p.id).whatsapp;
+          return (
+            <tr data-integrasi-org={p.id}>
+              <td><b>{p.name}</b></td>
+              <td><span class={`lencana ${SUMBER[wa.sumber]![1]}`}>{SUMBER[wa.sumber]![0]}</span>{r?.fonnte.terpasang && <span class="muted kecil"> {r.fonnte.samar}</span>}</td>
+              <td>{r?.moota.terpasang ? <span class="lencana hijau">Terpasang</span> : <span class="lencana">Belum</span>}{r?.moota.terakhir && <div class="muted kecil">Terakhir masuk {formatTanggalJam(r.moota.terakhir)}</div>}</td>
+              <td style="text-align:right"><a class="link" href={`/admin/integrasi?org=${p.id}`}>Atur</a></td>
+            </tr>
+          );
+        })}</tbody>
+      </table></div>
+    </section>
+  )}
+</AdminLayout>

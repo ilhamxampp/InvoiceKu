@@ -1,0 +1,123 @@
+---
+import LokasiAbsen from './LokasiAbsen.astro';
+/**
+ * staff.invoiceku.test/absen untuk super admin utama:
+ *   ?tab=hari (bawaan)   papan absensi satu tanggal, seluruh karyawan aktif + koreksi cepat
+ *   ?tab=rekap           rekap bulanan (hari hadir, estimasi bonus)
+ *   ?karyawan=<id>       riwayat sebulan satu karyawan + tambah/koreksi/hapus
+ */
+import AbsensiKaryawan from './AbsensiKaryawan.astro';
+import { papanAbsensi, rekapBulanSemua, getKaryawanLintas, riwayatAbsensi, tanggalValid, bulanValid, namaBulan, tanggalPanjang, jamWib, jamZona, hariIniWib } from '../lib/karyawan';
+import { pilihanPerusahaan } from '../lib/platform';
+import { money } from '../lib/format';
+import { labelLokasiAbsen, petaTitik } from '../lib/staff';
+
+interface Props { bisaUbah?: boolean }
+const { bisaUbah = true } = Astro.props;
+const q = Astro.url.searchParams;
+const perusahaan = pilihanPerusahaan();
+const org = perusahaan.some((p) => p.id === q.get('org')) ? q.get('org') : null;
+const tab = q.get('tab') === 'rekap' ? 'rekap' : 'hari';
+const tanggal = tanggalValid(q.get('tanggal'));
+const bulan = bulanValid(q.get('bulan'));
+const satu = q.get('karyawan') ? getKaryawanLintas(String(q.get('karyawan'))) : undefined;
+// Alamat halaman ini tanpa pesan flash, untuk kembali setelah koreksi.
+const bersih = new URLSearchParams(q); bersih.delete('success'); bersih.delete('error');
+const sekarang = `/absen${bersih.toString() ? `?${bersih}` : ''}`;
+const papan = !satu && tab === 'hari' ? papanAbsensi(tanggal, org) : [];
+const rekap = !satu && tab === 'rekap' ? rekapBulanSemua(bulan, org) : [];
+const hitung = { belum: papan.filter((r) => r.status === 'belum').length, masuk: papan.filter((r) => r.status === 'masuk').length, lengkap: papan.filter((r) => r.status === 'lengkap').length };
+const LABEL: Record<string, [string, string]> = { belum: ['Belum absen', 'oranye'], masuk: ['Sudah masuk', 'hijau'], lengkap: ['Lengkap', 'hijau'] };
+const sOrg = org ? `&org=${org}` : '';
+---
+{satu ? (
+  <>
+    <div class="kepala-pantau">
+      <div><h1>Absensi {satu.nama_lengkap}</h1><p class="sub">{satu.nama_perusahaan} · {namaBulan(bulan)} · <b data-hadir>{riwayatAbsensi(satu.id, bulan).filter((r) => r.masuk_at).length}</b> hari hadir</p></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <form method="get" class="saring" style="margin:0"><input type="hidden" name="karyawan" value={satu.id}><input type="month" name="bulan" value={bulan}><button class="secondary">Tampilkan</button></form>
+        <a class="secondary" href="/absen">Papan absensi</a>
+      </div>
+    </div>
+    <AbsensiKaryawan k={satu} bulan={bulan} aksi={`/api/koreksi/${satu.id}`} bisaUbah={bisaUbah} />
+  </>
+) : (
+  <>
+    <div class="kepala-pantau">
+      <div><h1>Absensi semua perusahaan</h1><p class="sub">Mode pantau super admin utama</p></div>
+      <a class="secondary" href="/karyawan">Data karyawan</a>
+    </div>
+    <nav class="tab"><a href={`/absen?tab=hari${sOrg}`} class={tab === 'hari' ? 'aktif' : ''}>Per hari</a><a href={`/absen?tab=rekap${sOrg}`} class={tab === 'rekap' ? 'aktif' : ''}>Rekap bulanan</a></nav>
+    <form method="get" class="saring">
+      <input type="hidden" name="tab" value={tab}>
+      <select name="org"><option value="">Semua perusahaan</option>{perusahaan.map((p) => <option value={p.id} selected={p.id === org}title={p.name}>{p.pendek}</option>)}</select>
+      {tab === 'hari' ? <input type="date" name="tanggal" value={tanggal} max={hariIniWib()}> : <input type="month" name="bulan" value={bulan}>}
+      <button class="secondary">Tampilkan</button>
+    </form>
+
+    {tab === 'hari' ? (
+      <section class="card">
+        <div class="card-head-pantau"><b>{tanggalPanjang(tanggal)}</b><span class="muted kecil"><b data-jumlah="masuk">{hitung.masuk + hitung.lengkap}</b> sudah masuk · <b data-jumlah="lengkap">{hitung.lengkap}</b> lengkap · <b data-jumlah="belum">{hitung.belum}</b> belum absen</span></div>
+        <div class="table-wrap"><table class="table" data-papan-absensi>
+          <thead><tr><th>Karyawan</th><th>Perusahaan</th><th>Masuk</th><th>Pulang</th><th>Lokasi</th><th>Status</th><th></th></tr></thead>
+          <tbody>{papan.length ? papan.map((r) => (
+            <tr data-papan={r.id} data-status={r.status}>
+              <td><a class="link" style="font-size:13px" href={`/absen?karyawan=${r.id}&bulan=${tanggal.slice(0, 7)}`}>{r.nama_lengkap}</a><div class="muted kecil">{r.jabatan || ''}</div></td>
+              <td>{r.nama_perusahaan}</td>
+              <td>{jamZona(r.masuk_at, r.zona) || '—'}</td>
+              <td>{jamZona(r.pulang_at, r.zona) || '—'}</td>
+              <td data-lokasi-absen><LokasiAbsen lokasi={r.masuk_lokasi} kantor={r.masuk_kantor} lat={r.masuk_lat} lng={r.masuk_lng} akurasiRendah={r.masuk_akurasi_rendah} akurasi={r.masuk_akurasi} sumber={r.sumber} /></td>
+              <td><span class={`lencana ${LABEL[r.status]![1]}`}>{LABEL[r.status]![0]}</span>{r.sumber === 'admin' && <span class="muted kecil"> · dikoreksi</span>}</td>
+              <td style="text-align:right;white-space:nowrap">
+                {bisaUbah && <>
+                {r.masuk_at && <form method="post" action={`/api/koreksi/${r.id}`} class="batal-absen" data-batal-absen={r.id}>
+                  <input type="hidden" name="tanggal" value={tanggal}><input type="hidden" name="kembali" value={sekarang}>
+                  <button class="danger kecil-btn" name="action" value="hapus" data-nama={r.nama_lengkap} data-tgl={tanggal} onclick="return confirm('Batalkan absen ' + this.dataset.nama + ' tanggal ' + this.dataset.tgl + '? Catatan masuk & pulang hari itu dihapus.')">Batal absen</button>
+                </form>}
+                <details class="koreksi-cepat">
+                  <summary class="link">Koreksi</summary>
+                  <form method="post" action={`/api/koreksi/${r.id}`}>
+                    <input type="hidden" name="tanggal" value={tanggal}><input type="hidden" name="kembali" value={sekarang}>
+                    <label class="field">Masuk<input type="time" name="masuk" value={jamWib(r.masuk_at, r.zona ?? null)}></label>
+                    <label class="field">Pulang<input type="time" name="pulang" value={jamWib(r.pulang_at, r.zona ?? null)}></label>
+                    <label class="field">Catatan<input name="catatan" maxlength="200" value={r.catatan || ''}></label>
+                    <button class="primary" name="action" value="simpan">Simpan</button>
+                  </form>
+                </details>
+                </>}
+              </td>
+            </tr>
+          )) : <tr><td colspan="7" class="empty">Belum ada karyawan aktif.</td></tr>}</tbody>
+        </table></div>
+      </section>
+    ) : (
+      <section class="card">
+        <div class="card-head-pantau"><b>{namaBulan(bulan)}</b><span class="muted kecil">Bonus kehadiran = bonus per hari × hari hadir (di luar gaji)</span></div>
+        <div class="table-wrap"><table class="table" data-pantau-rekap>
+          <thead><tr><th>Karyawan</th><th>Perusahaan</th><th class="angka">Hadir</th><th class="angka">Lengkap</th><th class="angka">Izin / cuti</th><th class="angka">Bonus / hari</th><th class="angka">Bonus kehadiran (di luar gaji)</th></tr></thead>
+          <tbody>{rekap.length ? rekap.map((r) => (
+            <tr data-rekap={r.id}>
+              <td><a class="link" style="font-size:13px" href={`/absen?karyawan=${r.id}&bulan=${bulan}`}>{r.nama_lengkap}</a>{r.nonaktif_at && <span class="lencana oranye" style="margin-left:6px">Nonaktif</span>}</td>
+              <td>{r.nama_perusahaan}</td>
+              <td class="angka" data-kolom="hadir">{r.hadir}</td>
+              <td class="angka">{r.lengkap}</td>
+              <td class="angka">{r.izin}</td>
+              <td class="angka">{money(r.bonus_absensi)}</td>
+              <td class="angka"><b>{money(r.estimasi_bonus)}</b></td>
+            </tr>
+          )) : <tr><td colspan="7" class="empty">Belum ada karyawan.</td></tr>}</tbody>
+        </table></div>
+      </section>
+    )}
+  </>
+)}
+<style>
+  .kepala-pantau{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+  .card-head-pantau{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:14px 16px 4px}
+  .saring select{min-width:220px;max-width:100%}
+  .batal-absen{display:inline-block;margin:0 8px 0 0;vertical-align:middle}
+  .kecil-btn{min-height:30px;padding:0 10px;font-size:12px}
+  .koreksi-cepat{display:inline-block;vertical-align:middle}
+  .koreksi-cepat summary{cursor:pointer;list-style:none}
+  .koreksi-cepat form{display:grid;gap:8px;min-width:210px;text-align:left;margin-top:8px}
+</style>

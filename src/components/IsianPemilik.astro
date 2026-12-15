@@ -1,0 +1,32 @@
+---
+/**
+ * Isian "Pemilik perusahaan" — dipakai form Tambah perusahaan dan "Tambah akun pemilik".
+ * Menghasilkan akun login (peran Pemilik) + data karyawan yang tertaut ke akun itu
+ * (lihat buatAkunPemilik di lib/platform.ts). Kolom: ownerName, ownerPanggilan, ownerEmail,
+ * ownerPhone, ownerJabatan, ownerPassword, ownerGaji, ownerTunjangan.
+ */
+import { MIN_SANDI_PEMILIK } from '../lib/platform';
+import { JABATAN } from '../lib/karyawan';
+interface Props { tombolSandi?: boolean }
+const { tombolSandi = false } = Astro.props;
+---
+<div class="form-grid isian-pemilik">
+  <label class="field">Nama lengkap<input name="ownerName" required minlength="2" maxlength="120" autocomplete="off" placeholder="Budi Santoso"></label>
+  <label class="field">Nama panggilan<input name="ownerPanggilan" maxlength="60" autocomplete="off" placeholder="Budi"></label>
+  <label class="field">Email (username login)<input name="ownerEmail" type="email" required autocomplete="off" data-cek-email="/admin/api/cek-email-pemilik"></label>
+  <label class="field">Nomor WhatsApp<input name="ownerPhone" required inputmode="tel" autocomplete="off" placeholder="0812xxxxxxx"></label>
+  <label class="field">Jabatan<select name="ownerJabatan">{JABATAN.map((j) => <option value={j} selected={j === 'Pemilik'}>{j}</option>)}</select></label>
+  <label class="field">Kata sandi (min. {MIN_SANDI_PEMILIK} karakter)<input name="ownerPassword" type="text" required minlength={MIN_SANDI_PEMILIK} autocomplete="new-password" spellcheck="false" data-sandi-pemilik></label>
+</div>
+{tombolSandi && <div style="display:flex;justify-content:flex-end"><button type="button" class="secondary" data-buat-sandi-pemilik>Buat kata sandi acak</button></div>}
+<script is:inline>
+  // Pemisah ribuan saat mengetik gaji/tunjangan (server tetap hanya membaca angkanya).
+  document.querySelectorAll('.isian-pemilik [data-rupiah]').forEach(function (i) {
+    if (i.__rp) return; i.__rp = true;
+    i.addEventListener('input', function () { var n = i.value.replace(/\D/g, ''); i.value = n ? Number(n).toLocaleString('id-ID') : ''; });
+  });
+</script>
+<style>
+  .isian-pemilik{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+  @media(max-width:640px){.isian-pemilik{grid-template-columns:1fr}}
+</style>

@@ -4,7 +4,7 @@ import ItemsEditor from '../../../components/ItemsEditor.astro';
 import KeteranganInvoice from '../../../components/KeteranganInvoice.astro';
 import PenerimaBaru from '../../../components/PenerimaBaru.astro';
 import { currentUser } from '../../../lib/auth';
-import { getInvoice, getInvoiceItems, listCustomers, getOrganization, listBankAccounts, invoiceBisaDiubah } from '../../../lib/db';
+import { getInvoice, getInvoiceItems, listCustomers, listProducts, getOrganization, listBankAccounts, invoiceBisaDiubah } from '../../../lib/db';
 import { money, statusInvoice } from '../../../lib/format';
 const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
 const invoice = getInvoice(Astro.params.id!);
@@ -15,6 +15,7 @@ if (!invoiceBisaDiubah(invoice)) {
 const dibayar = invoice.status === 'cancelled' ? 0 : Math.max(0, invoice.total - invoice.balance);
 const items = getInvoiceItems(invoice.id).map((i) => ({ description: i.description, quantity: i.quantity, unitPrice: i.unit_price, category: i.category, unit: i.unit, grup: i.grup }));
 const customers = listCustomers(user.organization_id);
+const products = listProducts(user.organization_id);
 const bisnis = getOrganization(user.organization_id);
 const bolehPpn = bisnis?.tax_status !== 'non_pkp';
 // Rekening yang sedang dipakai invoice tetap ditawarkan walau sudah dinonaktifkan.
@@ -41,7 +42,7 @@ const terkirim = invoice.status !== 'draft';
         <input name="issueDate" type="date" value={invoice.issue_date} required>
       </label>
       <label class="field">Lokasi <span class="muted">(opsional)</span>
-        <input name="lokasi" maxlength="60" value={invoice.lokasi || ''} placeholder="mis. Sleman" data-lokasi>
+        <input name="lokasi" maxlength="60" value={invoice.lokasi || ''} placeholder="mis. Muara Wahau" data-lokasi>
       </label>
       <label class="field">Jatuh tempo
         <input name="dueDate" type="date" value={invoice.due_date} required>
@@ -66,6 +67,7 @@ const terkirim = invoice.status !== 'draft';
     </div>
     <div class="actions"><a class="secondary" href={`/invoices/${invoice.id}`}>Batal</a><button class="primary">Simpan perubahan</button></div>
   </form>
+  <datalist id="products">{products.map((p) => <option value={p.name}>{p.description} — {money(p.unit_price)}</option>)}</datalist>
 </AppLayout>
 <style>
   .bantu{font-weight:var(--weight-regular);font-size:var(--text-xs);line-height:var(--leading-body);color:var(--color-text-secondary)}

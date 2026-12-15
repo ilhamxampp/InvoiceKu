@@ -1,0 +1,210 @@
+---
+import AuthLayout from '../layouts/AuthLayout.astro';
+import PitaSuperAdmin from '../components/PitaSuperAdmin.astro';
+import { currentUser } from '../lib/auth';
+import { getOrganization, getUserById } from '../lib/db';
+import { perluDilengkapi, bolehLengkapi, drafPendaftaran } from '../lib/pendaftaran';
+import { appUrl } from '../lib/notify';
+
+/**
+ * Pendaftaran mandiri: admin master melengkapi perusahaan yang dibuatkan super admin.
+ * Selama belum selesai, semua halaman aplikasi mengarah ke sini (lihat middleware).
+ */
+const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
+if (!perluDilengkapi(user.organization_id)) return Astro.redirect('/');
+const org = getOrganization(user.organization_id);
+const akun = getUserById(user.id) as any;
+// Pemilik (owner), Super admin perusahaan, dan super admin utama boleh mengisi — dicek lagi di /api/mulai.
+const bolehIsi = bolehLengkapi(user);
+const error = Astro.url.searchParams.get('error');
+const sukses = Astro.url.searchParams.get('success');
+const langkahAwal = Math.min(3, Math.max(1, Number(Astro.url.searchParams.get('langkah')) || 1)) - 1;
+// Isian yang sudah disimpan bertahap; nama sementara tidak diisikan.
+const d = drafPendaftaran(user.organization_id);
+// Form langsung terbuka bila sudah pernah disimpan / ada pesan; selain itu kotak sambutan dulu.
+const formTerbuka = Object.keys(d).length > 0 || Boolean(error || sukses || Astro.url.searchParams.get('langkah'));
+const namaAwal = d.name ?? (org?.name && !org.name.startsWith('Perusahaan baru') ? org.name : '');
+const LANGKAH = ['Identitas & kop', 'Penomoran & rekening', 'Ringkasan'];
+Astro.response.headers.set('Cache-Control', 'no-store');
+---
+<AuthLayout title="Lengkapi perusahaan">
+  <div class="mulai">
+    <PitaSuperAdmin user={user} />
+    <h1>Selamat datang, {user.name.split(' ')[0]}!</h1>
+    <p>Lengkapi data perusahaan Anda sebelum mulai membuat invoice. WhatsApp dan Moota perusahaan dipasang oleh super admin InvoiceKU.</p>
+    {error && <div class="error">{error}</div>}
+    {sukses && <div class="sukses" data-tersimpan>{sukses}</div>}
+
+    {!bolehIsi ? (
+      <div class="error" data-menunggu-master>Data perusahaan ini belum dilengkapi. Yang bisa melengkapinya: <b>Pemilik</b>, <b>Super admin</b> perusahaan, atau tim InvoiceKU.</div>
+    ) : (
+      <>
+        <div class="sambutan" data-sambutan hidden={formTerbuka}>
+          <div class="peringatan">Data perusahaan ini belum dilengkapi.</div>
+          <p>Isi profil perusahaan (nama, kop, penomoran dokumen, rekening). Bisa disimpan bertahap — begitu data wajib lengkap, aplikasi langsung bisa dipakai.</p>
+          <div class="sambutan-aksi">
+            <button type="button" class="primary" data-buka-lengkapi>Lengkapi data perusahaan</button>
+            <form method="post" action="/api/auth/logout" style="margin:0"><button class="kedua">Keluar</button></form>
+          </div>
+        </div>
+        <div data-isi-lengkapi hidden={!formTerbuka}>
+        <ol class="wiz-step" data-wiz-step>{LANGKAH.map((l, i) => <li class={i === 0 ? 'aktif' : ''}><span>{i + 1}</span><em>{l}</em></li>)}</ol>
+        <form method="post" action="/api/mulai" data-form-mulai data-wizard novalidate data-langkah-awal={langkahAwal}>
+          <input type="hidden" name="langkah" value={langkahAwal + 1} data-langkah-kini>
+          <fieldset data-langkah="1">
+            <legend>1. Identitas & kop perusahaan</legend>
+            <div class="grid">
+              <label class="field full">Nama perusahaan<input name="name" required minlength="2" placeholder="CV Maju Bersama" value={namaAwal}></label>
+              <label class="field">Email perusahaan<input name="email" type="email" value={d.email || ''}></label>
+              <label class="field">Telepon<input name="phone" value={d.phone ?? String(akun?.phone || '').replace(/^62/, '0')}></label>
+              <label class="field full">Alamat<textarea name="address" rows="2">{d.address || ''}</textarea></label>
+              <label class="field">Kota surat<input name="letterCity" placeholder="Yogyakarta" value={d.letterCity || ''}></label>
+              <label class="field">Status pajak<select name="taxStatus"><option value="non_pkp">Non-PKP</option><option value="pkp" selected={d.taxStatus === 'pkp'}>PKP</option></select></label>
+              <label class="field">NIB<input name="nib" maxlength="40" inputmode="numeric" value={d.nib || ''}></label>
+              <label class="field">NPWP<input name="npwp" maxlength="40" inputmode="numeric" value={d.npwp || ''}></label>
+              <p class="catatan full">Logo kop bisa diunggah nanti di <b>Pengaturan</b>.</p>
+            </div>
+          </fieldset>
+
+          <fieldset data-langkah="2">
+            <legend>2. Penomoran dokumen & rekening</legend>
+            <div class="grid">
+              <label class="field">Awalan invoice<input name="invoicePrefix" required placeholder="MAJU" value={d.invoicePrefix || ''} pattern="[A-Za-z][A-Za-z0-9]{1,7}" title="2–8 huruf/angka, diawali huruf" data-awalan></label>
+              <label class="field">Awalan penawaran<input name="quotePrefix" required placeholder="MAJUQ" value={d.quotePrefix || ''} pattern="[A-Za-z][A-Za-z0-9]{1,7}" title="2–8 huruf/angka, diawali huruf" data-awalan></label>
+              <label class="field">Awalan kwitansi<input name="paymentPrefix" required placeholder="MAJUP" value={d.paymentPrefix || ''} pattern="[A-Za-z][A-Za-z0-9]{1,7}" title="2–8 huruf/angka, diawali huruf" data-awalan></label>
+              <label class="field">Tempo pembayaran (hari)<input name="paymentTerms" type="number" min="0" max="365" value={d.paymentTerms || '14'}></label>
+              <label class="field">Nama penanda tangan<input name="signerName" value={d.signerName ?? user.name}></label>
+              <label class="field">Jabatan penanda tangan<input name="signerTitle" placeholder="Direktur" value={d.signerTitle ?? (akun?.job_title || '')}></label>
+              <p class="catatan full">Contoh nomor invoice: <b data-contoh-nomor>MAJU/2026/00001</b>. Awalan tidak boleh sama dengan perusahaan lain.</p>
+              <div class="sub full">Rekening tujuan transfer (opsional, bisa ditambah nanti)</div>
+              <label class="field">Nama bank<input name="bankName" placeholder="Bank Mandiri" value={d.bankName || ''}></label>
+              <label class="field">Nomor rekening<input name="accountNumber" inputmode="numeric" value={d.accountNumber || ''}></label>
+              <label class="field full">Atas nama<input name="accountHolder" value={d.accountHolder || ''}></label>
+            </div>
+            <p class="error" data-galat-awalan hidden></p>
+          </fieldset>
+
+          <fieldset data-langkah="3">
+            <legend>3. Ringkasan</legend>
+            <dl class="ringkas">
+              <dt>Perusahaan</dt><dd data-r="name">—</dd>
+              <dt>Awalan nomor</dt><dd data-r="awalan">—</dd>
+              <dt>Rekening</dt><dd data-r="rekening">—</dd>
+            </dl>
+          </fieldset>
+
+          <div class="wiz-nav">
+            <button type="button" class="kedua" data-mundur>Kembali</button>
+            <span data-posisi></span>
+            <button type="button" class="kedua" data-lewati hidden>Lewati</button>
+            <button class="kedua" name="simpan" value="1" formnovalidate data-simpan-dulu title="Simpan isian sejauh ini; lanjutkan kapan saja">Simpan dulu</button>
+            <button type="button" class="primary" data-maju>Lanjut</button>
+            <button class="primary" data-kirim>Simpan & mulai pakai</button>
+          </div>
+        </form>
+        </div>
+      </>
+    )}
+    <form method="post" action="/api/auth/logout" class="keluar"><button>Keluar</button></form>
+  </div>
+</AuthLayout>
+<style is:global>
+  :root{--ink:#11172a;--ink-2:#48556d;--muted:#69758b;--line:#e5e9f1;--surface:#fff;--surface-2:#fbfcfe;--surface-3:#f5f6fa;--brand:#5548e8;--brand-soft:#f0efff;--green:#078d63;--green-soft:#e8f8f1;--orange:#c56b0b;--orange-soft:#fff4e4;--red:#d5475c;--red-soft:#fff0f3}
+  body:has(.mulai){display:block;padding:28px 14px}
+  .box:has(.mulai){width:min(860px,100%);margin:0 auto}
+  [hidden]{display:none!important}
+  .mulai h1{margin-top:20px}
+  .mulai fieldset{border:0;margin:0;padding:0}
+  .mulai legend{font-size:var(--text-md);font-weight:var(--weight-semibold);margin-bottom:12px;padding:0}
+  .mulai .grid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+  .mulai .full{grid-column:1/-1}
+  .mulai .field select,.mulai .field textarea{border:1px solid #e5e9f1;border-radius:10px;min-height:44px;padding:8px 12px;font:inherit;width:100%}
+  .mulai .catatan{font-size:12px;color:#68758e;margin:0 0 12px;line-height:1.5}
+  .mulai .sub{font-weight:var(--weight-semibold);font-size:13px;margin:6px 0 10px;padding-top:10px;border-top:1px solid #e5e9f1}
+  .mulai .secondary,.mulai .kedua{display:inline-flex;align-items:center;justify-content:center;min-height:42px;border-radius:10px;padding:0 14px;font-weight:var(--weight-semibold);border:1px solid #e5e9f1;background:#fff;color:#48556d;cursor:pointer;white-space:nowrap}
+  .mulai .primary{width:auto;padding:0 18px;margin:0}
+  .wiz-step{list-style:none;display:flex;gap:6px;padding:0;margin:18px 0}
+  .wiz-step li{flex:1;display:flex;align-items:center;gap:7px;padding:8px 9px;border-radius:10px;border:1px solid #e5e9f1;font-size:11px;font-weight:var(--weight-semibold);color:#69758b}
+  .wiz-step li span{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:#f5f6fa;flex:none}
+  .wiz-step li em{font-style:normal}
+  .wiz-step li.aktif{border-color:#5548e8;color:#5548e8}
+  .wiz-step li.aktif span,.wiz-step li.selesai span{background:#5548e8;color:#fff}
+  .wiz-nav{display:flex;align-items:center;gap:9px;margin-top:18px;padding-top:16px;border-top:1px solid #e5e9f1}
+  .wiz-nav [data-posisi]{margin-right:auto;font-size:12px;color:#69758b}
+  .ringkas{display:grid;grid-template-columns:140px 1fr;gap:9px 14px;margin:0;font-size:13px}
+  .ringkas dt{color:#69758b;font-weight:var(--weight-medium)}.ringkas dd{margin:0;font-weight:var(--weight-medium)}
+  .sukses{padding:11px 14px;border-radius:11px;font-weight:var(--weight-medium);margin:0 0 12px;background:var(--green-soft);color:var(--green)}
+  .sambutan{margin-top:16px;padding:16px;border:1px solid #e5e9f1;border-radius:14px;display:grid;gap:10px}
+  .sambutan .peringatan{padding:10px 12px;border-radius:10px;background:var(--orange-soft);color:var(--orange);font-weight:var(--weight-semibold)}
+  .sambutan p{margin:0;font-size:13px;color:#48556d;line-height:1.5}
+  .sambutan-aksi{display:flex;gap:9px;flex-wrap:wrap}
+  .keluar{margin-top:16px;text-align:right}.keluar button{border:0;background:none;color:#8791a5;font-weight:var(--weight-medium);cursor:pointer}
+  @media(max-width:640px){.mulai .grid{grid-template-columns:1fr}.wiz-step li em{display:none}.wiz-step li{justify-content:center}.wiz-nav{flex-wrap:wrap}.wiz-nav [data-posisi]{width:100%;order:-1}.ringkas{grid-template-columns:1fr}}
+</style>
+<script>
+  document.querySelector('[data-buka-lengkapi]')?.addEventListener('click', () => {
+    document.querySelector<HTMLElement>('[data-sambutan]')!.hidden = true;
+    document.querySelector<HTMLElement>('[data-isi-lengkapi]')!.hidden = false;
+    document.querySelector<HTMLInputElement>('[data-wizard] [name="name"]')?.focus();
+  });
+  const form = document.querySelector<HTMLFormElement>('[data-wizard]');
+  if (form) {
+    const bagian = Array.from(form.querySelectorAll<HTMLFieldSetElement>('[data-langkah]'));
+    const penanda = Array.from(document.querySelectorAll<HTMLElement>('[data-wiz-step] li'));
+    const q = <T extends HTMLElement>(s: string) => form.querySelector<T>(s)!;
+    const mundur = q<HTMLButtonElement>('[data-mundur]'), maju = q<HTMLButtonElement>('[data-maju]');
+    const lewati = q<HTMLButtonElement>('[data-lewati]'), kirim = q<HTMLButtonElement>('[data-kirim]');
+    const posisi = q<HTMLElement>('[data-posisi]');
+    const galat = q<HTMLElement>('[data-galat-awalan]');
+    let ke = Number(form.dataset.langkahAwal) || 0;
+    const kini = q<HTMLInputElement>('[data-langkah-kini]');
+    const nilai = (n: string) => (form.elements.namedItem(n) as HTMLInputElement | null)?.value.trim() || '';
+    form.querySelectorAll<HTMLInputElement>('[data-awalan]').forEach((i) => i.addEventListener('input', () => {
+      i.value = i.value.toUpperCase();
+      const c = document.querySelector('[data-contoh-nomor]');
+      if (c) c.textContent = `${nilai('invoicePrefix') || 'MAJU'}/${new Date().getFullYear()}/00001`;
+    }));
+    const tampil = () => {
+      bagian.forEach((b, i) => { b.hidden = i !== ke; });
+      penanda.forEach((p, i) => { p.classList.toggle('aktif', i === ke); p.classList.toggle('selesai', i < ke); });
+      mundur.style.visibility = ke === 0 ? 'hidden' : 'visible';
+      maju.hidden = ke === bagian.length - 1;
+      kirim.hidden = ke !== bagian.length - 1;
+      lewati.hidden = true;
+      posisi.textContent = `Langkah ${ke + 1} dari ${bagian.length}`;
+      kini.value = String(ke + 1);
+      if (ke === bagian.length - 1) {
+        const set = (k: string, v: string) => { const el = form.querySelector(`[data-r="${k}"]`); if (el) el.textContent = v; };
+        set('name', nilai('name'));
+        set('awalan', [nilai('invoicePrefix'), nilai('quotePrefix'), nilai('paymentPrefix')].join(' / '));
+        set('rekening', nilai('accountNumber') ? `${nilai('bankName')} · ${nilai('accountNumber')} a.n. ${nilai('accountHolder')}` : 'Belum diisi');
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    const sahLangkah = (i: number) => Array.from(bagian[i]!.querySelectorAll<HTMLInputElement>('input,select,textarea')).every((x) => x.reportValidity());
+    maju.addEventListener('click', async () => {
+      if (!sahLangkah(ke)) return;
+      if (ke === 1) {
+        // Awalan diperiksa ke server sekarang, supaya tidak gagal di langkah terakhir.
+        galat.hidden = true;
+        const r = await fetch('/api/mulai/cek-awalan', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ invoicePrefix: nilai('invoicePrefix'), quotePrefix: nilai('quotePrefix'), paymentPrefix: nilai('paymentPrefix') }) });
+        const j = await r.json().catch(() => ({ ok: false, pesan: 'Tidak bisa memeriksa awalan' }));
+        if (!j.ok) { galat.textContent = j.pesan; galat.hidden = false; return; }
+        const rek = [nilai('bankName'), nilai('accountNumber'), nilai('accountHolder')];
+        if (rek.some(Boolean) && !rek.every(Boolean)) { galat.textContent = 'Lengkapi nama bank, nomor rekening, dan atas nama — atau kosongkan ketiganya.'; galat.hidden = false; return; }
+      }
+      ke += 1; tampil();
+    });
+    mundur.addEventListener('click', () => { if (ke > 0) { ke -= 1; tampil(); } });
+    form.addEventListener('submit', (e) => {
+      // "Simpan dulu" menyimpan isian sejauh ini tanpa memeriksa kelengkapan.
+      if ((e as SubmitEvent).submitter?.hasAttribute('data-simpan-dulu')) return;
+      for (let i = 0; i < bagian.length; i += 1) {
+        const salah = Array.from(bagian[i]!.querySelectorAll<HTMLInputElement>('input,select,textarea')).find((x) => !x.checkValidity());
+        if (salah) { e.preventDefault(); ke = i; tampil(); salah.reportValidity(); return; }
+      }
+    });
+    tampil();
+  }
+</script>

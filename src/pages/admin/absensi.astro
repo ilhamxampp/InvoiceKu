@@ -1,0 +1,45 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { pilihanPerusahaan } from '../../lib/platform';
+import { rekapBulanSemua, bulanValid, namaBulan } from '../../lib/karyawan';
+
+const admin = (Astro.locals as any).superAdmin;
+if (!admin) return Astro.redirect('/admin/login');
+// Rekap hanya membaca — terbuka untuk semua super admin.
+const perusahaan = pilihanPerusahaan();
+const org = perusahaan.some((p) => p.id === Astro.url.searchParams.get('org')) ? Astro.url.searchParams.get('org') : null;
+const bulan = bulanValid(Astro.url.searchParams.get('bulan'));
+const rekap = rekapBulanSemua(bulan, org);
+// Nominal bonus kehadiran tidak ditampilkan di portal platform (data bayaran karyawan).
+---
+<AdminLayout title="Rekap absensi" admin={admin} current="absensi">
+  <div class="heading">
+    <div><h1>Rekap absensi</h1><p>{namaBulan(bulan)} · {org ? perusahaan.find((p) => p.id === org)?.name : 'seluruh perusahaan'}</p></div>
+    <a class="secondary" href={`/admin/karyawan${org ? `?org=${org}` : ''}`}>Daftar karyawan</a>
+  </div>
+  <form method="get" class="saring">
+    <select name="org"><option value="">Semua perusahaan</option>{perusahaan.map((p) => <option value={p.id} selected={p.id === org}title={p.name}>{p.pendek}</option>)}</select>
+    <input type="month" name="bulan" value={bulan}>
+    <button class="secondary">Tampilkan</button>
+  </form>
+  <section class="card">
+    <div class="table-wrap"><table class="table" style="min-width:860px" data-admin-rekap-absensi>
+      <thead><tr><th>Karyawan</th><th>Perusahaan</th><th class="angka">Hari hadir</th><th class="angka">Lengkap</th><th class="angka">Izin / cuti</th><th></th></tr></thead>
+      <tbody>{rekap.length ? rekap.map((r) => (
+        <tr data-rekap={r.id}>
+          <td><b style="color:var(--ink)">{r.nama_lengkap}</b>{r.nonaktif_at && <span class="badge nonaktif" style="margin-left:6px">Nonaktif</span>}<div class="muted kecil">{r.jabatan || ''}</div></td>
+          <td>{r.nama_perusahaan}</td>
+          <td class="angka" data-kolom="hadir">{r.hadir}</td>
+          <td class="angka">{r.lengkap}</td>
+          <td class="angka" data-kolom="izin">{r.izin}</td>
+          <td style="text-align:right"><a class="link" href={`/admin/karyawan/${r.id}/absensi?bulan=${bulan}`}>Rincian</a></td>
+        </tr>
+      )) : <tr><td colspan="6" class="empty">Belum ada karyawan.</td></tr>}</tbody>
+    </table></div>
+  </section>
+</AdminLayout>
+<style>
+  .saring{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+  .saring select,.saring input{min-height:40px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--surface);color:var(--ink)}
+  .saring select{min-width:240px;max-width:100%}
+</style>

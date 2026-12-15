@@ -1,0 +1,10 @@
+---
+/**
+ * Slip gaji TIDAK tersedia di portal platform (/admin): nominal gaji, tunjangan, dan rekening
+ * karyawan tidak dikirim ke permukaan ini. Slip dicetak dari halaman gaji perusahaan
+ * (invoiceku.test/karyawan/gaji). Akses langsung lewat URL dijawab 403.
+ */
+const admin = (Astro.locals as any).superAdmin;
+if (!admin) return Astro.redirect('/admin/login');
+return new Response('Slip gaji hanya tersedia di halaman gaji perusahaan, bukan di portal platform', { status: 403, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+---

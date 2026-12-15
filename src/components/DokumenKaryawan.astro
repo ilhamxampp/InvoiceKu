@@ -1,0 +1,56 @@
+---
+/**
+ * Foto KTP & NPWP karyawan. Dengan `unggah` (karyawan sendiri di staff.invoiceku.test): pratinjau +
+ * unggah/ganti/hapus. Tanpa `unggah` (superuser, admin perusahaan, dashboard admin): lihat saja.
+ * `src` = alamat endpoint yang memeriksa hak lihat; `jenis=ktp|npwp` ditambahkan otomatis.
+ */
+import { JENIS_DOKUMEN, type JenisDokumen } from '../lib/dokumenKaryawan';
+interface Props {
+  k: { id: string; ktp_berkas?: string | null; npwp_berkas?: string | null; updated_at?: string | null };
+  src: string;
+  unggah?: string;
+}
+const { k, src, unggah } = Astro.props;
+const v = encodeURIComponent(k.updated_at || '');
+const ada = (j: JenisDokumen) => Boolean(j === 'ktp' ? k.ktp_berkas : k.npwp_berkas);
+const url = (j: JenisDokumen) => `${src}${src.includes('?') ? '&' : '?'}jenis=${j}&v=${v}`;
+---
+<div class="dok-karyawan" data-dokumen-karyawan>
+  {(Object.keys(JENIS_DOKUMEN) as JenisDokumen[]).map((j) => (
+    <div class="dok-kartu" data-dokumen={j} data-ada={ada(j) ? '1' : '0'}>
+      <div class="dok-judul"><b>Foto {JENIS_DOKUMEN[j]}</b>{ada(j) ? <span class="dok-status ada">Sudah diunggah</span> : <span class="dok-status">Belum ada</span>}</div>
+      {ada(j)
+        ? <a href={url(j)} target="_blank" rel="noopener" class="dok-pratinjau" title={`Buka foto ${JENIS_DOKUMEN[j]}`}><img src={url(j)} alt={`Foto ${JENIS_DOKUMEN[j]}`} loading="lazy"></a>
+        : <div class="dok-pratinjau kosong">{unggah ? `Unggah foto ${JENIS_DOKUMEN[j]} Anda` : 'Belum diunggah karyawan'}</div>}
+      {unggah && (
+        <div class="dok-aksi">
+          <form method="post" action={unggah} enctype="multipart/form-data" data-form-pintar>
+            <input type="hidden" name="jenis" value={j}>
+            <label class="dok-tombol">{ada(j) ? 'Ganti foto' : 'Unggah foto'}<input type="file" name="berkas" accept="image/jpeg,image/png,image/webp" hidden onchange="this.form.requestSubmit()" data-unggah-dokumen={j}></label>
+          </form>
+          {ada(j) && <form method="post" action={unggah}>
+            <input type="hidden" name="jenis" value={j}><input type="hidden" name="action" value="hapus">
+            <button class="dok-hapus" onclick={`return confirm('Hapus foto ${JENIS_DOKUMEN[j]}?')`}>Hapus</button>
+          </form>}
+        </div>
+      )}
+    </div>
+  ))}
+</div>
+{unggah && <p class="dok-catatan">JPG / PNG / WEBP, maks 5 MB. Pastikan seluruh kartu terlihat jelas. Hanya Anda, pengelola karyawan perusahaan, dan admin InvoiceKU yang bisa melihatnya.</p>}
+
+<style>
+  .dok-karyawan{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .dok-kartu{border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:10px;background:var(--surface-2,var(--surface));min-width:0}
+  .dok-judul{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
+  .dok-status{font-size:11px;font-weight:var(--weight-semibold);padding:2px 8px;border-radius:99px;background:var(--orange-soft);color:var(--orange)}
+  .dok-status.ada{background:var(--green-soft);color:var(--green)}
+  .dok-pratinjau{display:block;aspect-ratio:85.6/54;border-radius:9px;overflow:hidden;background:var(--surface-3,var(--canvas));border:1px solid var(--line)}
+  .dok-pratinjau img{width:100%;height:100%;object-fit:cover;display:block}
+  .dok-pratinjau.kosong{display:grid;place-items:center;text-align:center;padding:10px;color:var(--muted);font-size:12px;border-style:dashed}
+  .dok-aksi{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.dok-aksi form{margin:0}
+  .dok-tombol{display:inline-grid;place-items:center;min-height:34px;padding:0 12px;border-radius:9px;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);font-weight:var(--weight-semibold);font-size:12px;cursor:pointer}
+  .dok-hapus{border:0;background:none;color:var(--red);font-weight:var(--weight-semibold);font-size:12px;cursor:pointer;padding:0}
+  .dok-catatan{color:var(--muted);font-size:12px;margin:10px 0 0;line-height:1.5}
+  @media(max-width:560px){.dok-karyawan{grid-template-columns:1fr}}
+</style>

@@ -1,0 +1,13 @@
+---
+import AuthLayout from '../layouts/AuthLayout.astro';
+import LupaSandiAuth from '../components/LupaSandiAuth.astro';
+import { currentUser } from '../lib/auth';
+import { tiketBerlaku, PESAN_KEDALUWARSA } from '../lib/lupaSandi';
+if (currentUser(Astro.request)) return Astro.redirect('/');
+Astro.response.headers.set('Cache-Control', 'no-store');
+const t = Astro.url.searchParams.get('t');
+if (t && !tiketBerlaku('akun', t)) return Astro.redirect(`/lupa-sandi?error=${encodeURIComponent(PESAN_KEDALUWARSA)}`);
+---
+<AuthLayout title="Lupa kata sandi">
+  <LupaSandiAuth api="/api/auth/lupa-sandi" login="/login" t={t} />
+</AuthLayout>

@@ -1,7 +1,7 @@
 ---
 import AppLayout from '../../layouts/AppLayout.astro';
 import { currentUser } from '../../lib/auth';
-import { getInvoice, getInvoiceItems, getInvoicePayments, listAudit, availableCredits, customerCreditBalance, getOrganization, invoiceBankAccount, rekapDokumen, barisRingkasSet, nomorKwitansiDari, invoiceBisaDiubah, invoiceAdaJasa, jumlahMenungguInvoice, LABEL_STATUS_PEMBAYARAN } from '../../lib/db';
+import { getInvoice, jumlahMenungguInvoice, LABEL_STATUS_PEMBAYARAN, getInvoiceItems, getInvoicePayments, listAudit, availableCredits, customerCreditBalance, getOrganization, invoiceBankAccount, rekapDokumen, barisRingkasSet, nomorKwitansiDari, invoiceBisaDiubah, invoiceAdaJasa } from '../../lib/db';
 import KopSurat from '../../components/KopSurat.astro';
 import UraianItem from '../../components/UraianItem.astro';
 import RincianPph from '../../components/RincianPph.astro';
@@ -286,7 +286,11 @@ import Ikon from '../../components/Ikon.astro';
   .tolak-form input{flex:1;min-width:0;min-height:var(--control-h-sm);padding:0 var(--space-2);border:var(--border-width) solid var(--color-border-strong);border-radius:var(--radius-control);background:var(--color-surface);color:var(--color-text);outline:0}
   .tolak-form input:focus{border-color:var(--color-accent);outline:var(--focus-width) solid var(--color-accent);outline-offset:-1px}
   .tolak-form .danger{width:auto}
+  .zona-bahaya{border-color:var(--color-danger-bg)}
   .zona-bahaya .card-title{color:var(--color-danger)}
+  .danger:disabled{opacity:.5;cursor:not-allowed}
+  .doc-brand{display:flex;justify-content:space-between;align-items:center;font-size:var(--text-lg);font-weight:var(--weight-semibold);color:var(--color-accent)}
+  .line-items th:nth-last-child(-n+4),.line-items td:nth-last-child(-n+4){text-align:right}
   .peringatan{margin:0 0 var(--space-3);font-size:var(--text-xs);line-height:var(--leading-body);color:var(--color-danger)}
 
   @media(max-width:900px){.invoice-grid{grid-template-columns:1fr}}

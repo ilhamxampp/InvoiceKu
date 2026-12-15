@@ -1,0 +1,65 @@
+---
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { ringkasanPlatform, daftarPerusahaanDasar } from '../../../lib/platform';
+import { money } from '../../../lib/format';
+
+const admin = (Astro.locals as any).superAdmin;
+if (!admin) return Astro.redirect('/admin/login');
+// Super admin utama: monitoring lengkap dengan angka keuangan. Yang lain: daftar bersih
+// tanpa angka keuangan — datanya memang tidak dihitung untuk mereka (lihat wajibUtama).
+const r = admin.utama ? ringkasanPlatform(admin) : null;
+const dasar = r ? [] : daftarPerusahaanDasar();
+---
+<AdminLayout title="Data perusahaan" admin={admin} current="perusahaan">
+  <div class="heading">
+    <div><h1>Data perusahaan</h1><p>{r ? `${r.jumlahPerusahaan} perusahaan · ${r.perusahaanAktif} aktif` : `${dasar.length} perusahaan · ${dasar.filter((p) => !p.nonaktif_at).length} aktif · klik nama untuk masuk ke aplikasinya`}</p></div>
+  </div>
+
+  {r ? (
+    <>
+      <section class="card" data-monitoring>
+        <div class="card-head"><div><div class="card-title">Monitoring per perusahaan</div><div class="muted kecil">Angka dihitung dengan cara yang sama seperti beranda dan halaman Mutasi tiap perusahaan.</div></div></div>
+        <div class="table-wrap"><table class="table" style="min-width:980px">
+          <thead><tr>
+            <th>Perusahaan</th><th>Pengguna</th><th class="angka">Total invoice</th><th class="angka">Piutang (belum lunas)</th>
+            <th class="angka">Diterima bulan ini</th><th class="angka">Saldo rekening</th><th></th>
+          </tr></thead>
+          <tbody>{r.baris.length ? r.baris.map((p) => (
+            <tr data-org={p.id}>
+              <td><b style="color:var(--ink)"><span class={p.singkatan ? 'ada-singkatan' : ''} title={p.name}><span class="nama-panjang">{p.name}</span><span class="nama-pendek">{p.singkatan}</span></span></b><div style="margin-top:5px;display:flex;gap:5px;flex-wrap:wrap">{p.singkatan && <span class="badge netral" data-singkatan>{p.singkatan}</span>}{p.nonaktif_at ? <span class="badge nonaktif">Nonaktif</span> : <span class="badge aktif">Aktif</span>}{p.perlu_dilengkapi_at ? <span class="badge belum" data-status-org="belum">Belum lengkap</span> : null}</div>{p.admin_utama && <div class="muted kecil" style="margin-top:4px">{p.admin_utama}</div>}</td>
+              <td><span data-kolom="pengguna">{p.jumlah_pengguna}</span> pengguna</td>
+              <td class="angka"><span data-kolom="invoice">{p.jumlah_invoice}</span> invoice<div class="muted kecil">{money(p.nilai_invoice)}</div></td>
+              <td class="angka"><b data-kolom="piutang">{money(p.piutang)}</b><div class="muted kecil">{p.invoice_terbuka} terbuka</div></td>
+              <td class="angka" data-kolom="diterima">{money(p.diterima_bulan)}</td>
+              <td class="angka">{p.rekening_bersaldo ? <span data-kolom="saldo">{money(p.saldo)}</span> : <span class="muted">—</span>}<div class="muted kecil">{p.jumlah_rekening} rekening</div></td>
+              <td style="text-align:right;white-space:nowrap">{p.perlu_dilengkapi_at && !p.nonaktif_at && <form method="post" action={`/admin/api/masuk/${p.id}`} style="display:inline;margin:0 10px 0 0"><input type="hidden" name="ke" value="/mulai"><button class="primary" style="min-height:32px;padding:0 12px;font-size:12px" data-lengkapi-org={p.id}>Lengkapi data</button></form>}<a class="link" href={`/admin/perusahaan/${p.id}`}>Detail</a></td>
+            </tr>
+          )) : <tr><td colspan="7" class="empty">Belum ada perusahaan. <a class="link" href="/admin/perusahaan/baru">Tambah yang pertama</a></td></tr>}</tbody>
+          {r.baris.length > 0 && <tfoot><tr>
+            <td>Total {r.jumlahPerusahaan} perusahaan</td><td>{r.jumlahPengguna} pengguna</td>
+            <td class="angka">{r.jumlahInvoice} invoice</td><td class="angka">{money(r.piutang)}</td>
+            <td class="angka">{money(r.diterimaBulan)}</td><td class="angka">{money(r.saldo)}</td><td></td>
+          </tr></tfoot>}
+        </table></div>
+      </section>
+      <p class="muted kecil" style="margin-top:12px">Saldo rekening = saldo terakhir tiap rekening terdaftar menurut mutasi Moota, dijumlahkan. "—" berarti belum ada mutasi bersaldo.</p>
+    </>
+  ) : (
+    <section class="card" data-daftar-bersih>
+      <div class="table-wrap"><table class="table" style="min-width:640px">
+        <thead><tr><th>Perusahaan</th><th>Kontak / PIC</th><th>Pengguna</th><th></th></tr></thead>
+        <tbody>{dasar.length ? dasar.map((p) => (
+          <tr data-org={p.id}>
+            <td>{p.nonaktif_at
+              ? <b style="color:var(--ink)"><span class={p.singkatan ? 'ada-singkatan' : ''} title={p.name}><span class="nama-panjang">{p.name}</span><span class="nama-pendek">{p.singkatan}</span></span></b>
+              : <form class="form-masuk" method="post" action={`/admin/api/masuk/${p.id}`}><button class="link tombol-link" style="font-size:13px" data-masuk-perusahaan={p.id} title="Masuk ke aplikasi perusahaan ini"><span class={p.singkatan ? 'ada-singkatan' : ''} title={p.name}><span class="nama-panjang">{p.name}</span><span class="nama-pendek">{p.singkatan}</span></span></button></form>}
+              <div style="margin-top:5px;display:flex;gap:5px;flex-wrap:wrap">{p.singkatan && <span class="badge netral" data-singkatan>{p.singkatan}</span>}{p.nonaktif_at ? <span class="badge nonaktif">Nonaktif</span> : <span class="badge aktif">Aktif</span>}{p.perlu_dilengkapi_at ? <span class="badge belum" data-status-org="belum">Belum lengkap</span> : null}</div></td>
+            <td class="kecil">{p.admin_utama || <span class="muted">—</span>}</td>
+            <td><span data-kolom="pengguna">{p.jumlah_pengguna}</span> pengguna</td>
+            <td style="text-align:right;white-space:nowrap">{p.perlu_dilengkapi_at && !p.nonaktif_at && <form method="post" action={`/admin/api/masuk/${p.id}`} style="display:inline;margin:0 10px 0 0"><input type="hidden" name="ke" value="/mulai"><button class="primary" style="min-height:32px;padding:0 12px;font-size:12px" data-lengkapi-org={p.id}>Lengkapi data</button></form>}<a class="link" href={`/admin/perusahaan/${p.id}`}>Detail</a></td>
+          </tr>
+        )) : <tr><td colspan="4" class="empty">Belum ada perusahaan. <a class="link" href="/admin/perusahaan/baru">Tambah yang pertama</a></td></tr>}</tbody>
+      </table></div>
+    </section>
+  )}
+</AdminLayout>

@@ -1,0 +1,66 @@
+---
+import AppLayout from '../../layouts/AppLayout.astro';
+import DialogHapus from '../../components/DialogHapus.astro';
+import { currentUser } from '../../lib/auth';
+import { listQuotes } from '../../lib/db';
+import { bolehHapusDokumen, daftarDihapus, invoiceTurunan } from '../../lib/dokumenHapus';
+import { money, dateId, statusText, badgeClass } from '../../lib/format';
+const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
+const dihapus = Astro.url.searchParams.get('dihapus') === '1';
+const quotes = dihapus ? [] : listQuotes(user.organization_id);
+const terhapus = dihapus ? daftarDihapus('quote', user.organization_id) : [];
+// Hapus / pulihkan: Pemilik, Super admin perusahaan, Admin (dicek lagi di server).
+const bisaHapus = bolehHapusDokumen(user);
+import TabHalaman from '../../components/TabHalaman.astro';
+---
+<AppLayout title="Penawaran" user={user} current="invoices">
+  <div class="heading"><div><h1>Penawaran</h1></div><a class="primary" href="/quotes/new">Buat penawaran</a></div>
+  <TabHalaman tabs={[
+    { label: 'Invoice', href: '/invoices', aktif: false },
+    { label: 'Penawaran', href: '/quotes', aktif: true },
+    { label: 'Kwitansi', href: '/payments', aktif: false },
+  ]} />
+  <div class="saring-hapus">
+    {dihapus
+      ? <a class="link" href="/quotes" data-tutup-dihapus>← Kembali ke daftar penawaran</a>
+      : <a class="link" href="/quotes?dihapus=1" data-tampil-dihapus>Tampilkan yang dihapus</a>}
+  </div>
+  {!dihapus && <div class="card"><div class="table-wrap"><table class="table">
+    <thead><tr><th>Nomor</th><th>Pelanggan</th><th>Terbit</th><th>Berlaku hingga</th><th>Total</th><th>Status</th><th></th></tr></thead>
+    <tbody>{quotes.length ? quotes.map((q) => {
+      const inv = q.status === 'converted' ? invoiceTurunan(q.id) : null;
+      return (
+      <tr data-penawaran={q.id}>
+        <td><b>{q.number}</b></td>
+        <td><a class="link" href={`/customers/${q.customer_id}`}>{q.customer_name}</a></td>
+        <td>{dateId(q.issue_date)}</td>
+        <td>{dateId(q.expiry_date)}</td>
+        <td><b>{money(q.total)}</b></td>
+        <td><span class={`badge ${badgeClass(q.status)}`}>{statusText(q.status)}</span></td>
+        <td style="white-space:nowrap">
+          <a class="link" href={`/quotes/${q.id}/cetak`} style="margin-right:14px">Cetak</a>
+          {q.status !== 'converted' && <form method="post" action={`/api/quotes/${q.id}/convert`} style="display:inline;margin-right:14px"><button class="link" style="border:0;background:none;padding:0">Jadikan invoice</button></form>}
+          {bisaHapus && <button type="button" class="link link-hapus" data-hapus-dokumen data-jenis="quote" data-label="penawaran" data-id={q.id} data-nomor={q.number} data-pelanggan={q.customer_name}
+            data-tanggal={dateId(q.issue_date)} data-total={money(q.total)}
+            data-peringatan={inv ? `Penawaran ini sudah dikonversi menjadi invoice ${inv}. Invoice ${inv} beserta kwitansinya TIDAK ikut terhapus dan tidak diubah sama sekali.` : undefined}
+            data-tombol={inv ? 'Hapus penawaran saja' : undefined}>Hapus</button>}
+        </td>
+      </tr>
+    ); }) : <tr><td colspan="7" class="empty">Belum ada penawaran.</td></tr>}</tbody>
+  </table></div></div>}
+  {dihapus && <div class="card" data-daftar-dihapus><div class="table-wrap"><table class="table">
+    <thead><tr><th>Nomor</th><th>Pelanggan</th><th>Terbit</th><th>Total</th><th>Dihapus</th><th></th></tr></thead>
+    <tbody>{terhapus.length ? terhapus.map((q) => (
+      <tr data-penawaran-dihapus={q.id}>
+        <td><b>{q.number}</b></td><td>{q.pelanggan}</td><td>{dateId(q.tanggal)}</td><td>{money(q.total)}</td>
+        <td>{dateId(q.deleted_at)}<div class="muted" style="font-size:11px">{q.dihapus_oleh || '—'}</div></td>
+        <td style="text-align:right">{bisaHapus && <form method="post" action={`/api/dokumen/quote/${q.id}`} style="margin:0"><input type="hidden" name="action" value="pulihkan"><button class="link" style="border:0;background:none;padding:0" data-pulihkan={q.id}>Pulihkan</button></form>}</td>
+      </tr>
+    )) : <tr><td colspan="6" class="empty">Tidak ada penawaran yang dihapus.</td></tr>}</tbody>
+  </table></div></div>}
+  {bisaHapus && <DialogHapus />}
+</AppLayout>
+<style>
+  .saring-hapus{display:flex;justify-content:flex-end;margin:0 0 10px;font-size:12.5px}
+  .link-hapus{border:0;background:none;padding:0;color:var(--red);cursor:pointer;font:inherit;font-weight:var(--weight-semibold);font-size:12px}
+</style>

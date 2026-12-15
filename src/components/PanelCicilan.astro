@@ -1,0 +1,214 @@
+---
+/**
+ * Panel "Cicilan" di halaman detail pinjaman: tabel cicilan, ringkasan kemajuan, dan pembayaran.
+ *   potong_gaji  setiap baris: "Akan dipotong dari gaji periode …" — tanpa tombol bayar.
+ *   transfer     karyawan pemilik (`bisaBayar`): tombol Bayar → panel tujuan transfer + unggah bukti;
+ *                bukti terkirim → "Lihat bukti" (dan "Ganti bukti" selama menunggu verifikasi).
+ * `aksi` diisi untuk pengelola (super admin / superuser): ubah metode bayar (selama cicilan belum
+ * berjalan), batalkan persetujuan, buat jadwal cicilan untuk pinjaman lama. Verifikasi bukti ada di
+ * daftar "Cicilan menunggu verifikasi" (komponen VerifikasiCicilan).
+ */
+import { daftarCicilan, ringkasCicilan, logCicilan, rekeningCicilan, cicilanBerjalan, batasBayar, LABEL_STATUS_CICILAN, LABEL_METODE } from '../lib/cicilan';
+import { LABEL_JENIS_PINJAMAN, LABEL_STATUS_PINJAMAN, type Pinjaman } from '../lib/pinjaman';
+import { namaBulan } from '../lib/periode';
+import { money, dateId, dateTimeId } from '../lib/format';
+import { zonaPerusahaan, zonaKaryawan } from '../lib/karyawan';
+import InputTanggal from './InputTanggal.astro';
+import { LABEL_ZONA, hariIni } from '../lib/waktu';
+interface Props {
+  p: Pinjaman; aksi?: string; kembali?: string; kembaliDaftar: string;
+  /** Karyawan pemilik pinjaman (boleh membayar / mengunggah bukti). */
+  bisaBayar?: boolean;
+  /** Awalan tautan bukti, mis. "/api/pinjaman/bukti?id=" (staff) atau "/admin/api/pinjaman/bukti?id=". */
+  buktiUrl: string;
+}
+const { p, aksi, kembali = '', kembaliDaftar, bisaBayar = false, buktiUrl } = Astro.props;
+const cicilan = daftarCicilan(p.id);
+const r = ringkasCicilan(cicilan);
+const zona = zonaPerusahaan(p.organization_id);
+const metode = p.metode_bayar || 'potong_gaji';
+const transfer = metode === 'transfer';
+const berjalan = cicilanBerjalan(p.id);
+const rekening = transfer ? rekeningCicilan(p.organization_id) : null;
+const log = logCicilan(p.id);
+const hariIniOrg = hariIni(zona);
+// Tanggal transfer: "hari ini" menurut zona kantor peminjam (WIB/WITA/WIT), sama dengan server.
+const zonaPeminjam = zonaKaryawan({ id: p.karyawan_id, organization_id: p.organization_id });
+const ddmm = (t: string) => `${t.slice(8, 10)}/${t.slice(5, 7)}/${t.slice(0, 4)}`;
+const WARNA: Record<string, string> = { belum: 'oranye', dipotong: 'biru', menunggu: 'ungu', lunas: 'hijau' };
+const WARNA_P: Record<string, string> = { diajukan: 'oranye', disetujui: 'biru', ditolak: 'merah', lunas: 'hijau' };
+const totalCicilan = cicilan.reduce((n, c) => n + c.nominal, 0);
+const teksTanpa = p.status === 'disetujui' ? 'Pinjaman ini disetujui sebelum ada pencatatan cicilan.' : p.status === 'diajukan' ? 'Cicilan dibuat otomatis begitu pinjaman disetujui.' : 'Tidak ada cicilan untuk pinjaman ini.';
+const persen = r.jumlah ? Math.round((r.terbayar / r.jumlah) * 100) : 0;
+const aktif = p.status === 'disetujui';
+// Keterangan & tombol per baris dihitung di sini supaya isi tabel tetap sederhana.
+const baris = cicilan.map((c) => {
+  let ket = '';
+  if (c.status === 'lunas') ket = c.bukti_berkas ? 'Dibayar lewat transfer' : c.gaji_id ? 'Dipotong dari gaji' : '';
+  else if (!transfer) ket = `Akan dipotong dari gaji periode ${namaBulan(c.bulan)}`;
+  else if (c.status === 'menunggu') ket = `Bukti dikirim ${c.bukti_at ? dateId(c.bukti_at, zona) : ''} · transfer ${c.bukti_tanggal ? ddmm(c.bukti_tanggal) : '—'}`;
+  else ket = `Batas bayar ${ddmm(batasBayar(c.bulan))}`;
+  return {
+    ...c, ket,
+    bayar: transfer && aktif && bisaBayar && c.status === 'belum',
+    ganti: transfer && aktif && bisaBayar && c.status === 'menunggu',
+    bukti: Boolean(c.bukti_berkas) && (c.status === 'menunggu' || c.status === 'lunas'),
+  };
+});
+const panelBayar = baris.filter((c) => c.bayar || c.ganti);
+---
+<section class="card pc-info" data-detail-pinjaman={p.id}>
+  <div class="pc-kepala">
+    <div>
+      <h2>{LABEL_JENIS_PINJAMAN[p.jenis]} {p.nama_lengkap}</h2>
+      <p class="muted kecil">{p.nama_perusahaan} · diajukan {dateTimeId(p.created_at, zona)} {LABEL_ZONA[zona]}</p>
+    </div>
+    <span class={`lencana ${WARNA_P[p.status]}`} data-status-pinjaman={p.status}>{LABEL_STATUS_PINJAMAN[p.status]}</span>
+  </div>
+  <dl class="pc-data">
+    <div><dt>Nominal</dt><dd><b>{money(p.nominal)}</b></dd></div>
+    <div><dt>Tenor</dt><dd>{p.jenis === 'kasbon' ? '1 kali bayar' : `${p.tenor_bulan} bulan`}</dd></div>
+    <div><dt>Metode bayar</dt><dd data-metode-bayar={metode}>{LABEL_METODE[metode]}</dd></div>
+    <div><dt>Diputus</dt><dd>{p.diputus_at ? `${dateTimeId(p.diputus_at, zona)} ${LABEL_ZONA[zona]}` : '—'}</dd></div>
+    <div><dt>Keperluan</dt><dd>{p.keterangan || '—'}</dd></div>
+    {p.catatan_putusan && <div><dt>Catatan</dt><dd>{p.catatan_putusan}</dd></div>}
+  </dl>
+  {aksi && aktif && !berjalan && <form method="post" action={aksi} class="pc-metode" data-ubah-metode>
+    <input type="hidden" name="id" value={p.id}><input type="hidden" name="kembali" value={kembali}><input type="hidden" name="aksi" value="metode">
+    <label>Ubah metode bayar<select name="metode">{Object.entries(LABEL_METODE).map(([v, l]) => <option value={v} selected={v === metode}>{l}</option>)}</select></label>
+    <button class="secondary kecil tombol kedua">Simpan metode</button>
+    <small class="muted">Bisa diubah selama belum ada cicilan yang lunas atau menunggu verifikasi.</small>
+  </form>}
+</section>
+
+<section class="card" data-panel-cicilan>
+  <div class="card-head"><div class="card-title">Cicilan</div></div>
+  {cicilan.length > 0 && <div data-isi-cicilan>
+    <div class="pc-ringkas" data-ringkas-cicilan>
+      <span>Terbayar <b data-cicilan-terbayar>{r.terbayar}</b> dari <b>{r.jumlah}</b> cicilan, sisa <b data-cicilan-sisa>{money(r.sisa)}</b></span>
+      <div class="pc-batang"><i style={`width:${persen}%`}></i></div>
+    </div>
+    <div class="table-wrap"><table class="table" style="min-width:820px">
+      <thead><tr><th>Cicilan</th><th>Periode</th><th class="angka">Nominal</th><th>Status</th><th>Keterangan</th><th>Tanggal pelunasan</th><th>Aksi</th></tr></thead>
+      <tbody>{baris.map((c) => (
+        <tr data-cicilan={c.urutan} data-status={c.status}>
+          <td><b>{c.urutan} dari {c.jumlah}</b></td>
+          <td>{namaBulan(c.bulan)}</td>
+          <td class="angka">{money(c.nominal)}</td>
+          <td><span class={`lencana ${WARNA[c.status]}`}>{LABEL_STATUS_CICILAN[c.status]}</span></td>
+          <td class="kecil" data-keterangan-cicilan>{c.ket}{c.alasan_tolak && c.status === 'belum' && <div class="pc-tolak" data-alasan-tolak>Bukti ditolak: {c.alasan_tolak}</div>}</td>
+          <td>{c.lunas_at ? dateId(c.lunas_at, zona) : '—'}</td>
+          <td style="white-space:nowrap">
+            {c.bayar && <button type="button" class="tombol kecil primary" data-buka-bayar={c.id}>Bayar</button>}
+            {c.bukti && <a class="link" href={`${buktiUrl}${c.id}`} target="_blank" rel="noopener" data-lihat-bukti={c.id}>Lihat bukti</a>}
+            {c.ganti && <button type="button" class="link-btn pc-ganti" data-buka-bayar={c.id}>Ganti bukti</button>}
+          </td>
+        </tr>
+      ))}</tbody>
+      <tfoot><tr><td colspan="2"><b>Jumlah</b></td><td class="angka"><b data-cicilan-total>{money(totalCicilan)}</b></td><td colspan="4"></td></tr></tfoot>
+    </table></div>
+    <p class="muted kecil pc-catatan">{transfer
+      ? 'Cicilan dibayar dengan transfer ke rekening perusahaan: unggah bukti lewat tombol Bayar, lalu admin memverifikasinya. Begitu semua cicilan lunas, pinjaman otomatis lunas.'
+      : 'Cicilan otomatis masuk sebagai potongan di gaji bulanan periode yang sama, dan menjadi Lunas saat gaji periode itu ditandai sudah dibayar.'}</p>
+  </div>}
+  {!cicilan.length && <p class="muted kecil pc-catatan" data-tanpa-cicilan>{teksTanpa}</p>}
+  {aksi && aktif && <div class="pc-aksi">
+    {!cicilan.length && <form method="post" action={aksi}><input type="hidden" name="id" value={p.id}><input type="hidden" name="kembali" value={kembali}>
+      <button class="primary kecil tombol" name="aksi" value="buat-cicilan" data-buat-cicilan>Buat jadwal cicilan</button></form>}
+    <form method="post" action={aksi}><input type="hidden" name="id" value={p.id}><input type="hidden" name="kembali" value={kembaliDaftar}>
+      <button class="danger kecil tombol kedua" name="aksi" value="tolak" data-batal-setuju onclick="return confirm('Batalkan persetujuan pinjaman ini? Cicilan yang belum lunas dihapus; yang sudah lunas tetap tercatat.')">Batalkan persetujuan</button></form>
+  </div>}
+  {log.length > 0 && <details class="pc-log" data-log-cicilan>
+    <summary class="link">Riwayat status cicilan ({log.length})</summary>
+    <ul>{log.map((l) => <li><b>{l.urutan ? `Cicilan ${l.urutan}` : 'Cicilan'}</b>: {l.status_lama ? LABEL_STATUS_CICILAN[l.status_lama] || l.status_lama : 'dibuat'} → {LABEL_STATUS_CICILAN[l.status_baru] || l.status_baru}{l.alasan && ` (${l.alasan})`} <span class="muted">· {l.oleh_nama || 'Sistem'} · {dateTimeId(l.created_at, zona)} {LABEL_ZONA[zona]}</span></li>)}</ul>
+  </details>}
+</section>
+
+{panelBayar.map((c) => (
+  <dialog class="pc-dialog" data-dialog-bayar={c.id} aria-label={`Bayar cicilan ${c.urutan}`}>
+    <div class="pc-d-kepala"><b>Bayar cicilan {c.urutan} dari {c.jumlah}</b><button type="button" class="pc-tutup" data-tutup-bayar aria-label="Tutup">×</button></div>
+    {rekening ? <>
+      <div class="pc-tujuan" data-rekening-tujuan>
+        <span class="muted kecil">Transfer ke</span>
+        <b>{rekening.bank_name}</b>
+        <span class="pc-norek">{rekening.account_number} <button type="button" class="link-btn" data-salin={rekening.account_number}>Salin</button></span>
+        <span class="muted kecil">a.n. {rekening.account_holder}</span>
+      </div>
+      <div class="pc-nominal"><span class="muted kecil">Nominal yang harus ditransfer</span><b data-nominal-bayar>{money(c.nominal)}</b><button type="button" class="secondary kecil tombol kedua" data-salin={String(c.nominal)}>Salin nominal</button></div>
+      <p class="kecil pc-periode">Periode <b>{namaBulan(c.bulan)}</b> · batas pembayaran <b>{ddmm(batasBayar(c.bulan))}</b></p>
+      {c.alasan_tolak && <p class="pc-tolak kecil">Bukti sebelumnya ditolak: {c.alasan_tolak}</p>}
+      <form method="post" action="/api/pinjaman/bukti" enctype="multipart/form-data" class="pc-form" data-form-bukti>
+        <input type="hidden" name="id" value={c.id}><input type="hidden" name="kembali" value={kembali}>
+        <label class="field">Bukti transfer (gambar / PDF, maks. 5 MB)<input type="file" name="bukti" accept="image/jpeg,image/png,image/webp,application/pdf" required data-berkas-bukti></label>
+        <label class="field">Tanggal transfer<InputTanggal name="tanggal" label="Tanggal transfer" maks="hari-ini" zona={zonaPeminjam} wajib isiHariIni /><small class="muted kecil">Bawaan hari ini — ganti lewat kalender bila transfernya kemarin atau sebelumnya.</small></label>
+        <label class="field">Catatan (opsional)<input name="catatan" maxlength="300" placeholder="mis. transfer dari rekening istri"></label>
+        <small class="pc-galat" data-galat-bukti hidden></small>
+        <div class="pc-d-aksi"><button type="button" class="secondary tombol kedua" data-tutup-bayar>Batal</button><button class="primary tombol" data-kirim-bukti>{c.ganti ? 'Ganti bukti' : 'Kirim bukti bayar'}</button></div>
+      </form>
+    </> : <p class="pc-tolak" data-rekening-belum>Rekening tujuan belum diatur, hubungi admin</p>}
+  </dialog>
+))}
+<script is:inline>
+  (function () {
+    document.querySelectorAll('[data-buka-bayar]').forEach(function (b) {
+      if (b.__ok) return; b.__ok = true;
+      b.addEventListener('click', function () { var d = document.querySelector('[data-dialog-bayar="' + b.dataset.bukaBayar + '"]'); if (d) d.showModal(); });
+    });
+    document.querySelectorAll('[data-dialog-bayar]').forEach(function (d) {
+      if (d.__ok) return; d.__ok = true;
+      d.querySelectorAll('[data-tutup-bayar]').forEach(function (t) { t.addEventListener('click', function () { d.close(); }); });
+      d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+      var f = d.querySelector('[data-form-bukti]');
+      if (f) f.addEventListener('submit', function (e) {
+        var i = f.querySelector('[data-berkas-bukti]'), g = f.querySelector('[data-galat-bukti]');
+        if (i.files[0] && i.files[0].size > 5 * 1024 * 1024) { e.preventDefault(); g.textContent = 'Berkas maksimal 5 MB'; g.hidden = false; }
+      });
+    });
+    document.querySelectorAll('.pc-dialog [data-salin]').forEach(function (b) {
+      if (b.__ok) return; b.__ok = true;
+      b.addEventListener('click', function () {
+        var teks = b.dataset.salin, asli = b.textContent;
+        var ok = function () { b.textContent = 'Tersalin ✓'; setTimeout(function () { b.textContent = asli; }, 1500); };
+        if (navigator.clipboard) navigator.clipboard.writeText(teks).then(ok, function () {}); else ok();
+      });
+    });
+  })();
+</script>
+<style>
+  .card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 21px 14px}
+  .pc-info{padding:18px 21px;margin-bottom:16px}
+  .pc-kepala{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+  .pc-kepala h2{margin:0;font-size:17px;color:var(--ink)}.pc-kepala p{margin:4px 0 0}
+  .pc-data{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:14px 0 0}
+  .pc-data dt{font-size:11px;font-weight:var(--weight-semibold);text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
+  .pc-data dd{margin:3px 0 0;color:var(--ink)}
+  .pc-metode{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+  .pc-metode label{display:grid;gap:4px;font-size:12px;font-weight:var(--weight-medium);color:var(--ink-2)}
+  .pc-metode select{min-height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--surface);color:var(--ink)}
+  .pc-metode small{flex-basis:100%}
+  .pc-ringkas{padding:0 21px 12px;display:grid;gap:8px;font-size:13px;color:var(--ink-2)}
+  .pc-batang{height:8px;border-radius:99px;background:var(--surface-2);overflow:hidden}
+  .pc-batang i{display:block;height:100%;background:var(--green);border-radius:99px}
+  .pc-catatan{padding:10px 21px 16px;margin:0}
+  .pc-aksi{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;padding:0 21px 18px}
+  .pc-aksi form{margin:0}
+  .pc-tolak{color:var(--red);font-weight:var(--weight-medium);margin-top:4px}
+  .pc-ganti{margin-left:8px}
+  .link-btn{background:none;border:0;padding:0;color:var(--brand);font-weight:var(--weight-semibold);font-size:12px;cursor:pointer}
+  .lencana.ungu{background:var(--brand-soft);color:var(--brand)}
+  .pc-log{padding:0 21px 18px;font-size:12.5px}.pc-log summary{cursor:pointer}.pc-log ul{margin:8px 0 0;padding-left:18px;display:grid;gap:4px;color:var(--ink-2)}
+  .pc-dialog{width:min(480px,calc(100vw - 32px));border:1px solid var(--line);border-radius:16px;padding:18px;background:var(--surface);color:var(--ink)}
+  .pc-dialog::backdrop{background:var(--backdrop)}
+  .pc-d-kepala{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+  .pc-tutup{background:none;border:0;font-size:22px;line-height:1;color:var(--muted);cursor:pointer}
+  .pc-tujuan{display:grid;gap:2px;padding:12px 14px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line)}
+  .pc-norek{font-size:var(--text-md);font-weight:var(--weight-semibold);letter-spacing:.5px;display:flex;gap:10px;align-items:center}
+  .pc-nominal{display:grid;gap:6px;justify-items:start;margin:12px 0}
+  .pc-nominal b{font-size:var(--text-xl);font-weight:var(--weight-semibold);color:var(--brand)}
+  .pc-periode{margin:0 0 10px}
+  .pc-form{display:grid;gap:10px}
+  .pc-form .field{display:grid;gap:5px;font-size:12px;font-weight:var(--weight-medium);color:var(--ink-2)}
+  .pc-form input{min-height:38px;border:1px solid var(--line);border-radius:9px;padding:6px 10px;background:var(--surface);color:var(--ink);font:inherit}
+  .pc-galat{color:var(--red)}
+  .pc-d-aksi{display:flex;justify-content:flex-end;gap:8px}
+</style>

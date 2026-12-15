@@ -5,7 +5,7 @@ import { boleh } from '../../lib/akses';
 import { getReports, isoDay } from '../../lib/db';
 import { money, dateId, monthId, number } from '../../lib/format';
 const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
-if (!boleh(user, 'laporan')) return Astro.redirect('/?error=' + encodeURIComponent('Laporan hanya untuk Master Admin dan Admin'));
+if (!boleh(user, 'laporan')) return Astro.redirect('/?error=' + encodeURIComponent('Laporan hanya untuk super admin, pemilik, dan admin'));
 
 const today = new Date();
 const defaultFrom = new Date(today.getFullYear(), today.getMonth() - 5, 1);

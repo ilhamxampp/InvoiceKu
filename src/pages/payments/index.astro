@@ -15,14 +15,14 @@ const saring = String(Astro.url.searchParams.get('status') || '');
 const payments = ['menunggu', 'terverifikasi', 'ditolak'].includes(saring) ? semua.filter((p) => p.status === saring) : semua;
 const jumlahStatus = (s: string) => semua.filter((p) => p.status === s).length;
 // Invoice yang masih bisa dibayar: sisa tagihan dikurangi pembayaran yang menunggu verifikasi.
-const open = listInvoices(user.organization_id, undefined, { bayar: 'belum' })
+const open = listInvoices(user.organization_id).filter((i) => i.balance > 0 && i.status !== 'cancelled')
   .map((i) => ({ ...i, sisa: Math.max(0, i.balance - jumlahMenungguInvoice(i.id)) }))
   .filter((i) => i.sisa > 0);
 const total = semua.filter((p) => p.status === 'terverifikasi').reduce((sum, p) => sum + p.amount, 0);
 const bisaVerifikasi = boleh(user, 'pembayaran.verifikasi');
 const KELAS_BAYAR: Record<string, string> = { menunggu: 'partial', terverifikasi: 'paid', ditolak: 'overdue' };
-// Hapus kwitansi terverifikasi = membatalkan pembayarannya (sisa tagihan invoice kembali).
-// Master Admin dan Admin — dicek lagi di server.
+// Hapus kwitansi = membatalkan pembayarannya (sisa tagihan invoice kembali).
+// Pemilik, Super admin perusahaan, Admin — dicek lagi di server.
 const bisaHapus = bolehHapusDokumen(user);
 const lihatDihapus = Astro.url.searchParams.get('dihapus') === '1';
 const terhapus = lihatDihapus ? daftarDihapus('payment', user.organization_id) : [];
@@ -38,6 +38,7 @@ import TabHalaman from '../../components/TabHalaman.astro';
   <div class="heading"><div><h1>Pembayaran</h1></div></div>
   <TabHalaman tabs={[
     { label: 'Invoice', href: '/invoices', aktif: false },
+    { label: 'Penawaran', href: '/quotes', aktif: false },
     { label: 'Kwitansi', href: '/payments', aktif: true },
   ]} />
   <div class="payment-grid">
@@ -86,9 +87,9 @@ import TabHalaman from '../../components/TabHalaman.astro';
         )) : <tr><td colspan="7" class="empty">Tidak ada kwitansi yang dihapus.</td></tr>}</tbody>
       </table></div>}
       {!lihatDihapus && <div class="table-wrap"><table class="table">
-        <thead><tr><th>Tanggal</th><th>Nomor</th><th>Invoice</th><th>Pelanggan</th><th class="num">Jumlah</th><th>Status</th><th></th></tr></thead>
+        <thead><tr><th>Tanggal</th><th>Nomor</th><th>Invoice</th><th>Pelanggan</th><th>Metode</th><th class="num">Jumlah</th><th>Status</th><th></th></tr></thead>
         <tbody>{payments.length ? payments.map((p) => (
-          <tr><td class="tnum">{dateId(p.paid_at)}</td><td class="tnum"><b>{p.number}</b></td><td class="muted tnum">{p.invoice_number || '—'}</td><td>{p.customer_name}</td><td class="num"><b>{money(p.amount)}</b><small class="muted kecil" style="display:block">{metodeText(p.method)}</small></td><td><span class={`badge ${KELAS_BAYAR[p.status] || 'draft'}`}>{LABEL_STATUS_PEMBAYARAN[p.status as keyof typeof LABEL_STATUS_PEMBAYARAN] || p.status}</span></td><td style="text-align:right;white-space:nowrap">{p.status === 'menunggu' && bisaVerifikasi && <form method="post" action={`/api/payments/${p.id}/verifikasi`} style="display:inline"><input type="hidden" name="action" value="verifikasi"><input type="hidden" name="back" value="/payments"><button class="link" data-verifikasi>Verifikasi</button></form>}{p.status === 'menunggu' && p.invoice_id && <a class="link" style="margin-left:var(--space-3)" href={`/invoices/${p.invoice_id}`}>Tolak…</a>}{p.status === 'terverifikasi' && <a class="link" href={`/payments/${p.id}/cetak`}>Kwitansi</a>}{bisaHapus && <button type="button" class="link link-hapus" style="margin-left:var(--space-3)" data-hapus-dokumen data-jenis="payment" data-label="kwitansi" data-id={p.id} data-nomor={p.number} data-pelanggan={p.customer_name} data-tanggal={dateId(p.paid_at)} data-total={money(p.amount)} data-peringatan={peringatanKwitansi(p.id)}>Hapus</button>}</td></tr>
+          <tr><td class="tnum">{dateId(p.paid_at)}</td><td class="tnum"><b>{p.number}</b></td><td class="muted tnum">{p.invoice_number || '—'}</td><td>{p.customer_name}</td><td>{metodeText(p.method)}</td><td class="num"><b>{money(p.amount)}</b></td><td><span class={`badge ${KELAS_BAYAR[p.status] || 'draft'}`}>{LABEL_STATUS_PEMBAYARAN[p.status as keyof typeof LABEL_STATUS_PEMBAYARAN] || p.status}</span></td><td style="text-align:right;white-space:nowrap">{p.status === 'menunggu' && bisaVerifikasi && <form method="post" action={`/api/payments/${p.id}/verifikasi`} style="display:inline"><input type="hidden" name="action" value="verifikasi"><input type="hidden" name="back" value="/payments"><button class="link" data-verifikasi>Verifikasi</button></form>}{p.status === 'menunggu' && p.invoice_id && <a class="link" style="margin-left:var(--space-3)" href={`/invoices/${p.invoice_id}`}>Tolak…</a>}{p.status === 'terverifikasi' && <a class="link" href={`/payments/${p.id}/cetak`}>Kwitansi</a>}{bisaHapus && <button type="button" class="link link-hapus" style="margin-left:var(--space-3)" data-hapus-dokumen data-jenis="payment" data-label="kwitansi" data-id={p.id} data-nomor={p.number} data-pelanggan={p.customer_name} data-tanggal={dateId(p.paid_at)} data-total={money(p.amount)} data-peringatan={peringatanKwitansi(p.id)}>Hapus</button>}</td></tr>
         )) : <tr><td colspan="7" class="empty">Belum ada pembayaran tercatat.</td></tr>}</tbody>
       </table></div>}
     </div>

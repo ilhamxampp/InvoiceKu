@@ -2,90 +2,112 @@
 
 **Sistem Informasi Manajemen Tagihan Piutang Usaha Berbasis Website dengan Pengingat Otomatis via WhatsApp**
 
-InvoiceKU membantu usaha mencatat pelanggan, menerbitkan invoice berkop perusahaan, mencatat dan memverifikasi pembayaran (termasuk cicilan dan potongan PPh), menerbitkan kwitansi, mengirim pengingat tagihan lewat WhatsApp, serta memantau piutang lewat dashboard dan laporan.
+InvoiceKU membantu usaha mengelola penagihan (pelanggan, invoice berkop, pembayaran dan verifikasinya, kwitansi, pengingat WhatsApp, laporan piutang), kepegawaian (karyawan, gaji bulanan, tunjangan, pinjaman dan cicilan, cuti), serta absensi dan pekerjaan lapangan (penugasan, aktivitas harian, tiket) dalam satu aplikasi.
 
-> **Catatan akademik.** Repository ini adalah salinan ruang lingkup **penagihan** dari sebuah aplikasi, disiapkan untuk keperluan akademik (tugas mata kuliah Rekayasa Perangkat Lunak, Universitas AMIKOM Yogyakarta). Modul di luar ruang lingkup penagihan sengaja tidak disertakan. **Seluruh data di dalamnya bersifat fiktif**: nama perusahaan, pelanggan, alamat, NPWP, nomor rekening, nomor telepon, email, dan nominal tagihan adalah karangan. Repository ini tidak memuat kredensial, basis data, maupun data milik pihak mana pun.
+> **Catatan akademik & data.** Repository ini adalah salinan demo untuk keperluan akademik (tugas mata kuliah Rekayasa Perangkat Lunak, Universitas AMIKOM Yogyakarta). **Seluruh data di dalamnya fiktif**: nama perusahaan, orang, pelanggan, alamat, NPWP, NIB, nomor rekening, nomor telepon/WhatsApp, email, dan nominal adalah karangan. Repository ini tidak memuat kredensial, basis data, berkas unggahan, maupun data milik pihak mana pun. Semua integrasi keluar (WhatsApp, email, Moota) **mati secara bawaan**.
+
+## Tiga permukaan aplikasi
+
+| Permukaan | Untuk | Alamat lokal |
+|---|---|---|
+| **Aplikasi utama** | Pemilik, admin, staf penagihan: pelanggan, invoice, pembayaran, laporan, mutasi bank, karyawan & gaji | <http://localhost:4321> |
+| **Portal platform** (`/admin`) | Super admin yang mengelola semua perusahaan: data perusahaan, template WhatsApp, integrasi, gaji, cuti, pinjaman, akses | <http://localhost:4321/admin> |
+| **Portal staff** | Karyawan: absensi, riwayat kehadiran, penugasan, aktivitas, tiket, cuti, pinjaman | <http://staff.localhost:4321> |
+
+Portal staff dikenali dari awalan nama host (`staff.` atau `absen.`), sama seperti di server sungguhan. Peramban modern (Chrome, Edge, Firefox) sudah mengarahkan `*.localhost` ke komputer sendiri, jadi **tidak perlu mengubah berkas hosts** maupun kode. `absen.localhost` diteruskan ke halaman absensi di `staff.localhost`.
 
 ## Fitur
 
-- **Autentikasi & hak akses** — login dengan kata sandi ter-hash (bcrypt), sesi berbasis cookie, log percobaan login. Tiga peran:
-  - **Master Admin** — seluruh fitur, termasuk kop perusahaan, integrasi WhatsApp, dan kelola pengguna.
-  - **Admin** — operasional harian: pelanggan, invoice, pembayaran & verifikasi, pengingat, laporan.
-  - **Pelanggan** — **tidak memiliki akun**. Pelanggan membuka tagihannya lewat **tautan portal bertoken** yang dikirim melalui WhatsApp/email. Ini sesuai rancangan ERD, di mana entitas PELANGGAN tidak memiliki atribut kata sandi.
-- **Manajemen pelanggan** — tambah, lihat, cari, ubah, hapus (penghapusan diblok bila pelanggan masih punya tagihan aktif).
-- **Manajemen invoice** — item barang & jasa, satuan, jumlah set, PPN otomatis (bawaan 11%, tidak berlaku untuk perusahaan non-PKP), terbilang, batal, dan hapus permanen dengan konfirmasi nomor.
-- **Invoice PDF & kwitansi** — dokumen berkop perusahaan, dapat dicetak atau diunduh sebagai PDF (Chrome headless).
-- **Pencatatan & verifikasi pembayaran** — pembayaran penuh atau bertahap (cicilan), potongan PPh (persen atau nominal), nota kredit untuk kelebihan bayar. Setiap pembayaran berstatus **Menunggu Verifikasi → Terverifikasi / Ditolak**; sisa tagihan baru berkurang dan invoice baru menjadi **Lunas** setelah pembayaran diverifikasi. Kwitansi hanya terbit untuk pembayaran terverifikasi.
-- **Pelacakan status tagihan** — Lunas, Belum Lunas, Jatuh Tempo (invoice lewat jatuh tempo ditandai otomatis oleh penjadwal).
-- **Pengingat WhatsApp** — kirim/kirim ulang invoice per pelanggan, pengingat massal "Tagih semua yang belum lunas" (dengan jeda 72 jam agar tidak dikirim ganda), antrean dengan percobaan ulang, dan **log pengiriman**.
-- **Dashboard & laporan** — total piutang, uang masuk (pembayaran terverifikasi), umur piutang, invoice terlambat, rekap per bulan, filter laporan per periode.
-- **Pengaturan identitas perusahaan** — kop (nama, logo, alamat, NIB, NPWP, status PKP), penanda tangan, penomoran dokumen, rekening tujuan transfer, dan token WhatsApp Gateway (disimpan terenkripsi).
-
-### Belum selesai
-
-- **Penjadwal pengingat otomatis H-3 / Hari-H / H+3 belum diimplementasikan.** Saat ini pengingat dikirim manual per invoice atau massal lewat tombol "Tagih semua yang belum lunas" di menu Pengaturan → Otomasi. Penjadwal yang ada hanya menandai invoice yang lewat jatuh tempo.
-- Validasi bahwa tanggal jatuh tempo tidak lebih awal dari tanggal invoice belum ada (tercatat sebagai temuan pengujian).
+- **Autentikasi & hak akses** — kata sandi ter-hash (bcrypt), sesi berbasis cookie, log login. Peran perusahaan: Master (super admin perusahaan), Pemilik, Admin, Staf (diarahkan ke portal staff), NOC dan Teknisi (lihat saja). Peran platform: Super admin utama, Super admin, Owner. Pelanggan **tidak memiliki akun**; ia membuka tagihan lewat tautan portal bertoken.
+- **Penagihan** — pelanggan, penawaran, invoice (barang & jasa, PPN, jumlah set, terbilang), invoice berulang, nota kredit, arsip & hapus lunak.
+- **Pembayaran dengan verifikasi** — pembayaran penuh atau bertahap dan potongan PPh. Setiap pembayaran berstatus **Menunggu verifikasi → Terverifikasi / Ditolak**; sisa tagihan baru berkurang dan kwitansi baru terbit setelah diverifikasi.
+- **Pengingat & otomasi** — kirim invoice, pengingat massal, antrean dengan percobaan ulang, log pengiriman.
+- **Mutasi bank** — penerimaan mutasi dari webhook Moota (dengan verifikasi tanda tangan HMAC) dan pencocokan ke invoice.
+- **Dashboard & laporan** — piutang, uang masuk, umur piutang, rekap per bulan.
+- **Kepegawaian** — data karyawan, divisi, kantor, gaji bulanan otomatis (gaji pokok, tunjangan, bonus, potongan cicilan), slip gaji, pinjaman & kasbon dengan cicilan, cuti dengan alur persetujuan.
+- **Portal staff** — absensi masuk/pulang berlokasi, riwayat kehadiran, penugasan & progres, aktivitas harian, tiket, pengajuan cuti dan pinjaman.
 
 ## Teknologi
 
 - [Astro 5](https://astro.build) (server-side rendering) + adaptor Node.js
 - SQLite melalui [better-sqlite3](https://github.com/WiseLibs/better-sqlite3), skema lewat migrasi berversi (`src/lib/migrations.ts`)
-- TypeScript, Zod (validasi form), bcryptjs (hash kata sandi)
-- puppeteer-core + Chrome/Chromium untuk ekspor PDF
-- Fonnte sebagai WhatsApp Gateway (opsional; tanpa token berjalan dalam mode simulasi)
+- TypeScript, bcryptjs, sistem token desain sendiri (`src/styles/tokens.css`, `src/styles/app.css`, ikon SVG `src/components/Ikon.astro`)
+- puppeteer-core + Chrome/Chromium untuk ekspor PDF (opsional)
 
-## Instalasi & menjalankan
+## Menjalankan di komputer sendiri
 
-Prasyarat: **Node.js 20 atau lebih baru** dan npm. Untuk ekspor PDF dibutuhkan Google Chrome/Chromium terpasang.
+**Prasyarat:** Node.js **20 atau lebih baru** (diuji dengan Node 24) dan npm. Tidak perlu berkas `.env`.
 
 ```bash
 git clone https://github.com/ilhamxampp/InvoiceKu.git
 cd InvoiceKu
 npm install
-cp .env.example .env        # Windows PowerShell: Copy-Item .env.example .env
-npm run seed                # isi data demo fiktif ke data/invoiceku.db
-npm run dev                 # buka http://localhost:4321
+npm run seed -- --reset   # buat basis data demo di data/invoiceku.db
+npm run dev               # http://localhost:4321
 ```
 
-Perintah lain:
+- `npm run seed` mengisi basis data hanya bila masih kosong; `npm run seed -- --reset` menghapus basis data lokal lalu mengisinya ulang. Tanpa langkah ini pun, server pengembangan mengisi data demo sendiri saat menemukan basis data kosong.
+- Tanggal pada data demo dihitung dari hari ini (absensi satu bulan terakhir, invoice jatuh tempo, gaji bulan lalu & bulan ini), jadi demo selalu terlihat segar setelah `--reset`.
+- Basis data, log, dan berkas unggahan berada di `data/`, yang tidak pernah masuk git.
+- Perintah lain: `npm run build` lalu `npm start` (mode produksi), `npm run test:unit`, `npm run test:gaji`, `npm run uji:moota` (uji verifikasi webhook Moota secara offline dengan data contoh dan secret palsu).
 
-| Perintah | Fungsi |
-|---|---|
-| `npm run dev` | Server pengembangan (data demo juga dibuat otomatis bila basis data kosong) |
-| `npm run build` lalu `npm start` | Build dan jalankan versi produksi (port 4321, ubah dengan `PORT=...`) |
-| `npm run seed -- --reset` | Hapus basis data lokal lalu isi ulang data demo |
-| `npm run check` | Pemeriksaan tipe TypeScript/Astro |
-| `npm run test:unit` | Unit test fungsi terbilang (butuh Node.js 23+, yang bisa menjalankan berkas `.ts` langsung) |
+### Integrasi keluar: mati secara bawaan
 
-Bila server dijalankan di port selain 4321, isi `PDF_BASE_URL` (mis. `http://127.0.0.1:8080`) di `.env` agar ekspor PDF berfungsi.
-
-### Keamanan pengiriman WhatsApp
-
-Secara bawaan aplikasi berjalan dalam **mode simulasi** (`NOTIFY_MODE=mock`): pesan WhatsApp dan email dirender lengkap lalu dicatat di log pengiriman (menu Pengaturan → Otomasi) dan konsol server, **tetapi tidak dikirim**. Pengiriman sungguhan hanya terjadi bila `NOTIFY_MODE=live` **dan** token gateway diisi. Nomor telepon pada data demo memakai format telepon tetap (0274-555-xxxx) yang ditolak oleh validasi nomor WhatsApp, sehingga tidak mungkin terkirim ke nomor milik orang lain.
+- **WhatsApp (Fonnte / gateway) dan email** hanya benar-benar dikirim bila `NOTIFY_MODE=live`. Tanpa itu, setiap pesan **dicatat utuh ke `data/log-pesan.log`** dan ditandai *SIMULASI* di log pengiriman aplikasi.
+- Nomor WhatsApp di data demo sengaja **tidak valid** (format telepon tetap `0274-555-xxxx` atau awalan `0000-`), sehingga ditolak sistem walaupun mode live dinyalakan.
+- **Moota** tidak pernah dipanggil dari aplikasi; webhook masuk ditolak kecuali `MOOTA_ENABLED=true` dan secret diatur. Mutasi bank di data demo dimasukkan langsung oleh seed.
+- Pencadangan basis data terjadwal dinonaktifkan di salinan ini.
+- Daftar seluruh variabel lingkungan (nama saja, tanpa nilai) ada di `.env.example`.
 
 ## Akun demo
 
-Dibuat oleh `npm run seed` (kata sandi tersimpan sebagai hash bcrypt di basis data):
+Semua kata sandi tersimpan sebagai hash bcrypt; nilai di bawah hanya untuk data demo lokal.
+
+**Aplikasi utama** — <http://localhost:4321/login> (PT Contoh Sejahtera)
 
 | Peran | Email | Kata sandi |
 |---|---|---|
-| Master Admin | `master@contohsejahtera.test` | `Master#2026` |
+| Master (super admin perusahaan) | `master@contohsejahtera.test` | `Master#2026` |
+| Pemilik | `pemilik@contohsejahtera.test` | `Pemilik#2026` |
 | Admin | `admin@contohsejahtera.test` | `Admin#2026` |
-| Pelanggan | — (tanpa akun) | buka `http://localhost:4321/portal/demo-pt-nusantara-demo` |
+| Staf (diarahkan ke portal staff) | `staf@contohsejahtera.test` | `Staf#2026` |
+| NOC (lihat saja) | `noc@contohsejahtera.test` | `Noc#2026` |
+| Teknisi (lihat saja) | `teknisi@contohsejahtera.test` | `Teknisi#2026` |
+| Pemilik CV Rekaan Mandiri | `pemilik@rekaanmandiri.test` | `Pemilik#2026` |
+| Pemilik PT Fiktif Nusantara Jaya | `pemilik@fiktifnusantara.test` | `Pemilik#2026` |
 
-Data demo berisi 1 perusahaan (PT Contoh Sejahtera), 8 pelanggan, 12 invoice dengan status beragam (draf, terkirim, sebagian, lunas, jatuh tempo, dibatalkan), beberapa pembayaran (terverifikasi, menunggu verifikasi, ditolak), dan catatan pengingat dalam mode simulasi.
+**Portal platform** — <http://localhost:4321/admin/login>
 
-Kata sandi demo hanya untuk mesin lokal. Jangan memakai akun demo pada server yang dapat diakses publik.
+| Peran | Email | Kata sandi |
+|---|---|---|
+| Super admin utama | `superadmin@invoiceku.test` | `Super#2026` |
+| Super admin | `platform.admin@invoiceku.test` | `Platform#2026` |
+| Owner | `platform.owner@invoiceku.test` | `Owner#2026` |
+
+**Portal staff** — <http://staff.localhost:4321/login>
+
+| Peran | Email | Kata sandi |
+|---|---|---|
+| Karyawan | `dewi.lestari@contohsejahtera.test` | `Karyawan#2026` |
+| Karyawan lain (15 orang, lihat menu Karyawan) | email masing-masing | `Karyawan#2026` |
+| Penyetuju cuti / pengelola | `master@contohsejahtera.test` | `Master#2026` |
+
+**Portal pelanggan** (tanpa akun): <http://localhost:4321/portal/demo-pt-nusantara-demo>
+
+### Isi data demo
+
+3 perusahaan fiktif beserta pemiliknya; 15 karyawan (jabatan, gaji pokok, tunjangan, rekening karangan); 12 pelanggan; 20 invoice berstatus campuran (draf, terkirim, sebagian, lunas, jatuh tempo, batal); 12 pembayaran (terverifikasi, menunggu, ditolak) dan catatan pengingat; penawaran dan invoice berulang; absensi satu bulan; pengajuan cuti berstatus campuran; pinjaman dan kasbon beserta cicilannya; tiket, tugas, dan aktivitas harian; mutasi bank; gaji bulan lalu (dibayar) dan bulan ini.
 
 ## Struktur singkat
 
 ```
 src/
-  lib/          logika bisnis (db.ts), migrasi skema, hak akses, notifikasi, PDF, seed
-  pages/        halaman & endpoint API (Astro)
+  lib/          logika bisnis (db.ts), migrasi skema, hak akses, notifikasi, gaji, absensi, seed
+  pages/        halaman & endpoint API: aplikasi utama, admin/ (platform), staff/ (portal staff)
   components/   komponen UI bersama
-  layouts/      tata letak aplikasi, halaman login, dan cetak
-scripts/        seed data demo & unit test
+  layouts/      AppLayout, AdminLayout, PortalLayout, AuthLayout, CetakLayout
+  styles/       tokens.css (token desain) & app.css (gaya dasar)
+scripts/        seed data demo, uji unit, uji webhook Moota offline
 ```
 
 ## Tim

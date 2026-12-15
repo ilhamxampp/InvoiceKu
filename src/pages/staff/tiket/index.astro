@@ -1,0 +1,63 @@
+---
+/**
+ * Tiket: daftar dengan saring status & cari nomor / judul / pelanggan, plus form tiket baru.
+ * Pengelola (superuser & karyawan selain Teknisi) melihat semua tiket perusahaannya. Teknisi hanya
+ * melihat tiket yang terkait tugas yang ia pegang, tanpa form (server menolak simpan dengan 403).
+ */
+import PortalLayout from '../../../layouts/PortalLayout.astro';
+import FormTiket from '../../../components/FormTiket.astro';
+import { penggunaPortal, pengelolaTugas } from '../../../lib/portal';
+import { daftarTiket, pelangganTiket, LABEL_STATUS_TIKET, LABEL_PRIORITAS_TIKET } from '../../../lib/tiket';
+import { zonaPerusahaan } from '../../../lib/karyawan';
+import { formatTanggal, LABEL_ZONA } from '../../../lib/waktu';
+
+const p = penggunaPortal(Astro.request);
+if (!p) return Astro.redirect('/login');
+const pt = pengelolaTugas(p);
+const org = pt?.org || p.k?.organization_id;
+if (!org) return Astro.redirect('/');
+const q = Astro.url.searchParams;
+const status = q.get('status') || '';
+const cari = (q.get('cari') || '').trim().slice(0, 80);
+const daftar = daftarTiket(org, { status, cari, karyawanId: pt ? null : p.k!.id });
+const zona = zonaPerusahaan(org);
+const WARNA_STATUS: Record<string, string> = { terbuka: 'oranye', diproses: 'biru', selesai: 'hijau', dibatalkan: 'merah' };
+const WARNA_PRIO: Record<string, string> = { rendah: '', sedang: 'biru', tinggi: 'merah' };
+---
+<PortalLayout title="Tiket" sub="Tiket permintaan & keluhan, terhubung ke tugas tim" p={p} aktif="tiket" lebar>
+  <form method="get" class="saring-tiket" data-saring-tiket>
+    <select name="status" onchange="this.form.submit()" aria-label="Status"><option value="">Semua status</option>{Object.entries(LABEL_STATUS_TIKET).map(([v, l]) => <option value={v} selected={v === status}>{l}</option>)}</select>
+    <input type="search" name="cari" value={cari} placeholder="Cari nomor, judul, atau pelanggan" aria-label="Cari tiket">
+    <button class="tombol kedua">Cari</button>
+  </form>
+
+  {pt ? <details class="kartu tiket-baru" open={!daftar.length && !cari && !status} data-tiket-baru>
+    <summary class="tombol" style="display:inline-grid;place-items:center">＋ Tiket baru</summary>
+    <div style="margin-top:14px"><FormTiket pelanggan={pelangganTiket(org)} /></div>
+  </details> : <p class="muted kecil" data-tiket-teknisi>Menampilkan tiket yang terkait tugas Anda.</p>}
+
+  <section class="card" data-daftar-tiket>
+    <div class="table-wrap"><table class="table" style="min-width:860px">
+      <thead><tr><th>Nomor</th><th>Judul</th><th>Pelanggan</th><th>Prioritas</th><th>Status</th><th>Tugas</th><th>Dibuat</th><th>Selesai</th></tr></thead>
+      <tbody>{daftar.length ? daftar.map((t) => (
+        <tr data-tiket={t.id} data-status={t.status}>
+          <td><a class="link" href={`/tiket/${t.id}`}><b>{t.nomor}</b></a></td>
+          <td style="max-width:280px">{t.judul}</td>
+          <td>{t.nama_pelanggan || <span class="muted">—</span>}</td>
+          <td><span class={`lencana ${WARNA_PRIO[t.prioritas]}`}>{LABEL_PRIORITAS_TIKET[t.prioritas]}</span></td>
+          <td><span class={`lencana ${WARNA_STATUS[t.status]}`}>{LABEL_STATUS_TIKET[t.status]}</span></td>
+          <td>{t.jumlah_tugas ? `${t.tugas_selesai}/${t.jumlah_tugas} selesai` : <span class="muted">—</span>}</td>
+          <td>{formatTanggal(t.created_at, zona)}<div class="muted kecil">{t.dibuat_nama || ''}</div></td>
+          <td>{t.selesai_at ? formatTanggal(t.selesai_at, zona) : <span class="muted">—</span>}</td>
+        </tr>
+      )) : <tr><td colspan="8" class="empty">{cari || status ? 'Tidak ada tiket yang cocok.' : 'Belum ada tiket.'}</td></tr>}</tbody>
+    </table></div>
+  </section>
+  <p class="muted kecil" style="margin-top:10px">Tanggal menurut zona waktu perusahaan ({LABEL_ZONA[zona]}).</p>
+</PortalLayout>
+<style>
+  .saring-tiket{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+  .saring-tiket input{flex:1 1 240px;min-height:38px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--surface);color:var(--ink)}
+  .saring-tiket select{min-height:38px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--surface);color:var(--ink)}
+  .tiket-baru{margin-bottom:14px}.tiket-baru summary{list-style:none;cursor:pointer}.tiket-baru summary::-webkit-details-marker{display:none}
+</style>

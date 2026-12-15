@@ -1,0 +1,38 @@
+---
+/** Penugasan semua perusahaan (semua super admin). Buat tugas setelah memilih perusahaan. */
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import KelolaTugas from '../../components/KelolaTugas.astro';
+import { pilihanPerusahaan, bolehUbahData } from '../../lib/platform';
+import { daftarTugas, LABEL_STATUS_TUGAS } from '../../lib/tugas';
+import { listDivisi } from '../../lib/divisi';
+import { listKaryawan } from '../../lib/karyawan';
+import { tiketAktif } from '../../lib/tiket';
+
+const admin = (Astro.locals as any).superAdmin;
+if (!admin) return Astro.redirect('/admin/login');
+const q = Astro.url.searchParams;
+const perusahaan = pilihanPerusahaan().filter((p) => !p.nonaktif_at);
+const org = perusahaan.find((p) => p.id === q.get('org'))?.id || null;
+const status = q.get('status');
+// Owner hanya melihat daftar tugas.
+const bisaUbah = bolehUbahData(admin);
+const tugas = daftarTugas(org, { status });
+const kembali = `/admin/tugas?${new URLSearchParams({ ...(org ? { org } : {}), ...(status ? { status } : {}) })}`;
+---
+<AdminLayout title="Penugasan" admin={admin} current="tugas">
+  <div class="heading"><div><h1>Penugasan</h1><p>Tugas karyawan per divisi: dibuat di sini atau oleh superuser perusahaan, diambil &amp; dilaporkan karyawan di staff.invoiceku.test.</p></div></div>
+  <form method="get" class="saring">
+    <select name="org" onchange="this.form.submit()"><option value="">Semua perusahaan</option>{perusahaan.map((p) => <option value={p.id} selected={p.id === org}title={p.name}>{p.pendek}</option>)}</select>
+    <select name="status" onchange="this.form.submit()"><option value="">Semua status</option>{Object.entries(LABEL_STATUS_TUGAS).map(([v, l]) => <option value={v} selected={v === status}>{l}</option>)}</select>
+  </form>
+  {org && bisaUbah
+    ? <KelolaTugas tiket={tiketAktif(org)} tugas={tugas} divisi={listDivisi(org)} karyawan={listKaryawan(org)} aksi="/admin/api/tugas" kembali={kembali} org={org} />
+    : <>
+        {bisaUbah && <p class="muted kecil">Pilih perusahaan untuk membuat atau mengubah tugas.</p>}
+        <section class="card"><div class="table-wrap"><table class="table">
+          <thead><tr><th>Tugas</th><th>Perusahaan</th><th>Divisi</th><th>Dikerjakan</th><th>Progres</th><th>Status</th></tr></thead>
+          <tbody>{tugas.length ? tugas.map((t) => <tr data-tugas={t.id}><td><b>{t.judul}</b></td><td><a class="link" href={`/admin/tugas?org=${t.organization_id}`}>{t.nama_perusahaan}</a></td><td>{t.divisi_nama || 'Semua'}</td><td>{t.nama_karyawan || '—'}</td><td>{t.progres}%</td><td>{LABEL_STATUS_TUGAS[t.status]}</td></tr>)
+            : <tr><td colspan="6" class="empty">Belum ada tugas.</td></tr>}</tbody>
+        </table></div></section>
+      </>}
+</AdminLayout>

@@ -1,0 +1,209 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { semuaRekening, mutasiTerbaruSemua, mutasiPerusahaanPeriode } from '../../lib/platform';
+import { getOrganization } from '../../lib/db';
+import { money } from '../../lib/format';
+import { formatTanggal, hariIni, isoDariIsian } from '../../lib/waktu';
+import InputTanggal from '../../components/InputTanggal.astro';
+
+const admin = (Astro.locals as any).superAdmin;
+if (!admin) return Astro.redirect('/admin/login');
+// Rekening nonaktif hanya terlihat oleh super admin utama (lib/platform semuaRekening).
+const rekening = semuaRekening(admin);
+const q = Astro.url.searchParams;
+// Klik nama perusahaan = halaman detail mutasi perusahaan itu (?org=).
+const org = q.get('org') ? getOrganization(q.get('org')!) as any : null;
+const zona = org?.zona || null;
+const jumlahSaldo = (daftar: typeof rekening) => daftar.reduce((n, b) => n + (b.saldo === null || b.saldo === undefined ? 0 : Number(b.saldo)), 0);
+const totalSaldo = jumlahSaldo(rekening);
+
+/** Tanggal mutasi dd/mm/yyyy (+ jam bila bank menyebutnya); waktu diterima memakai zona perusahaan. */
+const tgl = (m: any, z: string | null = zona) => {
+  if (m.mutation_at) {
+    const a = String(m.mutation_at).match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}:\d{2}))?/);
+    if (a) return `${a[3]}/${a[2]}/${a[1]}${a[4] && a[4] !== '00:00' ? ` ${a[4]}` : ''}`;
+  }
+  return m.received_at ? formatTanggal(m.received_at, z) : '—';
+};
+
+/* ---------- detail satu perusahaan: periode ---------- */
+const PERIODE: [string, string][] = [['bulan-ini', 'Bulan ini'], ['bulan-lalu', 'Bulan lalu'], ['3-bulan', '3 bulan terakhir'], ['tahun-ini', 'Tahun ini'], ['rentang', 'Rentang tanggal']];
+const isoKe = (d: Date) => d.toISOString().slice(0, 10);
+// Rentang dari pemilih tanggal (yyyy-mm-dd) atau tautan lama (dd/mm/yyyy).
+const dariDmy = (s: string | null) => isoDariIsian(s);
+/**
+ * Rentang tombol cepat — SELALU bulan/tahun penuh (tidak dipotong sampai hari ini). "Hari ini" menurut
+ * zona waktu perusahaan yang dibuka. Tanggal terakhir bulan = hari ke-0 bulan berikutnya, jadi 28/29
+ * (kabisat), 30, dan 31 benar dengan sendirinya — tidak ada angka tetap.
+ */
+const awalBulan = (y: number, m: number) => isoKe(new Date(Date.UTC(y, m - 1, 1)));
+const akhirBulan = (y: number, m: number) => isoKe(new Date(Date.UTC(y, m, 0)));
+function rentangCepat(k: string, kini: string): [string, string] {
+  const [y, m] = kini.split('-').map(Number) as [number, number];
+  if (k === 'bulan-lalu') return [awalBulan(y, m - 1), akhirBulan(y, m - 1)];
+  if (k === '3-bulan') return [awalBulan(y, m - 2), akhirBulan(y, m)];
+  if (k === 'tahun-ini') return [`${y}-01-01`, `${y}-12-31`];
+  return [awalBulan(y, m), akhirBulan(y, m)];
+}
+let periode = PERIODE.some(([k]) => k === q.get('periode')) ? q.get('periode')! : 'bulan-ini';
+let dari = '', sampai = '', galatPeriode = '';
+const kini = org ? hariIni(zona) : '';
+if (org) {
+  if (periode === 'rentang') {
+    const a = dariDmy(q.get('dari')), b = dariDmy(q.get('sampai'));
+    if (a && b) { [dari, sampai] = a <= b ? [a, b] : [b, a]; }
+    else { galatPeriode = 'Pilih tanggal dari & sampai lewat kalender'; periode = 'bulan-ini'; }
+  }
+  if (periode !== 'rentang') [dari, sampai] = rentangCepat(periode, kini);
+}
+const BATAS = 1000;
+const detail = org ? mutasiPerusahaanPeriode(admin, org.id, dari, sampai, BATAS) : null;
+const mutasi = org ? detail!.baris : mutasiTerbaruSemua(admin, 50);
+// Kartu saldo: saldo terakhir SEBENARNYA (tidak dipotong periode).
+const rekeningOrg = org ? rekening.filter((b) => b.org_id === org.id) : [];
+const saldoOrg = jumlahSaldo(rekeningOrg);
+const terakhirOrg = rekeningOrg.map((b) => b.mutasi_terakhir).filter(Boolean).sort().pop() || null;
+const dmy = (iso: string) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
+// Tiap tombol cepat membawa rentangnya sendiri (dihitung di server, zona perusahaan) → kolom Dari/Sampai
+// langsung terisi saat diklik, dan rentangnya ikut tersimpan di URL.
+const cepat = org ? PERIODE.filter(([k]) => k !== 'rentang').map(([k, l]) => { const [a, b] = rentangCepat(k, kini); return { k, l, dari: a, sampai: b }; }) : [];
+---
+<AdminLayout title={org ? `Mutasi ${org.name}` : 'Mutasi rekening'} admin={admin} current="rekening">
+  {!org ? <>
+    <div class="heading"><div><h1>Mutasi rekening</h1><p>{rekening.length} rekening dari seluruh perusahaan · total saldo terakhir {money(totalSaldo)}</p></div></div>
+
+    <section class="card" style="margin-bottom:18px" data-semua-rekening>
+      <div class="table-wrap"><table class="table" style="min-width:860px">
+        <thead><tr><th>Perusahaan</th><th>Rekening</th><th>Atas nama</th><th>Status</th><th class="angka">Mutasi</th><th class="angka">Saldo terakhir</th></tr></thead>
+        <tbody>{rekening.length ? rekening.map((b) => (
+          <tr>
+            <td><a class="link" style="font-size:13px" href={`/admin/rekening?org=${b.org_id}`} title="Lihat detail mutasi perusahaan ini" data-ke-mutasi>{b.org_name}</a>{b.nonaktif_at && <div><span class="badge nonaktif">Perusahaan nonaktif</span></div>}</td>
+            <td><b style="color:var(--ink)">{b.bank_name}</b><div class="muted kecil">{b.account_number}</div></td>
+            <td>{b.account_holder}</td>
+            <td>{b.active ? <span class="badge aktif">Aktif</span> : <span class="badge netral">Nonaktif</span>}</td>
+            <td class="angka">{b.jumlah_mutasi}<div class="muted kecil">{b.mutasi_terakhir ? `terakhir ${tgl({ mutation_at: b.mutasi_terakhir }, null)}` : 'belum ada'}</div></td>
+            <td class="angka"><b>{b.saldo === null || b.saldo === undefined ? <span class="muted">—</span> : money(b.saldo)}</b></td>
+          </tr>
+        )) : <tr><td colspan="6" class="empty">Belum ada rekening di perusahaan mana pun.</td></tr>}</tbody>
+        {rekening.length > 0 && <tfoot><tr><td colspan="5">Total saldo terakhir</td><td class="angka">{money(totalSaldo)}</td></tr></tfoot>}
+      </table></div>
+    </section>
+
+    <section class="card" id="mutasi" data-mutasi-admin="semua">
+      <div class="card-head"><div class="card-title">Mutasi terbaru (semua perusahaan)</div><span class="muted kecil">50 terakhir · klik nama perusahaan untuk detail mutasinya</span></div>
+      <div class="table-wrap"><table class="table" style="min-width:900px">
+        <thead><tr><th>Tanggal</th><th>Perusahaan</th><th>Rekening</th><th>Keterangan</th><th class="angka">Masuk</th><th class="angka">Keluar</th><th class="angka">Saldo</th></tr></thead>
+        <tbody>{mutasi.length ? mutasi.map((m) => (
+          <tr>
+            <td style="white-space:nowrap">{tgl(m, null)}</td>
+            <td>{m.org_name}</td>
+            <td class="muted" style="white-space:nowrap">{m.bank_name ? `${m.bank_name} · ${m.account_number}` : <span class="rek-asing" data-rekening-belum-terdaftar title="Tambahkan rekening ini di pengaturan perusahaan">Rekening belum terdaftar{m.nomor_rekening ? ` · ${m.nomor_rekening}` : ''}</span>}</td>
+            <td style="max-width:320px">{m.description || '—'}</td>
+            <td class="angka" style="color:var(--green)">{m.type === 'CR' ? `+ ${money(m.amount)}` : ''}</td>
+            <td class="angka" style="color:var(--red)">{m.type !== 'CR' ? `− ${money(m.amount)}` : ''}</td>
+            <td class="angka">{m.balance === null || m.balance === undefined ? '—' : money(m.balance)}</td>
+          </tr>
+        )) : <tr><td colspan="7" class="empty">Belum ada mutasi.</td></tr>}</tbody>
+      </table></div>
+    </section>
+  </> : <>
+    <nav class="remah" aria-label="Breadcrumb"><a href="/admin/rekening">Mutasi rekening</a> <span>›</span> <b>{org.name}</b></nav>
+    <div class="heading"><div><h1>Mutasi {org.name}</h1><p>Detail mutasi rekening perusahaan ini</p></div><a class="secondary" href="/admin/rekening">← Semua perusahaan</a></div>
+
+    <div class="saldo-org" data-saldo-perusahaan={org.id}>
+      <article class="saldo-total" data-saldo-total>
+        <span>Saldo terakhir</span>
+        <em>{org.name}</em>
+        <b>{money(saldoOrg)}</b>
+        <small>{rekeningOrg.length ? `${rekeningOrg.length} rekening` : 'Belum ada rekening'} · {terakhirOrg ? `mutasi terakhir ${tgl({ mutation_at: terakhirOrg })}` : 'belum ada mutasi'}</small>
+      </article>
+    </div>
+    {rekeningOrg.length > 0 && <div class="saldo-rek" data-daftar-rekening-org>
+      {rekeningOrg.map((b) => (
+        <article data-saldo-rekening={b.account_number}>
+          <span>{b.bank_name} · {b.account_number}{!b.active && <> <span class="badge netral">Nonaktif</span></>}</span>
+          <b>{b.saldo === null || b.saldo === undefined ? <span class="muted">—</span> : money(b.saldo)}</b>
+          <small>{b.account_holder} · {b.mutasi_terakhir ? `per ${tgl({ mutation_at: b.mutasi_terakhir })}` : <span data-belum-mutasi>belum ada mutasi</span>}</small>
+        </article>
+      ))}
+    </div>}
+
+    <section class="card" id="mutasi" data-mutasi-admin={org.id}>
+      <form method="get" class="saring-periode" data-filter-periode>
+        <input type="hidden" name="org" value={org.id}>
+        <div class="cepat">{cepat.map((c) => (
+          <a href={`/admin/rekening?${new URLSearchParams({ org: org.id, periode: c.k, dari: c.dari, sampai: c.sampai })}`} class={periode === c.k ? 'aktif' : ''} data-periode={c.k} data-isi-dari={c.dari} data-isi-sampai={c.sampai}>{c.l}</a>
+        ))}</div>
+        <div class="rentang">
+          <input type="hidden" name="periode" value="rentang">
+          <label>Dari<span data-dari><InputTanggal name="dari" value={dari} label="Dari tanggal" zona={zona} /></span></label>
+          <label>Sampai<span data-sampai><InputTanggal name="sampai" value={sampai} label="Sampai tanggal" zona={zona} /></span></label>
+          <button class={periode === 'rentang' ? 'primary' : 'secondary'}>Terapkan</button>
+        </div>
+      </form>
+      {galatPeriode && <div class="flash error" style="margin:0 0 12px">{galatPeriode}</div>}
+      <p class="muted kecil" style="margin:0 0 10px" data-periode-aktif>Periode {dmy(dari)} – {dmy(sampai)}{detail!.ringkasan.jumlah > BATAS ? ` · menampilkan ${BATAS} terbaru dari ${detail!.ringkasan.jumlah}` : ''}</p>
+      <div class="table-wrap"><table class="table" style="min-width:760px" data-tabel-mutasi-org>
+        <thead><tr><th>Tanggal</th><th>Rekening</th><th>Keterangan</th><th class="angka">Masuk</th><th class="angka">Keluar</th><th class="angka">Saldo</th></tr></thead>
+        <tbody>{mutasi.length ? mutasi.map((m) => (
+          <tr>
+            <td style="white-space:nowrap">{tgl(m)}</td>
+            <td class="muted" style="white-space:nowrap">{m.bank_name ? `${m.bank_name} · ${m.account_number}` : <span class="rek-asing" data-rekening-belum-terdaftar title="Tambahkan rekening ini di pengaturan perusahaan">Rekening belum terdaftar{m.nomor_rekening ? ` · ${m.nomor_rekening}` : ''}</span>}</td>
+            <td style="max-width:360px">{m.description || '—'}</td>
+            <td class="angka" style="color:var(--green)">{m.type === 'CR' ? `+ ${money(m.amount)}` : ''}</td>
+            <td class="angka" style="color:var(--red)">{m.type !== 'CR' ? `− ${money(m.amount)}` : ''}</td>
+            <td class="angka">{m.balance === null || m.balance === undefined ? '—' : money(m.balance)}</td>
+          </tr>
+        )) : <tr><td colspan="6" class="empty">Tidak ada mutasi di periode ini.</td></tr>}</tbody>
+      </table></div>
+      <div class="ringkas-periode" data-ringkasan-periode>
+        <div><span>Dana masuk</span><b style="color:var(--green)" data-total-masuk>{money(detail!.ringkasan.masuk)}</b></div>
+        <div><span>Dana keluar</span><b style="color:var(--red)" data-total-keluar>{money(detail!.ringkasan.keluar)}</b></div>
+        <div><span>Jumlah transaksi</span><b data-jumlah-transaksi>{detail!.ringkasan.jumlah}</b></div>
+      </div>
+    </section>
+  </>}
+</AdminLayout>
+<script is:inline>
+  (function () {
+    var dari = document.querySelector('[data-dari] input'), sampai = document.querySelector('[data-sampai] input');
+    var tombol = document.querySelectorAll('[data-filter-periode] [data-periode]');
+    // Tombol cepat: kolom Dari/Sampai langsung diisi rentangnya (dari server, zona perusahaan).
+    tombol.forEach(function (a) {
+      a.addEventListener('click', function () {
+        if (dari) dari.value = a.dataset.isiDari || '';
+        if (sampai) sampai.value = a.dataset.isiSampai || '';
+        tombol.forEach(function (x) { x.classList.toggle('aktif', x === a); });
+      });
+    });
+    // Memilih tanggal sendiri di kalender: penanda tombol cepat dilepas.
+    [dari, sampai].forEach(function (i) {
+      if (!i) return;
+      i.addEventListener('change', function () { tombol.forEach(function (x) { x.classList.remove('aktif'); }); });
+    });
+  })();
+</script>
+<style>
+  .rek-asing{display:inline-block;padding:2px 8px;border-radius:99px;background:var(--orange-soft);color:var(--orange);font-size:11px;font-weight:var(--weight-semibold)}
+  .remah{font-size:12.5px;color:var(--muted);margin:0 0 6px}.remah a{color:var(--brand);font-weight:var(--weight-medium)}.remah b{color:var(--ink)}
+  .saldo-org{margin:4px 0 12px}
+  .saldo-org article,.saldo-rek article{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;gap:3px;min-width:0}
+  .saldo-org .saldo-total{background:var(--brand-soft);border-color:transparent;padding:18px 20px}
+  .saldo-total span{font-size:12px;color:var(--muted);font-weight:var(--weight-semibold);text-transform:uppercase;letter-spacing:.4px}
+  .saldo-total em{font-style:normal;font-weight:var(--weight-semibold);color:var(--ink);overflow-wrap:anywhere}
+  .saldo-total b{font-size:var(--text-xl);font-weight:var(--weight-semibold);color:var(--brand)}
+  .saldo-total small,.saldo-rek small{color:var(--muted);overflow-wrap:anywhere}
+  .saldo-rek{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:0 0 16px}
+  .saldo-rek span{font-size:12px;color:var(--muted);font-weight:var(--weight-medium);overflow-wrap:anywhere}
+  .saldo-rek b{font-size:var(--text-lg);font-weight:var(--weight-semibold);color:var(--ink)}
+  .saring-periode{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-end;justify-content:space-between;margin:0 0 12px}
+  .cepat{display:flex;flex-wrap:wrap;gap:6px}
+  .cepat a{padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);font-weight:var(--weight-medium);font-size:12.5px}
+  .cepat a.aktif{background:var(--brand);border-color:var(--brand);color:var(--color-on-accent)}
+  .rentang{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
+  .rentang label{display:grid;gap:3px;font-size:11.5px;font-weight:var(--weight-medium);color:var(--muted)}
+  .rentang input{min-height:38px;width:128px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--surface);color:var(--ink);font:inherit}
+  .ringkas-periode{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+  .ringkas-periode div{display:grid;gap:2px}.ringkas-periode span{font-size:12px;color:var(--muted);font-weight:var(--weight-medium)}.ringkas-periode b{font-size:var(--text-md);font-weight:var(--weight-semibold);color:var(--ink)}
+  @media(max-width:640px){.ringkas-periode{grid-template-columns:1fr}.rentang input{width:112px}}
+</style>

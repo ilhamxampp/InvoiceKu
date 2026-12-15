@@ -1,0 +1,19 @@
+---
+/** Form tambah / ubah tiket (staff.invoiceku.test). Nomor tiket dibuat otomatis saat disimpan. */
+import { LABEL_PRIORITAS_TIKET, type Tiket } from '../lib/tiket';
+interface Props { t?: Tiket | null; pelanggan: { id: string; name: string }[] }
+const { t, pelanggan } = Astro.props;
+---
+<form method="post" action="/api/tiket" data-form-pintar data-form-tiket class="ft">
+  <input type="hidden" name="action" value="simpan">{t && <input type="hidden" name="id" value={t.id}>}
+  <div class="grid">
+    <label class="field penuh"><span>Judul tiket <span class="wajib">*</span></span><input name="judul" required maxlength="150" value={t?.judul || ''} placeholder="mis. Internet pelanggan putus"></label>
+    <label class="field">Pelanggan (opsional)<select name="customerId"><option value="">— Tanpa pelanggan —</option>{pelanggan.map((c) => <option value={c.id} selected={c.id === t?.customer_id}>{c.name}</option>)}</select></label>
+    <label class="field">Prioritas<select name="prioritas">{Object.entries(LABEL_PRIORITAS_TIKET).map(([v, l]) => <option value={v} selected={v === (t?.prioritas || 'sedang')}>{l}</option>)}</select></label>
+    <label class="field penuh">Deskripsi<textarea name="deskripsi" maxlength="3000" placeholder="Detail permintaan / keluhan, alamat, kontak…">{t?.deskripsi || ''}</textarea></label>
+  </div>
+  <div class="aksi"><button class="tombol">{t ? 'Simpan perubahan' : 'Buat tiket'}</button></div>
+</form>
+<style>
+  .ft .aksi{display:flex;justify-content:flex-end;margin-top:12px}
+</style>

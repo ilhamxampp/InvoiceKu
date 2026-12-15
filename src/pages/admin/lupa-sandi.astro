@@ -1,0 +1,13 @@
+---
+import AuthLayout from '../../layouts/AuthLayout.astro';
+import LupaSandiAuth from '../../components/LupaSandiAuth.astro';
+import { superAdminSaatIni } from '../../lib/adminAuth';
+import { tiketBerlaku, PESAN_KEDALUWARSA } from '../../lib/lupaSandi';
+if (superAdminSaatIni(Astro.request)) return Astro.redirect('/admin');
+Astro.response.headers.set('Cache-Control', 'no-store');
+const t = Astro.url.searchParams.get('t');
+if (t && !tiketBerlaku('admin', t)) return Astro.redirect(`/admin/lupa-sandi?error=${encodeURIComponent(PESAN_KEDALUWARSA)}`);
+---
+<AuthLayout title="Lupa kata sandi super admin">
+  <LupaSandiAuth api="/admin/api/lupa-sandi" login="/admin/login" t={t} />
+</AuthLayout>

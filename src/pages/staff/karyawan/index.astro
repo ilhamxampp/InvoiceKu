@@ -1,0 +1,101 @@
+---
+/**
+ * Menu Data karyawan staff.invoiceku.test.
+ *   KARYAWAN   hanya data DIRINYA (termasuk NPWP/KTP & rekening), bisa diubah; tanpa gaji/bonus.
+ *   SUPERUSER  daftar semua karyawan perusahaannya (KTP, rekening, HP, gaji) + tambah/ubah.
+ *   Super admin utama (mode pantau): semua karyawan semua perusahaan (PantauStaff).
+ * Akun yang karyawan sekaligus superuser melihat daftar tim (?tab=tim) dan datanya (?tab=saya).
+ */
+import PortalLayout from '../../../layouts/PortalLayout.astro';
+import PantauStaff from '../../../components/PantauStaff.astro';
+import { penggunaPortal, superAdminPortal } from '../../../lib/portal';
+import { listKaryawan, profilSaya } from '../../../lib/karyawan';
+import { LABEL_PERAN } from '../../../lib/akses';
+import { dateLong, money } from '../../../lib/format';
+import CariLangsung from '../../../components/CariLangsung.astro';
+import Sorot from '../../../components/Sorot.astro';
+
+const sa = superAdminPortal(Astro.request);
+const p = sa ? null : penggunaPortal(Astro.request);
+if (!sa && !p) return Astro.redirect('/login');
+const q = Astro.url.searchParams;
+const tab = p ? (p.su && (q.get('tab') === 'tim' || !p.k) ? 'tim' : 'saya') : 'tim';
+// Data diri karyawan sekarang di Setting → Profil.
+if (p && tab === 'saya') return Astro.redirect('/profil');
+const cari = (q.get('q') || '').trim().slice(0, 80);
+// Pencarian di server atas SELURUH karyawan perusahaan (lib/karyawan.ts polaCariKaryawan).
+const daftar = p?.su && tab === 'tim' ? listKaryawan(p.su.org, cari) : [];
+const saya = p?.k && tab === 'saya' ? profilSaya(p.k) : null;
+---
+<PortalLayout title="Data karyawan" p={p} sa={sa} aktif="karyawan" lebar={tab === 'tim'}>
+  {sa ? <PantauStaff org={q.get('org')} /> : <>
+    <div class="kepala-hal">
+      <div><h1>Data karyawan</h1><p class="sub">{tab === 'tim' ? `${daftar.length} karyawan · ${p!.su!.namaPerusahaan}` : 'Data diri Anda'}</p></div>
+      {tab === 'tim' && <a class="tombol" href="/karyawan/baru" data-tambah-karyawan-staff>＋ Tambah karyawan</a>}
+    </div>
+    {p!.k && p!.su && <nav class="tab"><a href="/karyawan?tab=saya" class={tab === 'saya' ? 'aktif' : ''}>Data saya</a><a href="/karyawan?tab=tim" class={tab === 'tim' ? 'aktif' : ''}>Semua karyawan</a></nav>}
+
+    {tab === 'tim' && (
+      <form method="get" class="saring-staff" role="search" data-cari-karyawan-staff><input type="hidden" name="tab" value="tim">
+        <CariLangsung cari={cari} placeholder="Cari nama, jabatan, email, No. HP, ID karyawan" />
+      </form>
+      <p class="muted kecil" data-jumlah-cari style="margin:0 0 8px">{cari ? <><b>{daftar.length}</b> karyawan cocok dengan "<b>{cari}</b>"</> : ''}</p>
+      <section class="card" data-daftar-karyawan-tim>
+        <div class="table-wrap"><table class="table">
+          <thead><tr><th>Nama</th><th>Jabatan</th><th>Kontak</th><th>NPWP / KTP</th><th>Rekening</th><th class="angka">Gaji</th><th></th></tr></thead>
+          <tbody data-hasil-cari>{daftar.length ? daftar.map((k) => (
+            <tr data-karyawan={k.id}>
+              <td><b><Sorot teks={k.nama_lengkap} cari={cari} /></b>{k.nonaktif_at && <span class="lencana oranye" style="margin-left:6px">Nonaktif</span>}{k.peran_invoiceku && <div class="muted kecil">invoiceku.test: {LABEL_PERAN[k.peran_invoiceku] || k.peran_invoiceku}</div>}</td>
+              <td>{k.jabatan ? <Sorot teks={k.jabatan} cari={cari} /> : <span class="muted">—</span>}{k.divisi_nama && <div class="muted kecil">{k.divisi_nama}</div>}{k.kode && <div class="muted kecil"><Sorot teks={k.kode} cari={cari} /></div>}</td>
+              <td><Sorot teks={k.email} cari={cari} /><div class="muted kecil"><Sorot teks={k.no_hp || ''} cari={cari} /></div></td>
+              <td>{k.npwp_ktp || <span class="muted">—</span>}</td>
+              <td>{k.bank_nomor ? <>{k.bank_nama || ''} {k.bank_nomor}</> : <span class="muted">—</span>}</td>
+              <td class="angka">{money(k.gaji)}</td>
+              <td style="text-align:right"><a class="link" href={`/karyawan/${k.id}`}>Ubah</a></td>
+            </tr>
+          )) : <tr><td colspan="7">{cari
+            ? <div class="kosong-cari" data-kosong-cari><b>Tidak ada karyawan yang cocok dengan "{cari}"</b><span>Pencarian mencakup nama, jabatan, email, No. HP, dan ID karyawan.</span><a class="link" href="/karyawan?tab=tim">Kosongkan pencarian</a></div>
+            : <div class="empty">Belum ada karyawan.</div>}</td></tr>}</tbody>
+        </table></div>
+      </section>
+    )}
+
+    {tab === 'saya' && saya && <>
+      <form class="kartu" method="post" action="/api/profil" data-form-pintar data-form-profil-karyawan>
+        <h2>Data diri</h2>
+        <input type="hidden" name="kembali" value="/karyawan">
+        <div class="grid">
+          <label class="field penuh"><span>Nama lengkap <span class="wajib">*</span></span><input name="namaLengkap" value={saya.nama_lengkap} required minlength="2" maxlength="120"></label>
+          <label class="field">Nama panggilan<input name="namaPanggilan" value={saya.nama_panggilan || ''} maxlength="60"></label>
+          <label class="field">No. HP (WhatsApp)<input name="noHp" value={saya.no_hp || ''} inputmode="tel" placeholder="0812…"></label>
+          <label class="field">Tanggal lahir<input name="tanggalLahir" type="date" value={saya.tanggal_lahir || ''}></label>
+          <label class="field">NPWP / KTP<input name="npwpKtp" value={saya.npwp_ktp || ''} maxlength="40" autocomplete="off"></label>
+          <label class="field">Nama bank<input name="bankNama" value={saya.bank_nama || ''} maxlength="60" placeholder="mis. BCA"></label>
+          <label class="field">Nomor rekening<input name="bankNomor" value={saya.bank_nomor || ''} inputmode="numeric" maxlength="40" autocomplete="off"></label>
+          <label class="field">Email (username)<input value={saya.email} readonly></label>
+          <label class="field">Jabatan<input value={saya.jabatan || '—'} readonly></label>
+          <label class="field">Tanggal mulai kerja<input value={saya.tanggal_mulai ? dateLong(saya.tanggal_mulai) : '—'} readonly></label>
+        </div>
+        <p class="muted kecil" style="margin:12px 0 0">Email, jabatan, tanggal mulai kerja, gaji, dan bonus absensi diatur oleh superuser perusahaan.</p>
+        <div class="aksi"><button class="tombol">Simpan</button></div>
+      </form>
+
+      <form class="kartu" method="post" action="/api/sandi" data-form-pintar data-form-sandi-karyawan>
+        <h2>Ganti kata sandi</h2>
+        <input type="hidden" name="kembali" value="/karyawan">
+        <div class="grid">
+          <label class="field penuh">Kata sandi sekarang<input name="lama" type="password" autocomplete="current-password" required></label>
+          <label class="field">Kata sandi baru<input name="baru" type="password" autocomplete="new-password" required minlength="8"></label>
+          <label class="field">Ulangi kata sandi baru<input name="ulang" type="password" autocomplete="new-password" required></label>
+        </div>
+        <div class="aksi"><button class="tombol kedua">Ganti kata sandi</button></div>
+      </form>
+    </>}
+  </>}
+</PortalLayout>
+<style>
+  .saring-staff{display:flex;gap:8px;margin:0 0 6px}
+  .kepala-hal{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+  .wajib{color:var(--red)}
+  .table td,.table th{white-space:nowrap}
+</style>

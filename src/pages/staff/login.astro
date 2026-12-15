@@ -1,0 +1,6 @@
+---
+import LoginPortal from '../../components/LoginPortal.astro';
+import { penggunaPortal, superAdminPortal } from '../../lib/portal';
+if (penggunaPortal(Astro.request) || superAdminPortal(Astro.request)) return Astro.redirect('/');
+---
+<LoginPortal />

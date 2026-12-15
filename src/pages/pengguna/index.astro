@@ -12,7 +12,7 @@ if (!boleh(user, 'pengguna.kelola')) return Astro.redirect('/?error=' + encodeUR
 const org = getOrganization(user.organization_id);
 const anggota = listAnggota(user.organization_id);
 const bisaDiberi = peranYangBisaDikelola(user);
-// Peran pengguna yang sudah ada hanya boleh diubah Master Admin (dicek lagi di server).
+// Peran pengguna yang sudah ada hanya boleh diubah Pemilik (dicek lagi di server).
 const ubahPeran = bolehUbahPeran(user);
 const aktorUtama = masterUtama(user);
 const bisaDikelola = (a: any) => a.id !== user.id && bisaDiberi.includes(a.role) && (!a.is_master_utama || aktorUtama);
@@ -35,6 +35,7 @@ const bisaDikelola = (a: any) => a.id !== user.id && bisaDiberi.includes(a.role)
           <td>{a.email}</td>
           <td>
             <span class="badge draft">{LABEL_PERAN[a.role] || a.role}</span>
+            {a.is_master_utama ? <span class="badge paid" style="margin-left:var(--space-2)">Master utama</span> : null}
             {a.id === user.id && <span class="muted kecil" style="margin-left:var(--space-2)">(Anda)</span>}
           </td>
           <td class="muted tnum">{dateId(a.created_at)}</td>
@@ -48,7 +49,7 @@ const bisaDikelola = (a: any) => a.id !== user.id && bisaDiberi.includes(a.role)
                   <label class="field">Jabatan<input name="jobTitle" value={a.job_title || ''}></label>
                   {ubahPeran ? <label class="field">Role
                     <select name="role" data-ubah-peran>{bisaDiberi.map((r) => <option value={r} selected={r === a.role}>{LABEL_PERAN[r]}</option>)}</select>
-                  </label> : <label class="field">Role<input value={LABEL_PERAN[a.role] || a.role} disabled title="Peran hanya bisa diubah Master Admin"><input type="hidden" name="role" value={a.role}></label>}
+                  </label> : <label class="field">Role<input value={LABEL_PERAN[a.role] || a.role} disabled title="Peran hanya bisa diubah Pemilik perusahaan"><input type="hidden" name="role" value={a.role}></label>}
                   <label class="field">Kata sandi baru<input name="password" type="password" minlength="8" autocomplete="new-password" placeholder="kosongkan bila tetap"></label>
                   <div class="kelola-aksi">
                     <button class="primary" name="action" value="update">Simpan</button>

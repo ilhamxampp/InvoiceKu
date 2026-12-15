@@ -1,0 +1,10 @@
+---
+import TabHalaman from './TabHalaman.astro';
+interface Props { aktif: 'daftar' | 'absensi' | 'gaji' }
+const { aktif } = Astro.props;
+---
+<TabHalaman tabs={[
+  { label: 'Karyawan', href: '/karyawan', aktif: aktif === 'daftar' },
+  { label: 'Rekap absensi', href: '/karyawan/absensi', aktif: aktif === 'absensi' },
+  { label: 'Gaji bulanan', href: '/karyawan/gaji', aktif: aktif === 'gaji' },
+]} />

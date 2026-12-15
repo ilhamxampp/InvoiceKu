@@ -1,0 +1,14 @@
+---
+import PortalLayout from '../layouts/PortalLayout.astro';
+---
+<PortalLayout title="Masuk">
+  <div class="kartu" data-login-portal="staff">
+    <h1>Selamat datang</h1>
+    <form method="post" action="/api/login" style="display:grid;gap:12px">
+      <label class="field">Username (email)<input name="email" type="email" autocomplete="username" required autofocus></label>
+      <label class="field">Kata sandi<input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="tombol">Masuk</button>
+    </form>
+    <p class="kecil" style="margin:14px 0 0;text-align:center"><a href="/lupa-sandi" data-lupa-sandi-link>Lupa kata sandi?</a></p>
+  </div>
+</PortalLayout>

@@ -1,0 +1,173 @@
+---
+/** Pesan WhatsApp massal ke karyawan (semua / per perusahaan) + template. Super admin utama & Owner. */
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { pilihanPerusahaan } from '../../lib/platform';
+import { bolehSiaran, daftarTemplate, ringkasPenerima, riwayatSiaran, penerimaSiaran, VARIABEL_SIARAN } from '../../lib/siaranWa';
+import { formatTanggalJam } from '../../lib/waktu';
+
+const admin = (Astro.locals as any).superAdmin;
+if (!admin) return Astro.redirect('/admin/login');
+if (!bolehSiaran(admin)) return Astro.redirect('/admin?error=' + encodeURIComponent('Pesan WhatsApp massal hanya untuk super admin utama & Owner'));
+
+const template = daftarTemplate();
+const ringkas = ringkasPenerima();
+const perusahaan = pilihanPerusahaan().filter((p) => !p.nonaktif_at && ringkas[p.id]);
+const semua = Object.values(ringkas).reduce((a, r) => ({ total: a.total + r.total, adaHp: a.adaHp + r.adaHp }), { total: 0, adaHp: 0 });
+const riwayat = riwayatSiaran(20);
+const dipilih = Astro.url.searchParams.get('siaran');
+const rinci = dipilih ? riwayat.find((s) => s.id === dipilih) : null;
+const rincian = rinci ? penerimaSiaran(rinci.id) : [];
+const adaBerjalan = riwayat.some((s) => s.status === 'berjalan');
+const LABEL_STATUS: Record<string, string> = { berjalan: 'Mengirim…', selesai: 'Selesai', terputus: 'Terputus' };
+const LABEL_PENERIMA: Record<string, string> = { terkirim: 'Terkirim', gagal: 'Gagal', dilewati: 'Dilewati', antre: 'Antre' };
+---
+<AdminLayout title="Pesan WhatsApp" admin={admin} current="wa">
+  <nav class="tab-wa" aria-label="Pesan WhatsApp"><a href="/admin/wa" class="aktif">Kirim pesan</a><a href="/admin/wa/otomatis" data-tab-otomatis>Pesan otomatis</a></nav>
+  <div class="heading"><div><h1>Pesan WhatsApp</h1><p>Kirim pesan ke semua karyawan atau karyawan satu perusahaan. Tiap pesan dikirim lewat WhatsApp perusahaan karyawannya; perusahaan yang belum menyambungkan WhatsApp memakai WhatsApp server.</p></div></div>
+
+  <div class="dua-wa">
+    <form class="kartu" method="post" action="/admin/api/wa" data-form-pintar data-form-siaran>
+      <h2>Kirim pesan</h2>
+      <label class="field">Template
+        <select name="template" data-pilih-template>
+          <option value="">— Tulis pesan sendiri —</option>
+          {template.map((t) => <option value={t.id} data-isi={t.isi}>{t.nama}</option>)}
+        </select>
+      </label>
+      <label class="field">Kirim ke
+        <select name="org" required data-pilih-sasaran>
+          <option value="semua" data-jumlah={semua.adaHp}>Semua perusahaan — {semua.adaHp} dari {semua.total} karyawan ber-No. HP</option>
+          {perusahaan.map((p) => { const r = ringkas[p.id]!; return <option value={p.id} data-jumlah={r.adaHp} title={p.name}>{p.pendek} — {r.adaHp} dari {r.total} karyawan{r.wa ? '' : ' · WA server'}</option>; })}
+        </select>
+      </label>
+      <label class="field">Isi pesan<textarea name="isi" rows="8" maxlength="2000" required data-isi-siaran placeholder="Halo $nama, ..."></textarea></label>
+      <div class="variabel" data-variabel>{VARIABEL_SIARAN.map(([v, arti]) => <button type="button" class="chip" data-sisip={v} title={arti}>{v}</button>)}</div>
+      <p class="muted kecil" style="margin:8px 0 0">Klik variabel untuk menyisipkannya. Contoh: <code>$nama</code> menjadi nama panggilan tiap karyawan.</p>
+      <div class="pratinjau" data-pratinjau hidden><b>Pratinjau</b><div data-pratinjau-isi></div></div>
+      <div class="tes-wa" data-tes-wa>
+        <label class="field">Nomor tes (opsional)<input name="nomor" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="mis. nomor pribadi 0812xxxxxxx" data-nomor-tes></label>
+        <button class="tombol kedua" name="action" value="tes" data-tombol-tes-wa>Kirim tes ke nomor ini</button>
+      </div>
+      <p class="muted kecil" style="margin:6px 0 0">Tes dikirim ke 1 nomor saja dengan variabel diisi data karyawan pertama di sasaran terpilih, lewat WhatsApp yang sama dengan pengiriman sungguhan.</p>
+      <div class="aksi"><button class="tombol" name="action" value="kirim" data-tombol-kirim-siaran disabled={adaBerjalan}>Kirim pesan ke karyawan</button></div>
+      {adaBerjalan && <p class="muted kecil" style="margin:8px 0 0">Masih ada pengiriman yang berjalan — tunggu sampai selesai.</p>}
+    </form>
+
+    <section class="kartu" id="template" data-daftar-template>
+      <h2>Template ({template.length})</h2>
+      {template.map((t) => (
+        <details class="tpl" data-template={t.id}>
+          <summary><b>{t.nama}</b><span class="muted kecil">{t.isi.slice(0, 70)}{t.isi.length > 70 ? '…' : ''}</span></summary>
+          <form method="post" action="/admin/api/wa" data-form-pintar>
+            <input type="hidden" name="action" value="template-simpan"><input type="hidden" name="id" value={t.id}>
+            <label class="field">Nama template<input name="nama" required maxlength="80" value={t.nama}></label>
+            <label class="field">Isi pesan<textarea name="isi" rows="6" maxlength="2000" required>{t.isi}</textarea></label>
+            <div class="aksi"><button class="tombol kecil">Simpan</button></div>
+          </form>
+          <form method="post" action="/admin/api/wa" style="margin:8px 0 0">
+            <input type="hidden" name="action" value="template-hapus"><input type="hidden" name="id" value={t.id}>
+            <button class="tombol bahaya kecil" data-nama={t.nama} onclick="return confirm('Hapus template ' + this.dataset.nama + '?')">Hapus template</button>
+          </form>
+        </details>
+      ))}
+      {!template.length && <p class="muted kecil">Belum ada template.</p>}
+      <details class="tpl baru" open={!template.length} data-template-baru>
+        <summary><b>＋ Template baru</b></summary>
+        <form method="post" action="/admin/api/wa" data-form-pintar>
+          <input type="hidden" name="action" value="template-simpan">
+          <label class="field">Nama template<input name="nama" required maxlength="80" placeholder="mis. Pengumuman libur"></label>
+          <label class="field">Isi pesan<textarea name="isi" rows="6" maxlength="2000" required placeholder="Halo $nama, ..."></textarea></label>
+          <p class="muted kecil" style="margin:0">Variabel: {VARIABEL_SIARAN.map(([v]) => v).join(', ')}</p>
+          <div class="aksi"><button class="tombol kecil">Simpan template</button></div>
+        </form>
+      </details>
+    </section>
+  </div>
+
+  <section class="kartu" id="riwayat" data-riwayat-siaran>
+    <h2>Riwayat pengiriman</h2>
+    {riwayat.length ? <div class="table-wrap"><table class="table">
+      <thead><tr><th>Waktu</th><th>Sasaran</th><th>Oleh</th><th class="angka">Terkirim</th><th class="angka">Gagal</th><th>Status</th><th></th></tr></thead>
+      <tbody>{riwayat.map((s) => (
+        <tr data-siaran={s.id} data-status={s.status}>
+          <td>{formatTanggalJam(s.created_at)}</td><td>{s.sasaran}</td><td>{s.oleh_nama || '—'}</td>
+          <td class="angka">{s.terkirim} / {s.total}</td><td class="angka">{s.gagal}</td>
+          <td><span class={`badge ${s.status === 'selesai' ? 'aktif' : s.status === 'berjalan' ? 'netral' : 'nonaktif'}`}>{LABEL_STATUS[s.status] || s.status}</span></td>
+          <td style="text-align:right"><a href={`/admin/wa?siaran=${s.id}#riwayat`}>Rincian</a></td>
+        </tr>
+      ))}</tbody>
+    </table></div> : <p class="muted kecil" style="margin:0">Belum ada pesan yang dikirim.</p>}
+
+    {rinci && <div class="rinci" data-rincian-siaran={rinci.id}>
+      <h3>Rincian · {rinci.sasaran} · {formatTanggalJam(rinci.created_at)}</h3>
+      <pre class="isi-terkirim">{rinci.isi}</pre>
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>Karyawan</th><th>Perusahaan</th><th>No. HP</th><th>Hasil</th><th>Keterangan</th></tr></thead>
+        <tbody>{rincian.map((p) => (
+          <tr data-penerima={p.status}><td>{p.nama}</td><td>{p.perusahaan || '—'}</td><td>{p.nomor || '—'}</td>
+            <td><span class={`badge ${p.status === 'terkirim' ? 'aktif' : p.status === 'antre' ? 'netral' : 'nonaktif'}`}>{LABEL_PENERIMA[p.status] || p.status}</span></td>
+            <td class="muted kecil">{p.keterangan || ''}</td></tr>
+        ))}</tbody>
+      </table></div>
+    </div>}
+  </section>
+</AdminLayout>
+<script is:inline define:vars={{ adaBerjalan }}>
+  (function () {
+    var form = document.querySelector('[data-form-siaran]'); if (!form) return;
+    var isi = form.querySelector('[data-isi-siaran]'), tpl = form.querySelector('[data-pilih-template]'), sasaran = form.querySelector('[data-pilih-sasaran]');
+    var prev = form.querySelector('[data-pratinjau]'), prevIsi = form.querySelector('[data-pratinjau-isi]');
+    var contoh = { '$nama_lengkap': 'Budi Santoso', '$nama': 'Budi', '$perusahaan': 'PT Contoh', '$jabatan': 'Teknisi', '$tanggal': new Date().toLocaleDateString('en-GB') };
+    function pratinjau() {
+      var t = isi.value.trim(); prev.hidden = !t;
+      prevIsi.textContent = t.replace(/\$(nama_lengkap|nama|perusahaan|jabatan|tanggal)\b/g, function (v) { return contoh[v] || v; });
+    }
+    tpl.addEventListener('change', function () {
+      var o = tpl.selectedOptions[0];
+      if (o && o.dataset.isi != null && (!isi.value.trim() || confirm('Ganti isi pesan dengan template ini?'))) isi.value = o.dataset.isi;
+      pratinjau();
+    });
+    isi.addEventListener('input', pratinjau);
+    form.querySelectorAll('[data-sisip]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var v = b.dataset.sisip, a = isi.selectionStart || isi.value.length, z = isi.selectionEnd || a;
+        isi.value = isi.value.slice(0, a) + v + isi.value.slice(z); isi.focus(); isi.selectionStart = isi.selectionEnd = a + v.length; pratinjau();
+      });
+    });
+    var nomorTes = form.querySelector('[data-nomor-tes]');
+    try { if (nomorTes && !nomorTes.value) nomorTes.value = localStorage.getItem('invoiceku-wa-nomor-tes') || ''; } catch (_) {}
+    form.addEventListener('submit', function (e) {
+      if (e.submitter && e.submitter.value === 'tes') {
+        try { localStorage.setItem('invoiceku-wa-nomor-tes', nomorTes.value.trim()); } catch (_) {}
+        if (!nomorTes.value.trim()) { e.preventDefault(); e.stopImmediatePropagation(); nomorTes.focus(); return; }
+        return;
+      }
+      var o = sasaran.selectedOptions[0];
+      if (!confirm('Kirim pesan ini ke ' + (o ? o.dataset.jumlah : '?') + ' karyawan (' + (o ? o.textContent.split(' — ')[0] : '') + ')?\nPesan WhatsApp yang sudah terkirim tidak bisa ditarik.')) { e.preventDefault(); e.stopImmediatePropagation(); }
+    }, true);
+    // Selama ada pengiriman berjalan, muat ulang halaman tiap 5 detik untuk memperbarui hasilnya.
+    if (adaBerjalan) setTimeout(function () { location.reload(); }, 5000);
+  })();
+</script>
+<style>
+  .tab-wa{display:inline-flex;gap:4px;padding:4px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);margin-bottom:14px}
+  .tab-wa a{padding:7px 14px;border-radius:9px;font-weight:var(--weight-semibold);font-size:13px;color:var(--muted)}
+  .tab-wa a.aktif{background:var(--brand);color:var(--color-on-accent)}
+  .dua-wa{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;align-items:start}
+  .tes-wa{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)}
+  .tes-wa .field{flex:1 1 220px;margin:0}
+  .variabel{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .chip{border:1px solid var(--line);background:var(--surface);color:var(--brand);border-radius:999px;padding:4px 10px;font-size:var(--text-xs);font-weight:var(--weight-medium);cursor:pointer}
+  .chip:hover{background:var(--brand-soft)}
+  .pratinjau{margin-top:12px;padding:12px 14px;border-radius:12px;background:var(--brand-soft);font-size:13px}
+  .pratinjau div{white-space:pre-wrap;margin-top:6px;color:var(--ink);overflow-wrap:anywhere}
+  .tpl{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+  .tpl summary{cursor:pointer;display:grid;gap:2px;list-style:none}.tpl summary::-webkit-details-marker{display:none}
+  .tpl[open] summary{margin-bottom:10px}
+  .tpl.baru summary b{color:var(--brand)}
+  .rinci{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
+  .rinci h3{font-size:var(--text-sm);font-weight:var(--weight-semibold);margin:0 0 10px}
+  .isi-terkirim{white-space:pre-wrap;font-size:var(--text-sm);background:var(--bg, transparent);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 12px;color:var(--ink);overflow-wrap:anywhere}
+  .table-wrap{overflow-x:auto}
+  @media(max-width:900px){.dua-wa{grid-template-columns:1fr}}
+</style>

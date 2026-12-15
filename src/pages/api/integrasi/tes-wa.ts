@@ -5,11 +5,11 @@ import { kirimTesWa } from '../../../lib/notify';
 import { bolehTesWa } from '../../../lib/integrasi';
 import { getOrganization } from '../../../lib/db';
 
-/** Tombol "Kirim pesan tes" di Pengaturan → Integrasi (Master Admin). */
+/** Tombol "Kirim pesan tes" di Pengaturan → Integrasi (admin master perusahaan). */
 export const POST: APIRoute = async ({ request }) => {
   const user = currentUser(request);
   if (!user) return Response.json({ ok: false, pesan: 'Sesi berakhir, silakan masuk lagi' }, { status: 401 });
-  if (!boleh(user, 'integrasi.kelola')) return Response.json({ ok: false, pesan: 'Integrasi hanya bisa diatur Master Admin' }, { status: 403 });
+  if (!boleh(user, 'integrasi.kelola')) return Response.json({ ok: false, pesan: 'Integrasi diatur super admin utama InvoiceKU' }, { status: 403 });
   if (!bolehTesWa(`usr:${user.id}`)) return Response.json({ ok: false, pesan: 'Terlalu sering. Tunggu satu menit.' }, { status: 429 });
   const body = await request.json().catch(() => ({}));
   const hasil = await kirimTesWa({

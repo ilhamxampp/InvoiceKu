@@ -1,24 +1,34 @@
 ---
 import '../styles/tokens.css';
 import '../styles/app.css';
-import FormPintar from '../components/FormPintar.astro';
 import Ikon from '../components/Ikon.astro';
-import { akunBerSandiBawaan, getOrganization, jumlahPembayaranMenunggu, namaPendek } from '../lib/db';
-import { boleh, LABEL_PERAN } from '../lib/akses';
+import FormPintar from '../components/FormPintar.astro';
+import PitaSuperAdmin from '../components/PitaSuperAdmin.astro';
+import PindahPermukaan from '../components/PindahPermukaan.astro';
+import { aksesDariUser, tujuanTersedia } from '../lib/permukaan';
+import { akunBerSandiBawaan, countMutasiBaru, getOrganization, listUserOrganizations, namaPendek } from '../lib/db';
+import { boleh, lihatSaja, LABEL_PERAN } from '../lib/akses';
 interface Props { title:string; user:{id?:string;name:string;email:string;role:string;organization_id?:string;is_master_utama?:number}; current?:string; }
 const { title, user, current='' } = Astro.props;
 const flash = { success: Astro.url.searchParams.get('success'), error: Astro.url.searchParams.get('error') };
 const sandiBawaan = akunBerSandiBawaan();
 const bisnisAktif = user.organization_id ? getOrganization(user.organization_id) : null;
-// Pembayaran yang menunggu verifikasi tampil sebagai lencana di menu.
-const menunggu = user.organization_id ? jumlahPembayaranMenunggu(user.organization_id) : 0;
+const jumlahBisnis = user.id ? listUserOrganizations(user.id).length : 1;
+// Uang masuk dari Moota yang belum dilihat; hilang setelah halaman Mutasi bank dibuka.
+const mutasiBaru = user.organization_id ? countMutasiBaru(user.organization_id) : 0;
 const UTAMA_HP = ['dashboard', 'invoices', 'customers', 'reports'];
+// NOC & teknisi hanya melihat pelanggan dan invoice (middleware menolak sisanya).
+const hanyaLihat = lihatSaja(user as any);
+const tujuanPindah = tujuanTersedia(aksesDariUser(user.id), 'invoiceku');
 const navLengkap=[
   ['dashboard','beranda','Beranda','/'],
   ['invoices','invoice','Invoice','/invoices'],
   ['customers','pelanggan','Pelanggan','/customers'],
-  ['payments','pembayaran',menunggu ? `Pembayaran (${menunggu})` : 'Pembayaran','/payments'],
-  ...(boleh(user, 'laporan') ? [['reports','laporan','Laporan','/reports']] : []),
+  ['recurring','berulang','Berulang','/recurring'],
+  ...(boleh(user, 'laporan') ? [['reports','laporan','Laporan','/reports'], ['mutasi','mutasi','Mutasi','/mutasi']] : []),
+  ...(boleh(user, 'karyawan.kelola') ? [['karyawan','karyawan','Karyawan','/karyawan']]
+    // Admin perusahaan: tanpa menu Karyawan, tetapi boleh menandai status bayar gaji.
+    : boleh(user, 'gaji.status') ? [['karyawan','gaji','Gaji bulanan','/karyawan/gaji']] : []),
   ['pengaturan','pengaturan','Pengaturan','/pengaturan'],
 ];
 
@@ -28,20 +38,23 @@ const navLengkap=[
  * Tetap didaftarkan di sini supaya seluruhnya bisa ditemukan dari lembar menu di ponsel —
  * di layar lebar, Profil juga bisa dibuka lewat kartu nama di kaki sidebar.
  */
-const nav = navLengkap;
+const nav = hanyaLihat ? navLengkap.filter(([key]) => key === 'invoices' || key === 'customers') : navLengkap;
 const subNavLengkap=[
+  ['quotes','penawaran','Penawaran','/quotes'],
+  ['payments','pembayaran','Kwitansi','/payments'],
   ['credits','credit','Credit','/credits'],
   ['automation','otomasi','Otomasi','/automation'],
   ['arsip','arsip','Arsip','/arsip'],
   ...(boleh(user, 'pengguna.kelola') ? [['pengguna','pengguna','Pengguna','/pengguna']] : []),
+  ...(boleh(user, 'perusahaan.buat') ? [['perusahaan','perusahaan','Perusahaan','/perusahaan']] : []),
   ['profil','profil','Profil','/profil'],
 ];
-const subNav = subNavLengkap;
+const subNav = hanyaLihat ? subNavLengkap.filter(([key]) => key === 'profil') : subNavLengkap;
 const navUtama = nav.filter(([key]) => UTAMA_HP.includes(key as string));
 const diLembar = !UTAMA_HP.includes(current);
 const semuaMenu = [...nav, ...subNav];
 ---
-<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="InvoiceKU — manajemen tagihan piutang dengan pengingat WhatsApp."><title>{title} · InvoiceKU</title><script is:inline>try{if(localStorage.getItem('sidebar')==='tutup')document.documentElement.classList.add('side-tutup');if(localStorage.getItem('tema')==='gelap')document.documentElement.classList.add('gelap')}catch(e){}</script><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%235548e8'/%3E%3Ctext x='32' y='44' font-family='sans-serif' font-size='38' font-weight='bold' fill='white' text-anchor='middle'%3EI%3C/text%3E%3C/svg%3E"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet"></head><body><div class="shell"><aside class="side"><a class="brand" href="/"><span class="mark">I</span><span>InvoiceKU</span></a><div class="nav-label">WORKSPACE</div><nav class="nav">{nav.map(([key,icon,label,href])=><a href={href} class={current===key?'active':''}><i><Ikon nama={icon as string} /></i><span>{label}</span></a>)}</nav><div class="side-foot"><div class="nav side-aksi"><button type="button" data-tema aria-label="Ganti ke tema gelap"><i><span class="ikon-gelap"><Ikon nama="bulan" /></span><span class="ikon-terang"><Ikon nama="matahari" /></span></i><span class="label-tema">Tema gelap</span></button><form method="post" action="/api/auth/logout"><button data-keluar><i><Ikon nama="keluar" /></i><span>Keluar</span></button></form></div><a class="profile" href="/profil"><span class="avatar">{user.name.split(' ').map(x=>x[0]).join('').slice(0,2)}</span><div><b>{user.name}</b><small>{LABEL_PERAN[user.role] || user.role}</small></div></a></div></aside><div><header class="top"><div class="crumb"><button type="button" class="icon-btn side-toggle" data-side-toggle aria-label="Sembunyikan menu samping" title="Sembunyikan / tampilkan menu samping" aria-expanded="true"><Ikon nama="menu" /></button><a class="org-chip" href="/pengaturan" title={`${bisnisAktif?.name || 'Workspace'} — kelola bisnis dan berpindah`} data-org-chip><span class="org-dot"></span>{namaPendek(bisnisAktif as any) || 'Workspace'}</a> <span class="crumb-sep">/</span> <b>{title}</b></div><div class="top-right"><button type="button" class="icon-btn tema-btn" data-tema aria-label="Ganti ke tema gelap" title="Ganti tema gelap / terang"><span class="ikon-gelap"><Ikon nama="bulan" /></span><span class="ikon-terang"><Ikon nama="matahari" /></span></button><a class="portal-link" href="/customers">Portal pelanggan</a><form method="post" action="/api/auth/logout"><button class="logout">Keluar</button></form></div></header><main class="main">{sandiBawaan.length>0&&<div class="flash error flash-sandi"><b>Kata sandi bawaan masih aktif: {sandiBawaan.join(', ')}</b><span>Siapa pun yang menemukan alamat ini bisa masuk. <a href="/profil" class="tautan-tegas">Ganti kata sandi sekarang</a>.</span></div>}{flash.success&&<div class="flash success"><Ikon nama="centang" /><span>{flash.success}</span></div>}{flash.error&&<div class="flash error"><Ikon nama="peringatan" /><span>{flash.error}</span></div>}<slot /></main></div></div><input type="checkbox" id="menu-hp" class="menu-toggle" hidden>
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="InvoiceKU — penagihan, kepegawaian, dan absensi dalam satu aplikasi (salinan demo)."><title>{title} · InvoiceKU</title><script is:inline>try{if(localStorage.getItem('sidebar')==='tutup')document.documentElement.classList.add('side-tutup');if(localStorage.getItem('tema')==='gelap')document.documentElement.classList.add('gelap')}catch(e){}</script><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%235548e8'/%3E%3Ctext x='32' y='44' font-family='sans-serif' font-size='38' font-weight='bold' fill='white' text-anchor='middle'%3EI%3C/text%3E%3C/svg%3E"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet"></head><body><div class={hanyaLihat ? 'shell lihat-saja' : 'shell'}><aside class="side"><a class="brand" href="/"><span class="mark">I</span><span>InvoiceKU</span></a><div class="nav-label">WORKSPACE</div><nav class="nav">{nav.map(([key,icon,label,href])=><a href={href} class={current===key?'active':''}><i><Ikon nama={icon as string} /></i><span>{label}</span></a>)}</nav><div class="side-foot"><PindahPermukaan action="/api/permukaan" tujuan={tujuanPindah} /><div class="nav side-aksi"><button type="button" data-tema aria-label="Ganti ke tema gelap"><i><span class="ikon-gelap"><Ikon nama="bulan" /></span><span class="ikon-terang"><Ikon nama="matahari" /></span></i><span class="label-tema">Tema gelap</span></button><form method="post" action="/api/auth/logout"><button data-keluar><i><Ikon nama="keluar" /></i><span>Keluar</span></button></form></div><a class="profile" href="/profil"><span class="avatar">{user.name.split(' ').map(x=>x[0]).join('').slice(0,2)}</span><div><b>{user.name}</b><small>{LABEL_PERAN[user.role] || user.role}</small></div></a></div></aside><div><header class="top"><div class="crumb"><button type="button" class="icon-btn side-toggle" data-side-toggle aria-label="Sembunyikan menu samping" title="Sembunyikan / tampilkan menu samping" aria-expanded="true"><Ikon nama="menu" /></button><a class="org-chip" href="/pengaturan" title={`${bisnisAktif?.name || 'Workspace'} — kelola bisnis dan berpindah`} data-org-chip><span class="org-dot"></span>{namaPendek(bisnisAktif as any) || 'Workspace'}{jumlahBisnis>1&&<span class="org-count">{jumlahBisnis} bisnis</span>}</a> <span class="crumb-sep">/</span> <b>{title}</b></div><div class="top-right">{!hanyaLihat&&mutasiBaru>0&&<a class="uang-masuk" href="/mutasi" data-uang-masuk title="Lihat mutasi uang masuk"><span class="org-dot"></span><b>{mutasiBaru}</b><span class="um-teks"> uang masuk baru</span></a>}<button type="button" class="icon-btn tema-btn" data-tema aria-label="Ganti ke tema gelap" title="Ganti tema gelap / terang"><span class="ikon-gelap"><Ikon nama="bulan" /></span><span class="ikon-terang"><Ikon nama="matahari" /></span></button><a class="portal-link" href="/customers">Portal pelanggan</a><form method="post" action="/api/auth/logout"><button class="logout">Keluar</button></form></div></header><main class="main"><PitaSuperAdmin user={user} />{sandiBawaan.length>0&&<div class="flash error flash-sandi"><b>Kata sandi bawaan masih aktif: {sandiBawaan.join(', ')}</b><span>Siapa pun yang menemukan alamat ini bisa masuk. <a href="/profil" class="tautan-tegas">Ganti kata sandi sekarang</a>.</span></div>}{flash.success&&<div class="flash success"><Ikon nama="centang" /><span>{flash.success}</span></div>}{flash.error&&<div class="flash error"><Ikon nama="peringatan" /><span>{flash.error}</span></div>}<slot /></main></div></div><input type="checkbox" id="menu-hp" class="menu-toggle" hidden>
 <label class="menu-tirai" for="menu-hp" aria-hidden="true"></label>
 <nav class="menu-lembar" aria-label="Semua menu">
   <div class="lembar-kepala"><b>Menu</b><label class="lembar-tutup" for="menu-hp" aria-label="Tutup menu"><Ikon nama="tutup" /></label></div>
@@ -50,6 +63,7 @@ const semuaMenu = [...nav, ...subNav];
   <div class="lembar-label" data-label-lainnya>Lainnya</div>
   <div class="lembar-isi" data-daftar-menu>{subNav.map(([key,icon,label,href])=><a href={href} class={current===key?'active':''} data-nama={String(label).toLowerCase()}><i><Ikon nama={icon as string} /></i><span>{label}</span></a>)}</div>
   <p class="lembar-kosong" data-menu-kosong hidden>Menu tidak ditemukan.</p>
+  <PindahPermukaan action="/api/permukaan" tujuan={tujuanPindah} />
   <div class="lembar-aksi"><button type="button" data-tema aria-label="Ganti ke tema gelap"><span class="ikon-gelap"><Ikon nama="bulan" /></span><span class="ikon-terang"><Ikon nama="matahari" /></span> <span class="label-tema">Tema gelap</span></button><form method="post" action="/api/auth/logout"><button data-keluar><Ikon nama="keluar" /> Keluar</button></form></div>
 </nav>
 <script is:inline>

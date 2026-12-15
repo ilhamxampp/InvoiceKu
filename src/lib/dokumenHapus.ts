@@ -1,32 +1,42 @@
 import './env';
 import { db } from './sqlite';
-import { now } from './db';
-import type { PemegangAkses } from './akses';
+import { now, isoDay } from './db';
+import { masterUtama, type PemegangAkses } from './akses';
 
 /**
- * Hapus (lunak) invoice / kwitansi dari daftarnya, pemulihannya, dan pencegahan dokumen kembar.
+ * Hapus (lunak) penawaran / invoice / kwitansi dari daftarnya, pemulihannya, dan pencegahan
+ * dokumen kembar.
  *
- *   Siapa      Master Admin dan Admin. Peran lain → 403.
+ *   Siapa      Pemilik, Super admin perusahaan, Admin (dan master utama). Peran lain → 403.
  *   Caranya    setLifecycle (lib/db.ts): deleted_at + deleted_by; kwitansi sekaligus membatalkan
  *              pembayarannya (sisa tagihan invoice kembali). Nomor dokumen dari pencacah
  *              document_counters — nomor yang terhapus TIDAK dipakai ulang dan tidak diurutkan ulang.
- *   Kembar     token sekali pakai per form (form_kirim).
+ *   Kembar     token sekali pakai per form (form_kirim) + peringatan penawaran serupa.
  */
 
-export type JenisDokumen = 'invoice' | 'payment';
+export type JenisDokumen = 'quote' | 'invoice' | 'payment';
 export const JENIS_DOKUMEN: Record<JenisDokumen, { label: string; daftar: string }> = {
+  quote: { label: 'Penawaran', daftar: '/quotes' },
   invoice: { label: 'Invoice', daftar: '/invoices' },
   payment: { label: 'Kwitansi', daftar: '/payments' },
 };
-export const jenisDokumenSah = (v: unknown): v is JenisDokumen => v === 'invoice' || v === 'payment';
+export const jenisDokumenSah = (v: unknown): v is JenisDokumen => v === 'quote' || v === 'invoice' || v === 'payment';
 
-const PERAN_HAPUS = ['master', 'admin'];
+const PERAN_HAPUS = ['master', 'owner', 'admin'];
 export const bolehHapusDokumen = (user: PemegangAkses | null | undefined) =>
-  Boolean(user && PERAN_HAPUS.includes(String(user.role)));
+  Boolean(user && (masterUtama(user) || PERAN_HAPUS.includes(String(user.role))));
+
+/** Nomor invoice turunan sebuah penawaran yang sudah dikonversi (null bila tidak ada). */
+export const invoiceTurunan = (quoteId: string) =>
+  (db.prepare('SELECT number FROM invoices WHERE quote_id=? ORDER BY created_at LIMIT 1').pluck().get(quoteId) as string | undefined) ?? null;
 
 /** Dokumen yang dihapus (lunak) satu perusahaan — untuk filter "Tampilkan yang dihapus". */
 export function daftarDihapus(jenis: JenisDokumen, org: string) {
   const oleh = (t: string) => `(SELECT name FROM users u WHERE u.id=${t}.deleted_by)`;
+  if (jenis === 'quote') return db.prepare(
+    `SELECT q.id, q.number, q.issue_date tanggal, q.total, q.status, q.deleted_at, ${oleh('q')} dihapus_oleh, c.name pelanggan
+     FROM quotes q JOIN customers c ON c.id=q.customer_id WHERE q.organization_id=? AND q.deleted_at IS NOT NULL ORDER BY q.deleted_at DESC LIMIT 200`
+  ).all(org) as any[];
   if (jenis === 'invoice') return db.prepare(
     `SELECT i.id, i.number, i.issue_date tanggal, i.total, i.status, i.deleted_at, ${oleh('i')} dihapus_oleh, c.name pelanggan
      FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE i.organization_id=? AND i.deleted_at IS NOT NULL ORDER BY i.deleted_at DESC LIMIT 200`
@@ -95,3 +105,11 @@ export function kirimSekali(
     throw e;
   }
 }
+
+/* ---------- penawaran kembar ---------- */
+
+/** Penawaran lain (aktif) dengan pelanggan, tanggal terbit (hari ini), dan total yang sama persis. */
+export const penawaranKembar = (org: string, customerId: string, total: number) =>
+  (db.prepare(
+    'SELECT number FROM quotes WHERE organization_id=? AND customer_id=? AND issue_date=? AND total=? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1'
+  ).pluck().get(org, customerId, isoDay(), total) as string | undefined) ?? null;

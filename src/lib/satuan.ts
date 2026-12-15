@@ -3,7 +3,8 @@
  *
  * Untuk menambah satuan cukup tambahkan di daftar ini — form, validasi, dan dokumen cetak
  * semuanya membaca dari sini. Jangan menghapus satuan yang sudah pernah dipakai: baris
- * lama yang memakainya akan ditolak saat invoicenya diubah.
+ * lama yang memakainya akan ditolak saat dokumennya disalin (konversi penawaran, invoice
+ * berulang).
  */
 export const SATUAN = ['pcs', 'hoop', 'lot', 'tahun', 'bulan', 'stage', 'kg', 'unit', 'meter', 'batang', 'rol'] as const;
 

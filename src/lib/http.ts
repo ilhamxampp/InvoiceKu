@@ -7,7 +7,7 @@ export const redirectTo = (path: string) => new Response(null, { status: 303, he
 export const ok = (path: string, message?: string) => redirectTo(message ? `${path}${path.includes('?') ? '&' : '?'}success=${encodeURIComponent(message)}` : path);
 /**
  * Alamat "kembali ke daftar" dari isian/URL: hanya jalur lokal yang diawali `awalan`
- * (mis. "/invoices/abc"), selain itu `bawaan`. Mencegah open redirect.
+ * (mis. "/admin/karyawan"), selain itu `bawaan`. Mencegah open redirect.
  */
 export function jalurKembali(nilai: unknown, awalan: string, bawaan: string) {
   const s = String(nilai ?? '');
@@ -17,7 +17,7 @@ export const fail = (path: string, message: string) => redirectTo(`${path}${path
 
 /**
  * Pengguna sesi. `role` adalah role keanggotaan di perusahaan yang sedang aktif
- * ('master' | 'admin'), lihat src/lib/akses.ts untuk artinya.
+ * ('master' | 'owner' | 'admin'), lihat src/lib/akses.ts untuk artinya.
  */
 export type SessionUser = { id: string; organization_id: string; name: string; email: string; role: string; job_title?: string | null; is_master_utama: number };
 
