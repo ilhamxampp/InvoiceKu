@@ -1,6 +1,7 @@
 ---
 import AdminLayout from '../../layouts/AdminLayout.astro';
-import { listSuperAdmin, bolehKelolaAdmin, LABEL_PERAN_PLATFORM } from '../../lib/platform';
+import { listSuperAdmin, bolehKelolaAdmin, labelPeranPlatform, pilihanPeranTerbatas, pilihanPerusahaan, MIN_SANDI_TERBATAS } from '../../lib/platform';
+import { akunTerbatas, cakupanAkun } from '../../lib/peranPlatform';
 import { dateId, dateTimeId } from '../../lib/format';
 
 const admin = (Astro.locals as any).superAdmin;
@@ -8,7 +9,15 @@ if (!admin) return Astro.redirect('/admin/login');
 const daftar = listSuperAdmin();
 // HANYA super admin utama mengelola akun dan peran (middleware juga menolak yang lain).
 const kelola = bolehKelolaAdmin(admin);
-const labelPeran = (a: any) => (a.utama ? 'Super admin utama' : LABEL_PERAN_PLATFORM[a.peran] || 'Super admin');
+const labelPeran = (a: any) => labelPeranPlatform(a);
+// v52: peran terbatas (data di platform_peran) — akunnya tidak punya pilihan peran; yang ber-cakupan
+// punya daftar perusahaan yang ditetapkan di sini (hanya super admin utama).
+const peranTerbatas = pilihanPeranTerbatas();
+const perusahaan = pilihanPerusahaan();
+const infoTerbatas = (a: any) => {
+  const p = akunTerbatas(a);
+  return p ? { peran: p, cakupan: p.pakaiCakupan ? cakupanAkun(a.id) : null } : null;
+};
 ---
 <AdminLayout title="Super admin" admin={admin} current="admins">
   <div class="heading"><div><h1>Super admin</h1><p>Akun pengelola platform. Terpisah dari akun perusahaan.</p></div></div>
@@ -18,7 +27,7 @@ const labelPeran = (a: any) => (a.utama ? 'Super admin utama' : LABEL_PERAN_PLAT
       <thead><tr><th>Nama</th><th>Peran</th><th>Status</th><th>Dibuat</th><th>Login terakhir</th><th></th></tr></thead>
       <tbody>{daftar.map((a) => (
         <tr data-admin={a.id}>
-          <td><b style="color:var(--ink)">{a.name}</b>{a.id === admin.id && <span class="muted"> (Anda)</span>}<div class="muted kecil">{a.email}</div>
+          <td><b style="color:var(--ink)">{a.name}</b>{a.id === admin.id && <span class="muted"> (Anda)</span>}<div class="muted kecil">{a.nama_pengguna ? <>Nama pengguna: <b>{a.nama_pengguna}</b>{a.email !== a.nama_pengguna && <> · {a.email}</>}{a.wajib_ganti_sandi ? <> · <span data-wajib-ganti>belum ganti kata sandi awal</span></> : null}</> : a.email}</div>
             {kelola ? (
               <form method="post" action={`/admin/api/admins/${a.id}`} class="hp-form" data-form-hp-admin>
                 <input type="hidden" name="action" value="hp">
@@ -28,7 +37,20 @@ const labelPeran = (a: any) => (a.utama ? 'Super admin utama' : LABEL_PERAN_PLAT
             ) : a.id === admin.id && <div class="muted kecil">{a.phone || 'No. HP belum diisi'}</div>}
           </td>
           <td>
-            {kelola && !a.utama ? (
+            {infoTerbatas(a) ? (() => { const t = infoTerbatas(a)!; return <div data-peran={t.peran.kode}>
+              <span>{t.peran.label}</span>
+              {t.cakupan && (kelola ? (
+                <details class="cakupan" data-cakupan={a.id}>
+                  <summary>Cakupan: {t.cakupan.length ? `${t.cakupan.length} perusahaan` : <b class="kosong">kosong</b>}</summary>
+                  <form method="post" action={`/admin/api/admins/${a.id}`} class="cakupan-form">
+                    <input type="hidden" name="action" value="cakupan">
+                    {perusahaan.map((o) => <label><input type="checkbox" name="org" value={o.id} checked={t.cakupan!.includes(o.id)}> {o.name}{o.nonaktif_at ? ' (nonaktif)' : ''}</label>)}
+                    <p class="muted kecil" style="margin:4px 0 0">Mempersempit cakupan langsung mencabut API key buatan akun ini di luar cakupan baru.</p>
+                    <button class="secondary kecil-btn" data-simpan-cakupan>Simpan cakupan</button>
+                  </form>
+                </details>
+              ) : <div class="muted kecil">Cakupan: {t.cakupan.length} perusahaan</div>)}
+            </div>; })() : kelola && !a.utama ? (
               <form method="post" action={`/admin/api/admins/${a.id}`} class="peran-form">
                 <input type="hidden" name="action" value="peran">
                 <select name="peran" aria-label={`Peran ${a.email}`} data-pilih-peran>
@@ -62,6 +84,24 @@ const labelPeran = (a: any) => (a.utama ? 'Super admin utama' : LABEL_PERAN_PLAT
     </ul>
   </div>
 
+  {kelola && peranTerbatas.length > 0 && (
+    <form class="card" style="padding:22px;max-width:720px;margin-bottom:18px" method="post" action="/admin/api/admins" data-form-akun-terbatas data-form-pintar>
+      <input type="hidden" name="jenis" value="terbatas">
+      <div class="card-title" style="margin-bottom:6px">Tambah akun peran terbatas</div>
+      <p class="muted kecil" style="margin:0 0 14px">{peranTerbatas.map((p) => <><b>{p.label}</b> — {p.keterangan}{' '}</>)}Masuk memakai nama pengguna; wajib mengganti kata sandi awal saat login pertama. Cakupan perusahaan dimulai kosong — tetapkan di tabel di atas setelah akun dibuat.</p>
+      <div class="form-grid">
+        <label class="field">Nama<input name="name" required minlength="2" autocomplete="off"></label>
+        <label class="field">Nama pengguna<input name="nama_pengguna" required minlength="3" maxlength="32" pattern="[a-z0-9][a-z0-9._\-]{2,31}" autocapitalize="none" autocomplete="off"></label>
+        <label class="field">Peran
+          <select name="peran">{peranTerbatas.map((p) => <option value={p.kode}>{p.label}</option>)}</select>
+        </label>
+        <label class="field">Email (opsional)<input name="email" type="email" autocomplete="off"></label>
+        <label class="field">Kata sandi awal (min. {MIN_SANDI_TERBATAS} karakter, huruf dan angka)<input name="password" type="password" required minlength={MIN_SANDI_TERBATAS} autocomplete="new-password"></label>
+      </div>
+      <div style="display:flex;justify-content:flex-end;margin-top:16px"><button class="primary">Tambah akun</button></div>
+    </form>
+  )}
+
   {kelola && (
     <form class="card" style="padding:22px;max-width:720px" method="post" action="/admin/api/admins" data-form-admin data-form-pintar>
       <div class="card-title" style="margin-bottom:6px">Tambah super admin</div>
@@ -83,7 +123,10 @@ const labelPeran = (a: any) => (a.utama ? 'Super admin utama' : LABEL_PERAN_PLAT
   .peran-form{display:flex;gap:6px;align-items:center;margin:0}
   .peran-form select{min-height:34px;border:1px solid var(--line);border-radius:9px;padding:0 8px;background:var(--surface);color:var(--ink)}
   .hp-form{display:flex;gap:6px;align-items:center;margin:6px 0 0}
-  .hp-form input{min-height:34px;width:170px;max-width:100%;border:1px solid var(--line);border-radius:9px;padding:0 8px;background:var(--surface);color:var(--ink);font:inherit;font-size:12px}
-  .kecil-btn{min-height:34px;padding:0 10px;font-size:12px}
+  .hp-form input{min-height:34px;width:170px;max-width:100%;border:1px solid var(--line);border-radius:9px;padding:0 8px;background:var(--surface);color:var(--ink);font:inherit;font-size:var(--fs-12)}
+  .kecil-btn{min-height:34px;padding:0 10px;font-size:var(--fs-12)}
+  .cakupan{margin-top:6px}.cakupan summary{cursor:pointer;font-size:var(--fs-12);color:var(--muted);font-weight:600}.cakupan .kosong{color:var(--orange)}
+  .cakupan-form{display:grid;gap:6px;margin:8px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);max-height:260px;overflow:auto}
+  .cakupan-form label{display:flex;gap:8px;align-items:center;font-size:var(--fs-12);color:var(--ink-2)}.cakupan-form button{justify-self:start;margin-top:4px}
   .penjelasan{padding:18px 22px;margin-bottom:18px}.penjelasan ul{margin:8px 0;padding-left:18px;line-height:1.7;color:var(--ink-2)}
 </style>

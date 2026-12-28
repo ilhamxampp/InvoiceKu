@@ -22,18 +22,18 @@ const daftar = listKaryawanSemua(org);
 <form method="get" class="saring"><select name="org" onchange="this.form.submit()"><option value="">Semua perusahaan</option>{perusahaan.map((p) => <option value={p.id} selected={p.id === org}title={p.name}>{p.pendek}</option>)}</select><noscript><button class="secondary">Saring</button></noscript></form>
 <section class="card">
   <div class="table-wrap"><table class="table" data-pantau-staff>
-    <thead><tr><th>Nama</th><th>Perusahaan</th><th>Jabatan</th><th>Kontak</th><th class="angka">Gaji</th><th>invoiceku.test</th><th></th></tr></thead>
+    <thead><tr><th>Nama</th>{!org && <th>Perusahaan</th>}<th>Jabatan</th><th>Kontak</th><th class="angka">Gaji</th><th>invoiceku.test</th><th></th></tr></thead>
     <tbody>{daftar.length ? daftar.map((k) => (
       <tr data-karyawan={k.id}>
         <td><b>{k.nama_lengkap}</b>{k.nonaktif_at && <span class="lencana oranye" style="margin-left:6px">Nonaktif</span>}</td>
-        <td>{k.nama_perusahaan}</td>
+        {!org && <td>{k.nama_perusahaan}</td>}
         <td>{k.jabatan || <span class="muted">—</span>}</td>
         <td>{k.email}<div class="muted kecil">{k.no_hp || ''}</div></td>
         <td class="angka">{money(k.gaji)}</td>
         <td>{k.peran_invoiceku ? <span class="lencana hijau">{LABEL_PERAN[k.peran_invoiceku] || k.peran_invoiceku}</span> : <span class="muted">—</span>}</td>
         <td style="text-align:right"><a class="link" href={`/karyawan/${k.id}`}>Ubah</a></td>
       </tr>
-    )) : <tr><td colspan="7" class="empty">Belum ada karyawan.</td></tr>}</tbody>
+    )) : <tr><td colspan={org ? 6 : 7} class="empty">Belum ada karyawan.</td></tr>}</tbody>
   </table></div>
 </section>
 <style>

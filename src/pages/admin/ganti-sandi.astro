@@ -1,0 +1,25 @@
+---
+/**
+ * Ganti kata sandi akun portal platform sendiri. Wajib dibuka lebih dulu oleh akun yang ditandai
+ * wajib_ganti_sandi (mis. akun Pengelola API baru) — middleware menutup semua halaman lain.
+ */
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { akunTerbatas } from '../../lib/peranPlatform';
+import { MIN_SANDI_TERBATAS } from '../../lib/platform';
+
+const admin = (Astro.locals as any).superAdmin;
+if (!admin) return Astro.redirect('/admin/login');
+const wajib = Boolean(admin.wajib_ganti_sandi);
+const terbatas = akunTerbatas(admin);
+const minimal = terbatas ? MIN_SANDI_TERBATAS : 8;
+---
+<AdminLayout title="Ganti kata sandi" admin={admin} current="ganti-sandi">
+  <div class="heading"><div><h1>Ganti kata sandi</h1><p>{wajib ? 'Kata sandi awal harus diganti sebelum Anda bisa memakai halaman lain.' : 'Kata sandi baru berlaku segera; sesi di perangkat lain ditutup.'}</p></div></div>
+  <form class="kartu form-sandi" method="post" action="/admin/api/ganti-sandi" data-form-pintar data-ganti-sandi>
+    <label class="field">Kata sandi saat ini<input name="lama" type="password" required autocomplete="current-password"></label>
+    <label class="field">Kata sandi baru (min. {minimal} karakter{terbatas ? ', huruf dan angka' : ''})<input name="baru" type="password" required minlength={minimal} autocomplete="new-password"></label>
+    <label class="field">Ulangi kata sandi baru<input name="ulang" type="password" required minlength={minimal} autocomplete="new-password"></label>
+    <div class="aksi"><button class="tombol">Simpan kata sandi</button></div>
+  </form>
+</AdminLayout>
+<style>.form-sandi{max-width:460px;display:grid;gap:14px}</style>

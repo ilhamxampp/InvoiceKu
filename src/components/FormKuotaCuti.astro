@@ -51,18 +51,18 @@ const lingkup = (l: string) => (l === 'tahun' ? 'per tahun kalender' : 'per peng
   )}
 </div>
 <style>
-  .kc-judul{font-size:var(--text-md);font-weight:var(--weight-semibold);margin:0 0 6px;color:var(--ink)}
-  .kc-catatan{margin:0 0 14px;font-size:12px;line-height:1.6;color:var(--muted)}
+  .kc-judul{font-weight:600;font-size:var(--fs-16);font-family:var(--font-sans);margin:0 0 6px;color:var(--ink)}
+  .kc-catatan{margin:0 0 14px;font-size:var(--fs-12);line-height:1.6;color:var(--muted)}
   .kc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
   .kc-isian{align-content:start}
   .kc-isian input{width:100%}
   .kc-label{display:block}
-  .kc-uu,.kc-bebas{display:inline-block;justify-self:start;padding:2px 8px;border-radius:99px;font-size:10.5px;font-weight:var(--weight-semibold);letter-spacing:.2px}
-  .kc-uu{background:var(--blue-soft);color:var(--blue)}
+  .kc-uu,.kc-bebas{display:inline-block;justify-self:start;padding:2px 8px;border-radius:99px;font-size:var(--fs-12);font-weight:600;letter-spacing:.2px}
+  .kc-uu{background:var(--blue-soft,#e8f0fe);color:var(--blue,#2563eb)}
   .kc-bebas{background:var(--surface-2);color:var(--muted);border:1px solid var(--line)}
-  .kc-ket{display:block;margin-top:4px;font-weight:400;font-size:11px;line-height:1.45;color:var(--muted)}
+  .kc-ket{display:block;margin-top:4px;font-weight:400;font-size:var(--fs-12);line-height:1.45;color:var(--muted)}
   .kc-aksi{display:flex;justify-content:flex-end;margin-top:14px}
-  .kc-baris{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:10px 0;border-top:1px solid var(--line);font-size:13px;color:var(--ink-2)}
+  .kc-baris{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:10px 0;border-top:1px solid var(--line);font-size:var(--fs-14);color:var(--ink-2)}
   .kc-baris:first-child{border-top:0}.kc-baris b{color:var(--ink);white-space:nowrap}
   @media(max-width:640px){.kc-grid{grid-template-columns:minmax(0,1fr)}}
 </style>

@@ -33,19 +33,19 @@ const alamatDaftar = `/admin/karyawan${Astro.url.search}`;
   </form>
   <section class="card">
     <div class="table-wrap"><table class="table" style="min-width:900px" data-admin-daftar-karyawan>
-      <thead><tr><th class="no">No</th><th>Nama</th><th>Perusahaan</th><th>Jabatan</th><th>Email</th><th>Akses invoiceku.test</th><th></th></tr></thead>
+      <thead><tr><th class="no">No</th><th>Nama</th>{!org && <th>Perusahaan</th>}<th>Jabatan</th><th>Email</th><th>Akses invoiceku.test</th><th></th></tr></thead>
       <tbody data-hasil-cari>{daftar.length ? daftar.map((k, i) => (
         <tr data-karyawan={k.id} class="bisa-klik" tabindex="0" data-pop-nama={k.nama_lengkap} data-pop-panggilan={k.nama_panggilan || ''} data-pop-jabatan={k.jabatan || ''}
           data-pop-perusahaan={k.nama_perusahaan} data-pop-org={k.organization_id} data-pop-hp={k.no_hp || ''} data-pop-email={k.email} data-pop-nonaktif={k.nonaktif_at ? '1' : ''}>
           <td class="no" data-no-urut>{i + 1}</td>
           <td><a class="nama-karyawan" href={`/admin/karyawan/${k.id}`} title="Lihat data diri" data-nama-karyawan><b><Sorot teks={k.nama_lengkap} cari={cari} /></b></a>{k.nama_panggilan && <span class="muted"> (<Sorot teks={k.nama_panggilan} cari={cari} />)</span>}{k.kode && <div class="muted kecil"><Sorot teks={k.kode} cari={cari} /></div>}{k.nonaktif_at && <span class="badge nonaktif" style="margin-left:6px">Nonaktif</span>}</td>
-          <td><Sorot teks={k.nama_perusahaan} cari={cari} /></td>
+          {!org && <td><Sorot teks={k.nama_perusahaan} cari={cari} /></td>}
           <td>{k.jabatan ? <Sorot teks={k.jabatan} cari={cari} /> : <span class="muted">—</span>}</td>
           <td><Sorot teks={k.email} cari={cari} /><div class="muted kecil"><Sorot teks={k.no_hp || ''} cari={cari} /></div></td>
           <td>{k.peran_invoiceku ? <span class="badge aktif">Ya · {LABEL_PERAN[k.peran_invoiceku] || k.peran_invoiceku}</span> : <span class="badge netral">Tidak</span>}</td>
           <td style="text-align:right;white-space:nowrap"><button type="button" class="secondary kecil" data-buka-pop>Aksi ▾</button></td>
         </tr>
-      )) : <tr><td colspan="7">{cari
+      )) : <tr><td colspan={org ? 6 : 7}>{cari
         ? <div class="kosong-cari" data-kosong-cari><b>Tidak ada karyawan yang cocok dengan "{cari}"</b><span>Pencarian mencakup nama, jabatan, email, No. HP, ID karyawan, dan perusahaan{org ? ' di perusahaan yang dipilih' : ''}.</span><a class="link" href={org ? `/admin/karyawan?org=${org}` : '/admin/karyawan'}>Kosongkan pencarian</a></div>
         : <div class="empty">Belum ada karyawan. <a class="link" href="/admin/karyawan/baru">Tambah yang pertama</a></div>}</td></tr>}</tbody>
     </table></div>
@@ -89,7 +89,8 @@ const alamatDaftar = `/admin/karyawan${Astro.url.search}`;
       link('edit', '/admin/karyawan/' + id + '?kembali=' + encodeURIComponent(alamatDaftar) + '#ubah');
       var f = dlg.querySelector('[data-pop-form-aktif]');
       if (f) {
-        f.action = '/admin/api/karyawan/' + id;
+        // setAttribute, bukan f.action: tombol name="action" menutupi properti form.action.
+        f.setAttribute('action', '/admin/api/karyawan/' + id);
         f.querySelector('[data-pop-nonaktif]').hidden = Boolean(d.popNonaktif);
         f.querySelector('[data-pop-aktifkan]').hidden = !d.popNonaktif;
         f.dataset.nama = d.popNama;
@@ -114,7 +115,7 @@ const alamatDaftar = `/admin/karyawan${Astro.url.search}`;
   })();
 </script>
 <style>
-  .no{width:44px;text-align:center!important;color:var(--muted)!important;font-weight:var(--weight-semibold);font-variant-numeric:tabular-nums}
+  .no{width:44px;text-align:center!important;color:var(--muted)!important;font-weight:600;font-variant-numeric:tabular-nums}
   .nama-karyawan{color:var(--ink)}.nama-karyawan:hover b{color:var(--brand);text-decoration:underline}
   .saring{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
   .saring input,.saring select{min-height:40px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--surface);color:var(--ink);max-width:100%}
@@ -122,13 +123,13 @@ const alamatDaftar = `/admin/karyawan${Astro.url.search}`;
   @media(max-width:640px){.saring select{min-width:0;flex:1 1 100%}}
   tr.bisa-klik{cursor:pointer}tr.bisa-klik:hover td,tr.bisa-klik:focus-visible td{background:var(--surface-2)}
   .pop-karyawan{border:1px solid var(--line);border-radius:18px;padding:0;width:min(520px,calc(100vw - 32px));max-height:calc(100vh - 48px);overflow:auto;background:var(--surface);color:var(--ink);box-shadow:var(--shadow);overscroll-behavior:contain}
-  .pop-karyawan::backdrop{background:var(--backdrop)}
+  .pop-karyawan::backdrop{background:var(--scrim)}
   .pop-isi{padding:18px 20px 20px;display:grid;gap:14px}
   .pop-kepala{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
-  .pop-kepala h2{font-size:var(--text-lg);font-weight:var(--weight-semibold);margin:0 0 2px;overflow-wrap:anywhere}
+  .pop-kepala h2{font-weight:600;font-size:var(--fs-20);font-family:var(--font-sans);margin:0 0 2px;overflow-wrap:anywhere}
   .pop-tutup{border:1px solid var(--line);background:var(--surface-2);color:var(--ink-2);border-radius:10px;width:36px;height:36px;cursor:pointer;flex:none}
-  .pop-data{display:grid;grid-template-columns:110px 1fr;gap:8px 12px;margin:0;font-size:13.5px}
-  .pop-data dt{color:var(--muted);font-weight:var(--weight-medium)}.pop-data dd{margin:0;font-weight:var(--weight-medium);overflow-wrap:anywhere}
+  .pop-data{display:grid;grid-template-columns:110px 1fr;gap:8px 12px;margin:0;font-size:var(--fs-14)}
+  .pop-data dt{color:var(--muted);font-weight:600}.pop-data dd{margin:0;font-weight:600;overflow-wrap:anywhere}
   .pop-aksi{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .pop-aksi a,.pop-aksi button{width:100%;justify-content:center}
   .pop-aksi form{grid-column:1/-1}

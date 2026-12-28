@@ -23,7 +23,7 @@ const berjalan = bulan === info.bulanBerjalan;
   {info.gagal && <span class="galat"> Percobaan terakhir gagal ({formatTanggalJam(info.gagal.mulai_at, info.zona, true)}): {info.gagal.galat}</span>}
 </p>
 <style>
-  .info-gaji-otomatis{margin:0 0 14px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2,var(--surface));color:var(--muted);font-size:13px;line-height:1.5}
+  .info-gaji-otomatis{margin:0 0 14px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2,var(--surface));color:var(--muted);font-size:var(--fs-14);line-height:1.5}
   .info-gaji-otomatis b{color:var(--ink)}
-  .info-gaji-otomatis .galat{display:block;color:var(--red);font-weight:var(--weight-medium)}
+  .info-gaji-otomatis .galat{display:block;color:var(--red);font-weight:600}
 </style>

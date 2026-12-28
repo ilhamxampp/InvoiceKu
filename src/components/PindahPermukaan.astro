@@ -5,20 +5,21 @@
  * tombol ditekan (lib/permukaan.ts). Tujuan = daftar dari tujuanTersedia().
  */
 import { LABEL_PERMUKAAN, type Permukaan } from '../lib/permukaan';
+import Ikon from './Ikon.astro';
 interface Props { action: string; tujuan: Permukaan[] }
 const { action, tujuan } = Astro.props;
-const IKON: Record<Permukaan, string> = { invoiceku: '▦', staff: '◷', admin: '⚙' };
+const IKON: Record<Permukaan, string> = { invoiceku: 'beranda', staff: 'staff', admin: 'admin' };
 ---
 {tujuan.length > 0 && (
   <form method="post" action={action} class="pindah-permukaan" data-pindah-permukaan>
     <span class="pp-judul">Pindah ke</span>
-    {tujuan.map((t) => <button name="tujuan" value={t} data-pindah={t} title={LABEL_PERMUKAAN[t]}><i>{IKON[t]}</i><span>{LABEL_PERMUKAAN[t]}</span></button>)}
+    {tujuan.map((t) => <button name="tujuan" value={t} data-pindah={t} title={LABEL_PERMUKAAN[t]}><i><Ikon name={IKON[t]} size={16} /></i><span>{LABEL_PERMUKAAN[t]}</span></button>)}
   </form>
 )}
 <style>
-  .pindah-permukaan{display:grid;gap:4px;margin:0 0 10px;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2,var(--surface))}
-  .pp-judul{font-size:10.5px;font-weight:var(--weight-semibold);letter-spacing:.6px;text-transform:uppercase;color:var(--muted);padding:0 4px}
-  .pindah-permukaan button{display:flex;align-items:center;gap:8px;width:100%;min-height:34px;padding:6px 8px;border:0;border-radius:9px;background:transparent;color:var(--ink);font:inherit;font-size:12.5px;font-weight:var(--weight-medium);text-align:left;cursor:pointer}
+  .pindah-permukaan{display:grid;gap:var(--s-1,4px);margin:0 0 var(--s-3,12px);padding:var(--s-2,8px);border:1px solid var(--line);border-radius:var(--r-kartu,12px);background:var(--surface-2,var(--surface))}
+  .pp-judul{font-size:var(--fs-12,12px);font-weight:var(--fw-label,500);letter-spacing:var(--ls-kapital,.06em);text-transform:uppercase;color:var(--muted);padding:0 var(--s-1,4px)}
+  .pindah-permukaan button{display:flex;align-items:center;gap:var(--s-2,8px);width:100%;min-height:36px;padding:0 var(--s-2,8px);border:0;border-radius:var(--r-kontrol,8px);background:transparent;color:var(--ink);font:inherit;font-size:var(--fs-14,14px);font-weight:var(--fw-label,500);text-align:left;cursor:pointer}
   .pindah-permukaan button:hover,.pindah-permukaan button:focus-visible{background:var(--brand-soft,var(--surface));color:var(--brand,var(--ink))}
-  .pindah-permukaan i{font-style:normal;width:18px;text-align:center}
+  .pindah-permukaan i{font-style:normal;width:18px;display:grid;place-items:center;color:var(--muted)}
 </style>

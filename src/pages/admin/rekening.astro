@@ -77,7 +77,7 @@ const cepat = org ? PERIODE.filter(([k]) => k !== 'rentang').map(([k, l]) => { c
         <thead><tr><th>Perusahaan</th><th>Rekening</th><th>Atas nama</th><th>Status</th><th class="angka">Mutasi</th><th class="angka">Saldo terakhir</th></tr></thead>
         <tbody>{rekening.length ? rekening.map((b) => (
           <tr>
-            <td><a class="link" style="font-size:13px" href={`/admin/rekening?org=${b.org_id}`} title="Lihat detail mutasi perusahaan ini" data-ke-mutasi>{b.org_name}</a>{b.nonaktif_at && <div><span class="badge nonaktif">Perusahaan nonaktif</span></div>}</td>
+            <td><a class="link" style="font-size:var(--fs-14)" href={`/admin/rekening?org=${b.org_id}`} title="Lihat detail mutasi perusahaan ini" data-ke-mutasi>{b.org_name}</a>{b.nonaktif_at && <div><span class="badge nonaktif">Perusahaan nonaktif</span></div>}</td>
             <td><b style="color:var(--ink)">{b.bank_name}</b><div class="muted kecil">{b.account_number}</div></td>
             <td>{b.account_holder}</td>
             <td>{b.active ? <span class="badge aktif">Aktif</span> : <span class="badge netral">Nonaktif</span>}</td>
@@ -92,18 +92,17 @@ const cepat = org ? PERIODE.filter(([k]) => k !== 'rentang').map(([k, l]) => { c
     <section class="card" id="mutasi" data-mutasi-admin="semua">
       <div class="card-head"><div class="card-title">Mutasi terbaru (semua perusahaan)</div><span class="muted kecil">50 terakhir · klik nama perusahaan untuk detail mutasinya</span></div>
       <div class="table-wrap"><table class="table" style="min-width:900px">
-        <thead><tr><th>Tanggal</th><th>Perusahaan</th><th>Rekening</th><th>Keterangan</th><th class="angka">Masuk</th><th class="angka">Keluar</th><th class="angka">Saldo</th></tr></thead>
+        <thead><tr><th>Tanggal</th><th>Perusahaan</th><th>Rekening</th><th>Keterangan</th><th class="angka">Nominal</th><th class="angka">Saldo</th></tr></thead>
         <tbody>{mutasi.length ? mutasi.map((m) => (
           <tr>
             <td style="white-space:nowrap">{tgl(m, null)}</td>
             <td>{m.org_name}</td>
             <td class="muted" style="white-space:nowrap">{m.bank_name ? `${m.bank_name} · ${m.account_number}` : <span class="rek-asing" data-rekening-belum-terdaftar title="Tambahkan rekening ini di pengaturan perusahaan">Rekening belum terdaftar{m.nomor_rekening ? ` · ${m.nomor_rekening}` : ''}</span>}</td>
             <td style="max-width:320px">{m.description || '—'}</td>
-            <td class="angka" style="color:var(--green)">{m.type === 'CR' ? `+ ${money(m.amount)}` : ''}</td>
-            <td class="angka" style="color:var(--red)">{m.type !== 'CR' ? `− ${money(m.amount)}` : ''}</td>
+            <td class:list={['angka nominal', m.type === 'CR' ? 'nom-masuk' : 'nom-keluar']} data-nominal={m.type === 'CR' ? 'masuk' : 'keluar'}>{m.type === 'CR' ? '+' : '−'} {money(m.amount)}</td>
             <td class="angka">{m.balance === null || m.balance === undefined ? '—' : money(m.balance)}</td>
           </tr>
-        )) : <tr><td colspan="7" class="empty">Belum ada mutasi.</td></tr>}</tbody>
+        )) : <tr><td colspan="6" class="empty">Belum ada mutasi.</td></tr>}</tbody>
       </table></div>
     </section>
   </> : <>
@@ -144,17 +143,16 @@ const cepat = org ? PERIODE.filter(([k]) => k !== 'rentang').map(([k, l]) => { c
       {galatPeriode && <div class="flash error" style="margin:0 0 12px">{galatPeriode}</div>}
       <p class="muted kecil" style="margin:0 0 10px" data-periode-aktif>Periode {dmy(dari)} – {dmy(sampai)}{detail!.ringkasan.jumlah > BATAS ? ` · menampilkan ${BATAS} terbaru dari ${detail!.ringkasan.jumlah}` : ''}</p>
       <div class="table-wrap"><table class="table" style="min-width:760px" data-tabel-mutasi-org>
-        <thead><tr><th>Tanggal</th><th>Rekening</th><th>Keterangan</th><th class="angka">Masuk</th><th class="angka">Keluar</th><th class="angka">Saldo</th></tr></thead>
+        <thead><tr><th>Tanggal</th><th>Rekening</th><th>Keterangan</th><th class="angka">Nominal</th><th class="angka">Saldo</th></tr></thead>
         <tbody>{mutasi.length ? mutasi.map((m) => (
           <tr>
             <td style="white-space:nowrap">{tgl(m)}</td>
             <td class="muted" style="white-space:nowrap">{m.bank_name ? `${m.bank_name} · ${m.account_number}` : <span class="rek-asing" data-rekening-belum-terdaftar title="Tambahkan rekening ini di pengaturan perusahaan">Rekening belum terdaftar{m.nomor_rekening ? ` · ${m.nomor_rekening}` : ''}</span>}</td>
             <td style="max-width:360px">{m.description || '—'}</td>
-            <td class="angka" style="color:var(--green)">{m.type === 'CR' ? `+ ${money(m.amount)}` : ''}</td>
-            <td class="angka" style="color:var(--red)">{m.type !== 'CR' ? `− ${money(m.amount)}` : ''}</td>
+            <td class:list={['angka nominal', m.type === 'CR' ? 'nom-masuk' : 'nom-keluar']} data-nominal={m.type === 'CR' ? 'masuk' : 'keluar'}>{m.type === 'CR' ? '+' : '−'} {money(m.amount)}</td>
             <td class="angka">{m.balance === null || m.balance === undefined ? '—' : money(m.balance)}</td>
           </tr>
-        )) : <tr><td colspan="6" class="empty">Tidak ada mutasi di periode ini.</td></tr>}</tbody>
+        )) : <tr><td colspan="5" class="empty">Tidak ada mutasi di periode ini.</td></tr>}</tbody>
       </table></div>
       <div class="ringkas-periode" data-ringkasan-periode>
         <div><span>Dana masuk</span><b style="color:var(--green)" data-total-masuk>{money(detail!.ringkasan.masuk)}</b></div>
@@ -184,26 +182,31 @@ const cepat = org ? PERIODE.filter(([k]) => k !== 'rentang').map(([k, l]) => { c
   })();
 </script>
 <style>
-  .rek-asing{display:inline-block;padding:2px 8px;border-radius:99px;background:var(--orange-soft);color:var(--orange);font-size:11px;font-weight:var(--weight-semibold)}
-  .remah{font-size:12.5px;color:var(--muted);margin:0 0 6px}.remah a{color:var(--brand);font-weight:var(--weight-medium)}.remah b{color:var(--ink)}
+  /* Kolom Nominal gabungan (+ masuk / − keluar): tanda selalu ada, warna teredam hanya penguat. */
+  .nominal{font-weight:600;font-variant-numeric:tabular-nums}
+  .nom-masuk{color:color-mix(in srgb, var(--green) 72%, var(--ink-2))}
+  .nom-keluar{color:color-mix(in srgb, var(--red) 72%, var(--ink-2))}
+  .rek-asing{display:inline-block;padding:2px 8px;border-radius:99px;background:var(--orange-soft);color:var(--orange);font-size:var(--fs-12);font-weight:600}
+  .remah{font-size:var(--fs-12);color:var(--muted);margin:0 0 6px}.remah a{color:var(--brand);font-weight:600}.remah b{color:var(--ink)}
   .saldo-org{margin:4px 0 12px}
   .saldo-org article,.saldo-rek article{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;gap:3px;min-width:0}
   .saldo-org .saldo-total{background:var(--brand-soft);border-color:transparent;padding:18px 20px}
-  .saldo-total span{font-size:12px;color:var(--muted);font-weight:var(--weight-semibold);text-transform:uppercase;letter-spacing:.4px}
-  .saldo-total em{font-style:normal;font-weight:var(--weight-semibold);color:var(--ink);overflow-wrap:anywhere}
-  .saldo-total b{font-size:var(--text-xl);font-weight:var(--weight-semibold);color:var(--brand)}
+  .saldo-total span{font-size:var(--fs-12);color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.4px}
+  .saldo-total em{font-style:normal;font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+  .saldo-total b{font-weight:600;font-size:var(--fs-28);font-family:var(--font-sans);color:var(--brand)}
   .saldo-total small,.saldo-rek small{color:var(--muted);overflow-wrap:anywhere}
   .saldo-rek{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:0 0 16px}
-  .saldo-rek span{font-size:12px;color:var(--muted);font-weight:var(--weight-medium);overflow-wrap:anywhere}
-  .saldo-rek b{font-size:var(--text-lg);font-weight:var(--weight-semibold);color:var(--ink)}
+  .saldo-rek span{font-size:var(--fs-12);color:var(--muted);font-weight:600;overflow-wrap:anywhere}
+  .saldo-rek b{font-weight:600;font-size:var(--fs-20);font-family:var(--font-sans);color:var(--ink)}
   .saring-periode{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-end;justify-content:space-between;margin:0 0 12px}
   .cepat{display:flex;flex-wrap:wrap;gap:6px}
-  .cepat a{padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);font-weight:var(--weight-medium);font-size:12.5px}
-  .cepat a.aktif{background:var(--brand);border-color:var(--brand);color:var(--color-on-accent)}
+  .cepat a{padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);font-weight:600;font-size:var(--fs-12)}
+  .cepat a.aktif{background:var(--brand);border-color:var(--brand);color:#fff}
+  :global(html.gelap) .cepat a.aktif{color:#0b1216}
   .rentang{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
-  .rentang label{display:grid;gap:3px;font-size:11.5px;font-weight:var(--weight-medium);color:var(--muted)}
+  .rentang label{display:grid;gap:3px;font-size:var(--fs-12);font-weight:600;color:var(--muted)}
   .rentang input{min-height:38px;width:128px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--surface);color:var(--ink);font:inherit}
   .ringkas-periode{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
-  .ringkas-periode div{display:grid;gap:2px}.ringkas-periode span{font-size:12px;color:var(--muted);font-weight:var(--weight-medium)}.ringkas-periode b{font-size:var(--text-md);font-weight:var(--weight-semibold);color:var(--ink)}
+  .ringkas-periode div{display:grid;gap:2px}.ringkas-periode span{font-size:var(--fs-12);color:var(--muted);font-weight:600}.ringkas-periode b{font-weight:600;font-size:var(--fs-16);font-family:var(--font-sans);color:var(--ink)}
   @media(max-width:640px){.ringkas-periode{grid-template-columns:1fr}.rentang input{width:112px}}
 </style>

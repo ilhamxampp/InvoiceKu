@@ -35,19 +35,19 @@ const LABEL: Record<string, string> = { menunggu: 'Menunggu persetujuan', disetu
 </section>
 <style>
   .atl{margin-bottom:18px}
-  .atl-judul{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 4px;font-size:var(--text-md);font-weight:var(--weight-semibold);color:var(--ink)}
-  .atl-hitung{font-size:var(--text-xs);font-weight:var(--weight-medium);padding:2px 8px;border-radius:99px;background:var(--surface-2);color:var(--muted)}
+  .atl-judul{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 4px;font-weight:600;font-size:var(--fs-16);font-family:var(--font-sans);color:var(--ink)}
+  .atl-hitung{font-weight:600;font-size:var(--fs-12);font-family:var(--font-sans);padding:2px 8px;border-radius:99px;background:var(--surface-2);color:var(--muted)}
   .atl-hitung.ada{background:var(--orange-soft);color:var(--orange)}
-  .atl-ket{margin:0 0 10px;font-size:12px;line-height:1.5;color:var(--muted)}
+  .atl-ket{margin:0 0 10px;font-size:var(--fs-12);line-height:1.5;color:var(--muted)}
   .atl-daftar{list-style:none;margin:0;padding:0}
-  .atl-daftar li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);font-size:13px;color:var(--ink-2)}
+  .atl-daftar li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);font-size:var(--fs-14);color:var(--ink-2)}
   .atl-daftar li:first-child{border-top:0}
   .atl-isi{display:grid;gap:3px;min-width:0;flex:1}.atl-isi b{color:var(--ink)}
-  .atl-muted{font-size:12px;color:var(--muted)}
+  .atl-muted{font-size:var(--fs-12);color:var(--muted)}
   .atl-putus{display:grid;gap:6px;min-width:220px;flex:none;margin:0}
   .atl-putus input{min-height:36px;border:1px solid var(--line);border-radius:9px;padding:0 10px;background:var(--surface);color:var(--ink)}
   .atl-tombol{display:flex;gap:6px;justify-content:flex-end}
-  .atl-status{font-size:11px;font-weight:var(--weight-semibold);padding:3px 9px;border-radius:99px;white-space:nowrap;background:var(--orange-soft);color:var(--orange)}
+  .atl-status{font-size:var(--fs-12);font-weight:600;padding:3px 9px;border-radius:99px;white-space:nowrap;background:var(--orange-soft);color:var(--orange)}
   .atl-status.disetujui{background:var(--green-soft);color:var(--green)}.atl-status.ditolak{background:var(--red-soft);color:var(--red)}
   @media(max-width:760px){.atl-putus{min-width:0;width:100%}}
 </style>

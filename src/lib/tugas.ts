@@ -125,6 +125,12 @@ export function simpanTugas(aktor: { id: string }, org: string, id: string | nul
   const lintas = opsi.platform ? Boolean(opsi.lintas) : Boolean(lamaAda?.lintas);
   const lamaTiket = lamaAda?.tiket_id ?? null;
   const v = bersihkan(org, input, lamaTiket, lintas);
+  // Deadline tidak boleh tanggal yang sudah lewat (tanggal kantor perusahaan). Tugas lama yang
+  // deadlinenya sudah lewat tetap boleh diubah selama deadline-nya tidak diganti.
+  if (v.deadline && v.deadline !== (lamaAda?.deadline ?? null)) {
+    const zonaOrg = (db.prepare('SELECT zona FROM organizations WHERE id=?').pluck().get(org) as string | null) ?? null;
+    if (v.deadline < hariIniDi(zonaOrg)) throw new GalatKolom('deadline', 'Deadline tidak boleh tanggal yang sudah lewat');
+  }
   const waktu = now();
   if (id) {
     const lama = lamaAda;
@@ -220,4 +226,19 @@ export function lepasTugas(k: Karyawan, id: string) {
   db.prepare("UPDATE tugas SET status='tersedia', karyawan_id=NULL, progres=0, diambil_at=NULL, updated_at=? WHERE id=?").run(now(), id);
   audit(k.organization_id, 'tugas', id, 'dilepas', { judul: t.judul }, k.user_id);
   return t;
+}
+
+/**
+ * Tugas yang belum selesai/batal dan deadline-nya sudah lewat (tanggal kantor perusahaannya).
+ * Hanya untuk tampilan lencana "Terlambat"; tidak mengubah status tugas.
+ */
+const zonaOrgTugas = new Map<string, { zona: string | null; sampai: number }>();
+export function tugasTerlambat(t: { deadline: string | null; status: string; organization_id: string }) {
+  if (!t.deadline || t.status === 'selesai' || t.status === 'batal') return false;
+  let z = zonaOrgTugas.get(t.organization_id);
+  if (!z || z.sampai < Date.now()) {
+    z = { zona: (db.prepare('SELECT zona FROM organizations WHERE id=?').pluck().get(t.organization_id) as string | null) ?? null, sampai: Date.now() + 60_000 };
+    zonaOrgTugas.set(t.organization_id, z);
+  }
+  return t.deadline < hariIniDi(z.zona);
 }

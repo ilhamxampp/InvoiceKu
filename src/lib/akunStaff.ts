@@ -10,6 +10,9 @@ import { GalatKolom } from './formPintar';
 import { kirimWaOrg, kirimWaServer, notifySettings } from './notify';
 import { alamatPortal } from './portal';
 import type { Karyawan } from './karyawan';
+import { akumulasiBonusAbsen, type TransaksiBonus } from './bonusAbsen';
+import { money } from './format';
+import { namaBulan } from './periode';
 import { ambilTemplateWa, simpanTemplateWa, isiTemplateWa, catatWaOtomatis, perbaruiWaOtomatis, DEFINISI_WA, type JenisWa } from './waTemplate';
 
 /**
@@ -204,7 +207,9 @@ export function isiTemplateAbsen(template: string, nilai: Record<string, string>
   return isiTemplateWa(template, nilai);
 }
 
-export type DataAbsen = { absensiId?: string | null; jenis: 'masuk' | 'pulang'; waktu: string; zona: string; lokasi: string | null; kantor: string | null; lat: number | null; lng: number | null };
+export type DataAbsen = { absensiId?: string | null; jenis: 'masuk' | 'pulang'; waktu: string; zona: string; lokasi: string | null; kantor: string | null; lat: number | null; lng: number | null;
+  /** Transaksi bonus absen yang BARU tercatat oleh absen ini (v51); null = tidak ada bonus. */
+  bonus?: TransaksiBonus | null };
 
 /**
  * WhatsApp ke karyawan yang baru absen, memakai Fonnte perusahaannya (kirimWaOrg). TIDAK PERNAH
@@ -219,7 +224,11 @@ export function kabarAbsen(k: Karyawan, d: DataAbsen) {
     } catch (e) { console.error('[absen] gagal mencatat log notifikasi', e); }
   };
   try {
-    const setelan = ambilTemplateWa(k.organization_id, d.jenis === 'masuk' ? 'absen_masuk' : 'absen_pulang');
+    // Absen masuk yang mencatat bonus: pesan berisi bonus + akumulasi (template absen_bonus), menggantikan balasan biasa.
+    const bonus = d.jenis === 'masuk' && d.bonus ? d.bonus : null;
+    const setelanBonus = bonus ? ambilTemplateWa(k.organization_id, 'absen_bonus') : null;
+    const pakaiBonus = Boolean(bonus && setelanBonus?.aktif);
+    const setelan = pakaiBonus ? setelanBonus! : ambilTemplateWa(k.organization_id, d.jenis === 'masuk' ? 'absen_masuk' : 'absen_pulang');
     if (!setelan.aktif) return catat('dilewati', `Notifikasi absen ${d.jenis} perusahaan dimatikan`);
     if (!k.notif_absen) return catat('dilewati', 'Karyawan mematikan notifikasi absensi');
     if (!k.no_hp) return catat('dilewati', 'Karyawan belum punya No. HP');
@@ -233,9 +242,14 @@ export function kabarAbsen(k: Karyawan, d: DataAbsen) {
       posisi,
       jam: formatJam(d.waktu, d.zona, true),
       jenis: d.jenis === 'masuk' ? 'Masuk' : 'Pulang',
+      ...(pakaiBonus && bonus ? (() => {
+        const akum = akumulasiBonusAbsen(k.id, bonus.bulan);
+        return { bonus: money(bonus.nominal), akumulasi: money(akum.total), hari: String(akum.hari), bulan: namaBulan(bonus.bulan) };
+      })() : {}),
     });
+    const awalan = pakaiBonus ? '[bonus absen] ' : '';
     kirimWaKaryawan(k.organization_id, k.no_hp, pesan)
-      .then((h) => catat(h.terkirim ? 'terkirim' : h.ok ? 'simulasi' : 'gagal', h.pesan))
+      .then((h) => catat(h.terkirim ? 'terkirim' : h.ok ? 'simulasi' : 'gagal', awalan + h.pesan))
       .catch((e) => catat('gagal', e instanceof Error ? e.message : String(e)));
   } catch (e) {
     catat('gagal', e instanceof Error ? e.message : String(e));

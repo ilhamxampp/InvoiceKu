@@ -30,27 +30,41 @@ const zona = zonaPerusahaan(org);
 // Jaring pengaman: periode berjalan belum dibuat (penjadwal terlewat) → dibuat sekarang, idempoten.
 pastikanGajiPeriode(org);
 const bulan = bulanSah(Astro.url.searchParams.get('bulan'), zona);
-const daftar = daftarGaji(org, bulan);
+// Saring status: semua (bawaan) / belum / dibayar. Baris yang sudah dibayar SELALU ikut di "Semua".
+const STATUS_SARING: Record<string, string> = { semua: 'Semua status', belum: 'Belum dibayar', dibayar: 'Sudah dibayar' };
+const saring = STATUS_SARING[Astro.url.searchParams.get('status') || ''] ? Astro.url.searchParams.get('status')! : 'semua';
+// Urutan bawaan dari server: Total diterima terbesar → terkecil, seri → nama A–Z (lib/gajiBulanan URUT_DITERIMA).
+// Peran tanpa hak nominal tetap urut nama, supaya peringkat gaji tidak terbaca dari urutan baris.
+const semuaBaris = daftarGaji(org, bulan, lihatNominal);
+const daftar = saring === 'semua' ? semuaBaris : semuaBaris.filter((g) => (saring === 'dibayar' ? g.status === 'dibayar' : g.status !== 'dibayar'));
 const tersedia = db.prepare('SELECT DISTINCT bulan FROM gaji_bulanan WHERE organization_id=? ORDER BY bulan DESC LIMIT 36').pluck().all(org) as string[];
 const pilihan = [...new Set([bulanSekarang(zona), ...tersedia, bulan])].sort().reverse();
+// Ringkasan mengikuti saringan yang aktif.
 const jumlah = (f: (g: (typeof daftar)[number]) => number) => daftar.reduce((n, g) => n + f(g), 0);
 const belum = daftar.filter((g) => g.status !== 'dibayar').length;
-const kembali = `/karyawan/gaji?bulan=${bulan}`;
+const belumSemua = semuaBaris.filter((g) => g.status !== 'dibayar').length;
+// Kolom bonus kehadiran lama (Rp/hari per karyawan) hanya tampil bila ada nilainya.
+const adaBonusKehadiran = daftar.some((g) => g.bonus_kehadiran > 0);
+const kembali = `/karyawan/gaji?bulan=${bulan}${saring !== 'semua' ? `&status=${saring}` : ''}`;
 const waktu = (v: string | null) => (v ? formatTanggalJam(v, zona, true) : '');
-const kolom = lihatNominal ? (BONUS_LEMBUR_AKTIF ? 12 : 11) : 4;
+const kolom = lihatNominal ? 11 + (BONUS_LEMBUR_AKTIF ? 1 : 0) + (adaBonusKehadiran ? 1 : 0) : 4;
 ---
 <AppLayout title="Gaji bulanan" user={user} current="karyawan">
   <div class="heading">
     <div><h1>Gaji bulanan</h1><p>{namaBulan(bulan)} · {bisaUbah ? 'tandai status bayar per karyawan' : 'hanya bisa dilihat'}{lihatNominal ? ' — nilai gaji tidak diubah di sini' : ''}</p></div>
-    <form method="get" style="margin:0"><select name="bulan" onchange="this.form.submit()" aria-label="Bulan" data-pilih-bulan>{pilihan.map((b) => <option value={b} selected={b === bulan}>{namaBulan(b)}</option>)}</select></form>
   </div>
   {lihatNominal && <TabKaryawan aktif="gaji" />}
-  <InfoGajiOtomatis org={org} bulan={bulan} adaData={daftar.length > 0} />
-  <div class="ringkas" data-ringkas-gaji-invoiceku>
+  <InfoGajiOtomatis org={org} bulan={bulan} adaData={semuaBaris.length > 0} />
+  <form method="get" class="saring-gaji" data-saring-gaji-invoiceku>
+    <label><span>Bulan</span><select name="bulan" onchange="this.form.submit()" aria-label="Bulan" data-pilih-bulan>{pilihan.map((b) => <option value={b} selected={b === bulan}>{namaBulan(b)}</option>)}</select></label>
+    <label><span>Status</span><select name="status" onchange="this.form.submit()" aria-label="Status pembayaran" data-pilih-status-gaji>{Object.entries(STATUS_SARING).map(([v, l]) => <option value={v} selected={v === saring}>{l}</option>)}</select></label>
+    <noscript><button class="secondary">Tampilkan</button></noscript>
+  </form>
+  <div class="ringkas" data-ringkas-gaji-invoiceku data-saring={saring}>
     {lihatNominal ? <>
-      <article><span>Total gaji</span><b>{money(jumlah((g) => g.total))}</b></article>
-      <article><span>Total diterima</span><b>{money(jumlah((g) => g.diterima))}</b></article>
-      <article><span>Bonus kehadiran (di luar gaji)</span><b>{money(jumlah((g) => g.bonus_kehadiran))}</b></article>
+      <article><span>Subtotal gaji{saring !== 'semua' ? ` · ${STATUS_SARING[saring]!.toLowerCase()}` : ''}</span><b>{money(jumlah((g) => g.total))}</b><small>{daftar.length} karyawan</small></article>
+      <article><span>Bonus absen</span><b data-ringkas-bonus-absen>{money(jumlah((g) => g.bonus_absen))}</b><small>dibayar bersama gaji</small></article>
+      <article><span>Total diterima</span><b data-ringkas-diterima>{money(jumlah((g) => g.diterima))}</b><small>{daftar.length - belum} sudah · {belum} belum dibayar</small></article>
       <article><span>Bonus aktivitas (di luar gaji)</span><b>{money(jumlah((g) => g.bonus_aktivitas))}</b></article>
     </> : <>
       <article><span>Karyawan</span><b>{daftar.length}</b></article>
@@ -58,20 +72,20 @@ const kolom = lihatNominal ? (BONUS_LEMBUR_AKTIF ? 12 : 11) : 4;
       <article><span>Belum dibayar</span><b style="color:var(--red)">{belum}</b></article>
     </>}
   </div>
-  {bisaUbah && belum > 0 && (
+  {bisaUbah && belumSemua > 0 && (
     <form method="post" action="/api/gaji/status" class="aksi-massal" data-tandai-semua>
       <input type="hidden" name="action" value="semua"><input type="hidden" name="bulan" value={bulan}><input type="hidden" name="kembali" value={kembali}>
-      <button class="secondary" data-jumlah={belum} data-periode={namaBulan(bulan)}
-        onclick="return confirm('Tandai ' + this.dataset.jumlah + ' gaji yang belum dibayar pada ' + this.dataset.periode + ' sebagai SUDAH DIBAYAR?')">✓ Tandai semua dibayar ({belum})</button>
+      <button class="secondary" data-jumlah={belumSemua} data-periode={namaBulan(bulan)}
+        onclick="return confirm('Tandai ' + this.dataset.jumlah + ' gaji yang belum dibayar pada ' + this.dataset.periode + ' sebagai SUDAH DIBAYAR? Bonus absen periode itu ikut ditandai dibayar.')">✓ Tandai semua dibayar ({belumSemua})</button>
     </form>
   )}
   <div class="card" style="margin-top:4px">
-    <div class="table-wrap"><table class="table" style={lihatNominal ? 'min-width:1100px' : 'min-width:0'} data-gaji-lihat>
+    <div class="table-wrap"><table class="table" style={lihatNominal ? 'min-width:1180px' : 'min-width:0'} data-gaji-lihat>
       <thead><tr><th class="no">No</th><th>Nama</th>
-        {lihatNominal && <><th class="angka">Gaji pokok</th><th class="angka">Tunjangan</th>{BONUS_LEMBUR_AKTIF && <th class="angka">Bonus + lembur</th>}<th class="angka">Total gaji</th><th class="angka">Potongan</th><th class="angka">Diterima</th><th class="angka">Bonus kehadiran (di luar gaji)</th><th class="angka luar">Bonus aktivitas (di luar gaji)</th></>}
+        {lihatNominal && <><th class="angka">Gaji pokok</th><th class="angka">Tunjangan</th>{BONUS_LEMBUR_AKTIF && <th class="angka">Bonus + lembur</th>}<th class="angka">Subtotal</th><th class="angka">Bonus absen</th><th class="angka">Potongan</th><th class="angka">Total diterima</th>{adaBonusKehadiran && <th class="angka luar">Bonus kehadiran (di luar gaji)</th>}<th class="angka luar">Bonus aktivitas (di luar gaji)</th></>}
         <th>Status</th>{lihatNominal ? <th></th> : <th class="sembunyi"></th>}</tr></thead>
       <tbody>{daftar.length ? daftar.map((g, i) => (
-        <tr data-gaji={g.id} data-status={g.status}>
+        <tr data-gaji={g.id} data-status={g.status} class:list={[{ 'baris-dibayar': g.status === 'dibayar' }]}>
           <td class="no">{i + 1}</td>
           <td><b>{g.nama}</b>{g.jabatan && <div class="muted kecil">{g.jabatan}</div>}</td>
           {lihatNominal && <>
@@ -79,12 +93,13 @@ const kolom = lihatNominal ? (BONUS_LEMBUR_AKTIF ? 12 : 11) : 4;
             <td class="angka">{money(g.tunjangan)}</td>
             {BONUS_LEMBUR_AKTIF && <td class="angka">{money(g.bonus + g.lembur)}</td>}
             <td class="angka"><b>{money(g.total)}</b><div><BandingGaji kini={g.pokok_tunjangan} lalu={g.pokok_tunjangan_lalu} bulan={g.bulan} ringkas /></div></td>
+            <td class="angka" data-bonus-absen={g.bonus_absen}>{money(g.bonus_absen)}<div class="muted kecil">{g.hari_bonus_absen} hari absen</div>{g.bonus_absen_tertunda > 0 && <div class="muted kecil" title="Tercatat setelah gaji ditandai dibayar">{money(g.bonus_absen_tertunda)} belum ikut dibayar</div>}</td>
             <td class="angka">{g.potongan + g.cicilan ? `− ${money(g.potongan + g.cicilan)}` : '—'}{g.cicilan > 0 && <div class="muted kecil">termasuk cicilan {money(g.cicilan)}</div>}</td>
             <td class="angka"><b>{money(g.diterima)}</b></td>
-            <td class="angka luar">{money(g.bonus_kehadiran)}<div class="muted kecil">{g.hari_hadir} hari hadir</div></td>
+            {adaBonusKehadiran && <td class="angka luar">{money(g.bonus_kehadiran)}<div class="muted kecil">{g.hari_hadir} hari hadir</div></td>}
             <td class="angka luar" data-bonus-aktivitas>{money(g.bonus_aktivitas)}<div class="muted kecil">{g.hari_bonus_aktivitas} hari</div></td>
           </>}
-          <td>{g.status === 'dibayar' ? <span class="badge paid">Sudah dibayar</span> : <span class="badge draft">Belum dibayar</span>}
+          <td>{g.status === 'dibayar' ? <span class="pil-dibayar">Sudah dibayar</span> : <span class="badge draft">Belum dibayar</span>}
             {g.status_at ? <div class="muted kecil" data-status-terakhir>Diubah {g.status_oleh || '—'} · {waktu(g.status_at)}</div>
               : g.status === 'dibayar' && g.dibayar_at ? <div class="muted kecil">{waktu(g.dibayar_at)}</div> : null}
           {bisaUbah && (
@@ -97,20 +112,31 @@ const kolom = lihatNominal ? (BONUS_LEMBUR_AKTIF ? 12 : 11) : 4;
           )}</td>
           {lihatNominal ? <td style="text-align:right"><a class="link" href={`/karyawan/gaji/${g.id}/slip`} target="_blank" rel="noopener" data-slip-gaji>Slip</a></td> : <td class="sembunyi"></td>}
         </tr>
-      )) : <tr><td colspan={kolom} class="empty">Belum ada data gaji untuk {namaBulan(bulan)}.</td></tr>}</tbody>
+      )) : <tr><td colspan={kolom} class="empty">{semuaBaris.length ? `Tidak ada gaji berstatus "${STATUS_SARING[saring]}" untuk ${namaBulan(bulan)}.` : `Belum ada data gaji untuk ${namaBulan(bulan)}.`}</td></tr>}</tbody>
     </table></div>
   </div>
-  {lihatNominal && <p class="muted" style="font-size:12px;margin-top:12px"><b>Total gaji</b> = gaji pokok + tunjangan{BONUS_LEMBUR_AKTIF && ' + bonus + lembur'}. <b>Gaji diterima</b> = total gaji − potongan (termasuk cicilan pinjaman). Bonus kehadiran dicatat terpisah, di luar gaji.</p>}
-  <p class="muted" style="font-size:12px;margin-top:6px">Waktu dalam {LABEL_ZONA[zona]}.</p>
+  {lihatNominal && <p class="muted" style="font-size:var(--fs-12);margin-top:12px"><b>Subtotal</b> = gaji pokok + tunjangan{BONUS_LEMBUR_AKTIF && ' + bonus + lembur'}. <b>Bonus absen</b> dicatat setiap hari absen masuk, terpisah dari gaji pokok & tunjangan, dan dibayarkan bersama gaji. <b>Total diterima</b> = subtotal + bonus absen − potongan (termasuk cicilan pinjaman). Bonus aktivitas{adaBonusKehadiran ? ' dan bonus kehadiran' : ''} di luar gaji.</p>}
+  <p class="muted" style="font-size:var(--fs-12);margin-top:6px">Waktu dalam {LABEL_ZONA[zona]}.</p>
 </AppLayout>
 <style>
   .ringkas{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:4px 0 14px}
   .ringkas article{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;gap:3px}
-  .ringkas span{font-size:12px;color:var(--muted);font-weight:var(--weight-medium)}.ringkas b{font-size:18px;color:var(--ink)}
+  .ringkas span{font-size:var(--fs-12);color:var(--muted);font-weight:600}.ringkas b{font-size:var(--fs-20);color:var(--ink)}.ringkas small{color:var(--muted);font-size:var(--fs-12)}
+  /* Pemilih bulan & status bersebelahan; menumpuk di layar < 640px. */
+  .saring-gaji{display:flex;flex-wrap:nowrap;gap:12px;align-items:flex-end;margin:4px 0 14px}
+  .saring-gaji label{display:grid;gap:4px;flex:0 1 240px;min-width:0}
+  .saring-gaji span{font-size:var(--fs-12);font-weight:600;color:var(--muted)}
+  .saring-gaji select{width:100%;min-height:40px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--surface);color:var(--ink)}
+  /* Baris yang sudah dibayar: tetap tampil, sedikit lebih redup, pil hijau teredam. */
+  tr.baris-dibayar td{opacity:.78}
+  tr.baris-dibayar td:last-child, tr.baris-dibayar td:nth-last-child(2){opacity:1}
+  .pil-dibayar{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;font-size:var(--fs-12);font-weight:600;white-space:nowrap;
+    color:color-mix(in srgb, var(--green) 78%, var(--ink));background:color-mix(in srgb, var(--green) 13%, transparent);border:1px solid color-mix(in srgb, var(--green) 28%, transparent)}
+  .pil-dibayar::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.8}
   .luar{background:var(--surface-2)}
   .aksi-massal{display:flex;justify-content:flex-end;margin:0 0 12px}
   .ubah-status{margin:6px 0 0}
-  .kecil-btn{min-height:34px;padding:0 12px;font-size:12.5px;white-space:nowrap}
+  .kecil-btn{min-height:34px;padding:0 12px;font-size:var(--fs-12);white-space:nowrap}
   .sembunyi{display:none}
-  @media(max-width:640px){.ringkas{grid-template-columns:1fr}.aksi-massal button{width:100%}}
+  @media(max-width:640px){.ringkas{grid-template-columns:1fr}.aksi-massal button{width:100%}.saring-gaji{flex-direction:column;align-items:stretch}.saring-gaji label{flex:1 1 auto}}
 </style>

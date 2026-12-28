@@ -31,7 +31,8 @@ const awal = isoDariIsian(value) || (isiHariIni ? hari : '');
 <style is:global>
   /* min-width:0 + appearance:none: Safari iOS memberi input date lebar minimum sendiri sehingga
      dua kolom berdampingan bisa saling menimpa di ponsel. */
-  input.input-tgl{-webkit-appearance:none;appearance:none;display:block;width:100%;min-width:0;min-height:38px;font:inherit;color:var(--ink);background:var(--surface);color-scheme:light}
+  input.input-tgl{-webkit-appearance:none;appearance:none;display:block;width:100%;min-width:0;min-height:var(--h-input,40px);padding:0 var(--s-2,8px);border:1px solid var(--line,#d7dbe3);border-radius:var(--r-kontrol,8px);font:inherit;font-variant-numeric:tabular-nums;color:var(--ink);background:var(--surface);color-scheme:light;outline:0}
+  input.input-tgl:focus{border-color:var(--ring,#5548e8);box-shadow:0 0 0 1px var(--ring,#5548e8),0 0 0 4px var(--ring-halo,transparent)}
   input.input-tgl::-webkit-date-and-time-value{text-align:left}
   input.input-tgl::-webkit-calendar-picker-indicator{cursor:pointer;opacity:.75}
   /* Dark mode: kalender & ikon bawaan ikut gelap; ikon diterangkan supaya tidak tenggelam. */

@@ -1,6 +1,7 @@
 import './env';
 import { createHash, randomBytes } from 'node:crypto';
 import { db, writeTx } from './sqlite';
+import { akunTerbatas } from './peranPlatform';
 import { now, createSession } from './db';
 import { buatSesiSuperAdmin, auditPlatform } from './platform';
 import { alamatPortal } from './portal';
@@ -119,8 +120,10 @@ export function simpanAkses(oleh: string, input: { email: unknown; adminEmail: u
   const adminEmail = String(input.adminEmail ?? '').trim().toLowerCase();
   let adminId: string | null = null;
   if (adminEmail) {
-    const pa = db.prepare('SELECT id FROM platform_admins WHERE lower(email)=? AND active=1').get(adminEmail) as { id: string } | undefined;
+    const pa = db.prepare('SELECT id, utama, peran FROM platform_admins WHERE lower(email)=? AND active=1').get(adminEmail) as { id: string; utama: number; peran: string } | undefined;
     if (!pa) throw new Error(`Tidak ada akun portal platform aktif dengan email ${adminEmail}`);
+    // Akun peran terbatas (mis. Pengelola API) tidak boleh ditautkan untuk pindah permukaan.
+    if (akunTerbatas(pa)) throw new Error('Akun peran terbatas tidak bisa ditautkan ke akun invoiceku.test');
     adminId = pa.id;
   }
   const on = (v: unknown) => (v === 'on' || v === '1' || v === true ? 1 : 0);

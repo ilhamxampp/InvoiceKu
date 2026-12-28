@@ -53,7 +53,7 @@ import TabHalaman from '../../components/TabHalaman.astro';
           <label class="field">Kata sandi baru<input name="next" type="password" required minlength="8" autocomplete="new-password"></label>
           <label class="field">Ulangi kata sandi baru<input name="confirm" type="password" required minlength="8" autocomplete="new-password"></label>
         </div>
-        <p class="muted kecil" style="margin:var(--space-3) 0 0">Minimal 8 karakter.</p>
+        <p class="muted" style="margin:12px 0 0;font-size:var(--fs-12)">Minimal 8 karakter.</p>
         <div class="actions"><button class="primary">Ganti kata sandi</button></div>
       </form>
     </section>
@@ -83,7 +83,7 @@ import TabHalaman from '../../components/TabHalaman.astro';
                 <b>{a.action === 'password_changed' ? 'Kata sandi diganti' : a.action === 'profile_updated' ? 'Profil diperbarui' : a.action}</b>
               </div>
             ))
-          : <p class="muted kecil" style="margin:0">Belum ada perubahan pada akun ini.</p>}
+          : <p class="muted" style="margin:0;font-size:var(--fs-12)">Belum ada perubahan pada akun ini.</p>}
       </div>
     </section>
   </div>
@@ -91,11 +91,11 @@ import TabHalaman from '../../components/TabHalaman.astro';
 <style>
 .profil-grid{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-5);align-items:start}
 .form-card{max-width:none}
-.panel-body{padding:0 var(--space-4) var(--space-4)}
-.row-line{display:flex;justify-content:space-between;align-items:center;gap:var(--space-3);padding:var(--space-3) 0;border-top:var(--border-width) solid var(--color-border);font-size:var(--text-sm)}
+.panel-body{padding:0 21px 20px}
+.row-line{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line);font-size:var(--fs-12)}
 .row-line:first-child{border-top:0}
-.row-line>span{color:var(--color-text-secondary);font-size:var(--text-xs);white-space:nowrap}
+.row-line>span{color:var(--muted);font-size:var(--fs-12);white-space:nowrap}
 .row-line b{text-align:right;word-break:break-word}
 @media(max-width:1000px){.profil-grid{grid-template-columns:1fr}}
-.bantu{font-weight:var(--weight-regular);font-size:var(--text-xs);line-height:var(--leading-body);color:var(--color-text-secondary)}
+.bantu{font-weight:400;font-size:var(--fs-12);line-height:1.45;color:var(--muted)}
 </style>

@@ -16,6 +16,7 @@ export const POST: APIRoute = async ({ request }) => {
     nomor: String(body.nomor || ''),
     token: String(body.token || ''),
     orgId: user.organization_id,
+    perangkat: body.perangkat === 1 || body.perangkat === 2 ? body.perangkat : null,
     bisnis: getOrganization(user.organization_id)?.name || 'perusahaan',
   });
   return Response.json(hasil);

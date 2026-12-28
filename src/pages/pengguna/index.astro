@@ -31,12 +31,12 @@ const bisaDikelola = (a: any) => a.id !== user.id && bisaDiberi.includes(a.role)
       <thead><tr><th>Nama</th><th>Email</th><th>Role</th><th>Dibuat</th><th></th></tr></thead>
       <tbody>{anggota.map((a) => (
         <tr>
-          <td><b>{a.name}</b>{a.job_title && <div class="sub">{a.job_title}</div>}</td>
+          <td><b>{a.name}</b>{a.job_title && <div class="muted" style="font-size:var(--fs-12);margin-top:3px">{a.job_title}</div>}</td>
           <td>{a.email}</td>
           <td>
             <span class="badge draft">{LABEL_PERAN[a.role] || a.role}</span>
-            {a.is_master_utama ? <span class="badge paid" style="margin-left:var(--space-2)">Master utama</span> : null}
-            {a.id === user.id && <span class="muted kecil" style="margin-left:var(--space-2)">(Anda)</span>}
+            {a.is_master_utama ? <span class="badge paid" style="margin-left:6px">Master utama</span> : null}
+            {a.id === user.id && <span class="muted" style="font-size:var(--fs-12);margin-left:6px">(Anda)</span>}
           </td>
           <td class="muted tnum">{dateId(a.created_at)}</td>
           <td style="text-align:right">

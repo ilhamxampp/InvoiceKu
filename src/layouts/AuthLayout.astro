@@ -1,29 +1,32 @@
 ---
+/**
+ * Kerangka halaman masuk / lupa sandi / setup / mulai. Selalu tema gelap yang dalam: latar
+ * berlapis + kartu kaca padat. Input & pesan di dalam kartu tetap permukaan padat.
+ * Slot "latar" (opsional) untuk latar cahaya bergerak di halaman login — diletakkan di
+ * belakang kartu, tidak memengaruhi tata letak.
+ */
 import '../styles/tokens.css';
 interface Props { title:string }
 const {title}=Astro.props;
 ---
-<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title} · InvoiceKU</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet"><style is:global>
+<!doctype html><html lang="id" class="gelap"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title} · InvoiceKU</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet"><style is:global>
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--color-bg);color:var(--color-text);font-family:var(--font-sans);font-size:var(--text-sm);line-height:var(--leading-body)}
-/* Lapisan latar opsional (dipakai halaman login); selalu di belakang dan tidak menangkap klik. */
-.latar{position:fixed;inset:0;z-index:0;pointer-events:none}
-.box{position:relative;z-index:1;width:min(400px,calc(100% - var(--space-6)));padding:var(--space-6);background:var(--color-surface);border:var(--border-width) solid var(--color-border);border-radius:var(--radius-card)}
-.brand{display:flex;align-items:center;gap:var(--space-2);font-size:var(--text-md);font-weight:var(--weight-semibold);line-height:var(--leading-heading)}
-.mark{width:28px;height:28px;display:grid;place-items:center;border-radius:var(--radius-control);background:var(--color-accent);color:var(--color-on-accent);font-size:var(--text-sm)}
-.box h1{margin:var(--space-6) 0 var(--space-2);font-size:var(--text-lg);font-weight:var(--weight-semibold);line-height:var(--leading-heading);letter-spacing:var(--tracking-heading)}
-.box p{margin:0 0 var(--space-5);color:var(--color-text-secondary)}
-.field{display:grid;gap:var(--space-2);margin-bottom:var(--space-4);font-size:var(--text-xs);font-weight:var(--weight-medium);color:var(--color-text-secondary)}
-.field input{width:100%;min-height:var(--control-h);padding:0 var(--space-3);border:var(--border-width) solid var(--color-border-strong);border-radius:var(--radius-control);background:var(--color-surface);color:var(--color-text);font:inherit;font-size:var(--text-sm);font-weight:var(--weight-regular);outline:0}
-.field input::placeholder{color:var(--color-text-tertiary)}
-.field input:focus{border-color:var(--color-accent);outline:var(--focus-width) solid var(--color-accent);outline-offset:-1px}
-.field input:disabled{background:var(--color-surface-subtle);color:var(--color-text-secondary)}
-.primary{width:100%;min-height:var(--control-h);margin-top:var(--space-2);border:0;border-radius:var(--radius-control);background:var(--color-accent);color:var(--color-on-accent);font:inherit;font-weight:var(--weight-medium);cursor:pointer}
-.primary:hover{background:var(--color-accent-hover)}
-.primary:focus-visible{outline:var(--focus-width) solid var(--color-accent);outline-offset:2px}
-.error,.sukses{margin-bottom:var(--space-4);padding:var(--space-2) var(--space-3);border-radius:var(--radius-control);font-size:var(--text-xs)}
-.error{background:var(--color-danger-bg);color:var(--color-danger)}
-.sukses{background:var(--color-success-bg);color:var(--color-success)}
-.peringatan{margin-bottom:var(--space-4);padding:var(--space-2) var(--space-3);border-radius:var(--radius-control);font-size:var(--text-xs);background:var(--color-warning-bg);color:var(--color-warning)}
-.tautan-aksen{color:var(--color-accent);font-weight:var(--weight-medium)}.tautan-tegas{color:inherit;font-weight:var(--weight-medium);text-decoration:underline;text-underline-offset:2px}.tengah{text-align:center}.jarak-atas{margin-top:var(--space-4)}
-</style></head><body><slot name="latar" /><main class="box"><div class="brand"><span class="mark">I</span>InvoiceKU</div><slot /></main></body></html>
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:var(--s-5) 0;color:var(--ink)}
+.latar-auth{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+.box{position:relative;width:min(420px,calc(100% - 32px));border-radius:var(--r-panel);padding:var(--s-6)}
+.brand{font-weight:var(--fw-judul);font-size:var(--fs-20);line-height:var(--lh-judul);display:flex;align-items:center;gap:var(--s-3);color:var(--ink)}
+.mark{width:32px;height:32px;display:grid;place-items:center;border-radius:var(--r-kontrol);background:var(--accent);color:var(--on-accent);font-size:var(--fs-16)}
+.box h1{font-weight:var(--fw-judul);font-size:var(--fs-28);line-height:var(--lh-judul);letter-spacing:-.02em;margin:var(--s-6) 0 var(--s-2)}
+.box p{color:var(--ink-2);line-height:var(--lh-isi);margin:0 0 var(--s-5)}
+.box h1:not(:has(+ p)){margin-bottom:var(--s-5)}
+.box a{color:var(--accent-teks)}
+.field{display:grid;gap:var(--s-2);font-size:var(--fs-12);font-weight:var(--fw-label);color:var(--ink-2);margin-bottom:var(--s-4)}
+.field input,.field select,.field textarea{border:1px solid var(--line);border-radius:var(--r-kontrol);min-height:var(--h-input);padding:0 var(--s-3);font:inherit;font-size:var(--fs-14);background:var(--surface);color:var(--ink);outline:0;width:100%;transition:border-color var(--dur-cepat) var(--ease),box-shadow var(--dur-cepat) var(--ease)}
+.field input::placeholder{color:var(--muted)}
+.field input:focus,.field select:focus,.field textarea:focus{border-color:var(--ring);box-shadow:0 0 0 1px var(--ring),0 0 0 4px var(--ring-halo)}
+.primary{width:100%;border:1px solid transparent;border-radius:var(--r-kontrol);min-height:var(--h-tombol);background:var(--accent);color:var(--on-accent);font:inherit;font-weight:var(--fw-label);cursor:pointer;transition:background var(--dur-cepat) var(--ease)}
+.primary:hover{background:var(--accent-hover)}
+.primary:focus-visible,.box a:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+.error{padding:var(--s-3);margin-bottom:var(--s-4);background:var(--bad-soft);border:1px solid transparent;border-radius:var(--r-kontrol);color:var(--bad);font-size:var(--fs-12);font-weight:var(--fw-label);line-height:var(--lh-isi)}
+@media (max-width:480px){.box{padding:var(--s-5)}.box h1{font-size:var(--fs-20);margin-top:var(--s-5)}}
+</style></head><body><div class="latar-auth" aria-hidden="true"><slot name="latar" /></div><main class="box kaca-padat"><div class="brand"><span class="mark">B</span>InvoiceKU</div><slot /></main></body></html>

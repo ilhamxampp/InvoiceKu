@@ -4,7 +4,17 @@ import { jawabForm } from './formPintar';
 
 /** Redirect 303 dengan pesan sukses/gagal yang dibaca layout sebagai flash message. */
 export const redirectTo = (path: string) => new Response(null, { status: 303, headers: { Location: path } });
-export const ok = (path: string, message?: string) => redirectTo(message ? `${path}${path.includes('?') ? '&' : '?'}success=${encodeURIComponent(message)}` : path);
+/**
+ * Tambah parameter ke alamat tujuan redirect. Parameter disisipkan SEBELUM #jangkar: alamat
+ * seperti /profil#pin?error=… membuat pesan ikut tertelan ke dalam jangkar dan tidak tampil.
+ */
+export function tambahParam(path: string, kunci: string, nilai: string) {
+  const i = path.indexOf('#');
+  const dasar = i < 0 ? path : path.slice(0, i);
+  const jangkar = i < 0 ? '' : path.slice(i);
+  return `${dasar}${dasar.includes('?') ? '&' : '?'}${kunci}=${encodeURIComponent(nilai)}${jangkar}`;
+}
+export const ok = (path: string, message?: string) => redirectTo(message ? tambahParam(path, 'success', message) : path);
 /**
  * Alamat "kembali ke daftar" dari isian/URL: hanya jalur lokal yang diawali `awalan`
  * (mis. "/admin/karyawan"), selain itu `bawaan`. Mencegah open redirect.
@@ -13,7 +23,7 @@ export function jalurKembali(nilai: unknown, awalan: string, bawaan: string) {
   const s = String(nilai ?? '');
   return s.startsWith(awalan) && !/[\\\r\n]/.test(s) && (s.length === awalan.length || '?/#'.includes(s[awalan.length]!)) ? s : bawaan;
 }
-export const fail = (path: string, message: string) => redirectTo(`${path}${path.includes('?') ? '&' : '?'}error=${encodeURIComponent(message)}`);
+export const fail = (path: string, message: string) => redirectTo(tambahParam(path, 'error', message));
 
 /**
  * Pengguna sesi. `role` adalah role keanggotaan di perusahaan yang sedang aktif

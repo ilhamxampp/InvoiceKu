@@ -1,12 +1,17 @@
 ---
 import AdminLayout from '../../../layouts/AdminLayout.astro';
-import { detailPerusahaan, invoicePerusahaan, pelangganPerusahaan, bolehUbahData, pemilikPerusahaan, sandiPemilikTersedia } from '../../../lib/platform';
+import { bolehLihatRingkasanUang, detailPerusahaan, invoicePerusahaan, pelangganPerusahaan, bolehUbahData, pemilikPerusahaan, sandiPemilikTersedia } from '../../../lib/platform';
 import { statusInvoice } from '../../../lib/format';
 import { ringkasIntegrasi, ambilSecretSekali, webhookTerakhir } from '../../../lib/integrasi';
 import { formatTanggalJam } from '../../../lib/waktu';
 import { appUrl } from '../../../lib/notify';
 import { LABEL_PERAN, PERAN_PILIHAN } from '../../../lib/akses';
 import { riwayatPeran } from '../../../lib/db';
+import { riwayatRekening, LABEL_KOLOM } from '../../../lib/rekening';
+import { ringkasanBeranda } from '../../../lib/ringkasanBeranda';
+import { zonaPerusahaan } from '../../../lib/karyawan';
+import { denganZona } from '../../../lib/waktu';
+import KartuRingkasan from '../../../components/KartuRingkasan.astro';
 import IsianPemilik from '../../../components/IsianPemilik.astro';
 import { money, dateId, dateTimeId } from '../../../lib/format';
 
@@ -15,6 +20,11 @@ if (!admin) return Astro.redirect('/admin/login');
 const d = detailPerusahaan(String(Astro.params.id), admin);
 if (!d) return Astro.redirect('/admin/perusahaan?error=' + encodeURIComponent('Perusahaan tidak ditemukan'));
 const { org, ringkas: r, pengguna, rekening, jumlahPelanggan, keuangan } = d;
+// Riwayat perubahan rekening (v53) — dilihat semua super admin platform yang membuka halaman ini.
+const logRekening = riwayatRekening(org.id, 30);
+// Tiga kartu ringkasan perusahaan ini (sama dengan beranda perusahaannya), dihitung dengan zona
+// kantor perusahaan itu. Super admin utama, Owner, Super admin (bukan peran terbatas).
+const rb = bolehLihatRingkasanUang(admin) ? denganZona(zonaPerusahaan(org.id), () => ringkasanBeranda(org.id)) : null;
 // Status integrasi HANYA untuk super admin utama (pengaturannya di /admin/integrasi); Owner &
 // super admin lain melihat daftar periksa tanpa integrasi.
 const integrasi = admin.utama ? ringkasIntegrasi(org.id, appUrl()) : null;
@@ -128,6 +138,8 @@ const periksa = [
     </>}
   </section>
 
+  {rb && <KartuRingkasan data={rb} tautan={{ saldo: `/admin/rekening?org=${org.id}`, omset: '#invoice', bulan: '#invoice' }} />}
+
   {keuangan && r && <section class="kpi" data-kpi-detail>
     <article><span>Total invoice</span><b>{r?.jumlah_invoice ?? 0}</b><small>Nilai {money(r?.nilai_invoice ?? 0)}</small></article>
     <article class="oranye"><span>Piutang (belum lunas)</span><b data-detail="piutang">{money(r?.piutang ?? 0)}</b><small>{r?.invoice_terbuka ?? 0} invoice terbuka</small></article>
@@ -168,6 +180,16 @@ const periksa = [
           {keuangan && <td class="angka">{b.saldo === null || b.saldo === undefined ? <span class="muted">—</span> : money(b.saldo)}<div class="muted kecil">{b.mutasi_terakhir ? `mutasi ${String(b.mutasi_terakhir).slice(0, 10)}` : 'belum ada mutasi'}</div></td>}</tr>
         )) : <tr><td colspan={keuangan ? 2 : 1} class="empty">Belum ada rekening.</td></tr>}</tbody>
       </table></div>
+      <details class="log-rek" data-log-rekening-admin>
+        <summary>Riwayat perubahan rekening ({logRekening.length})</summary>
+        {logRekening.length ? logRekening.map((l) => (
+          <div class="log-rek-baris">
+            <div class="kecil"><b>{dateTimeId(l.created_at)}</b> · {l.aktor_nama}{l.aktor_peran ? ` (${l.aktor_peran})` : ''} · {l.status === 'berhasil' ? 'berhasil' : `GAGAL: ${l.galat || '—'}`}</div>
+            {l.kolom.map((k) => <div class="kecil"><span class="muted">{LABEL_KOLOM[k] ?? k}:</span> <s>{l.sebelum[k]}</s> → <b>{l.sesudah[k]}</b></div>)}
+            <div class="muted kecil">{l.terapkan === 'semua' ? `Diterapkan juga ke invoice lama (${l.jumlah_invoice} invoice)` : l.terapkan === 'baru' ? 'Hanya invoice baru' : '—'}{l.keterangan ? ` · ${l.keterangan}` : ''}</div>
+          </div>
+        )) : <p class="muted kecil" style="margin:8px 0 0">Belum ada perubahan rekening.</p>}
+      </details>
     </section>
   </div>
 
@@ -269,24 +291,24 @@ const periksa = [
   .kelola-data{margin-top:18px}
   .moota{padding:18px 21px;margin-bottom:18px;display:grid;gap:12px}
   .moota-kepala{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
-  .moota-status{padding:4px 10px;border-radius:99px;font-size:12px;font-weight:var(--weight-semibold);background:var(--surface-3);color:var(--muted);white-space:nowrap}
+  .moota-status{padding:4px 10px;border-radius:99px;font-size:var(--fs-12);font-weight:600;background:var(--surface-3);color:var(--muted);white-space:nowrap}
   .moota-status.ok{background:var(--green-soft);color:var(--green)}
   .moota-data{display:grid;gap:10px;margin:0}
-  .moota-data dt{font-size:11px;font-weight:var(--weight-semibold);text-transform:uppercase;letter-spacing:.4px;color:var(--muted)}
+  .moota-data dt{font-size:var(--fs-12);font-weight:600;text-transform:uppercase;letter-spacing:.4px;color:var(--muted)}
   .moota-data dd{margin:3px 0 0;color:var(--ink);overflow-wrap:anywhere}
   .moota-salin{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}
-  .moota-salin code{padding:4px 8px;border-radius:8px;background:var(--surface-2);border:1px solid var(--line);font-size:12px;overflow-wrap:anywhere}
+  .moota-salin code{padding:4px 8px;border-radius:8px;background:var(--surface-2);border:1px solid var(--line);font-size:var(--fs-12);overflow-wrap:anywhere}
   .moota-salin.baru code{border-color:var(--green);background:var(--green-soft);color:var(--ink)}
-  .moota-peringatan{margin:0;padding:10px 12px;border-radius:10px;background:var(--orange-soft);color:var(--orange);font-weight:var(--weight-medium);font-size:12.5px}
+  .moota-peringatan{margin:0;padding:10px 12px;border-radius:10px;background:var(--orange-soft);color:var(--orange);font-weight:600;font-size:var(--fs-12)}
   .moota-aksi{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}
   .moota-uji summary{list-style:none;cursor:pointer}.moota-uji summary::-webkit-details-marker{display:none}
   .moota-uji[open]{flex-basis:100%}
   .moota-uji-isi{margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
-  .moota-tolak{margin:8px 0 0;color:var(--red);font-weight:var(--weight-medium)}
-  .rek-asing{display:inline-block;margin-top:3px;padding:1px 7px;border-radius:99px;background:var(--orange-soft);color:var(--orange);font-size:10.5px;font-weight:var(--weight-semibold)}
+  .moota-tolak{margin:8px 0 0;color:var(--red);font-weight:600}
+  .rek-asing{display:inline-block;margin-top:3px;padding:1px 7px;border-radius:99px;background:var(--orange-soft);color:var(--orange);font-size:var(--fs-12);font-weight:600}
   .ubah-peran summary{cursor:pointer;list-style:none}.ubah-peran form{display:flex;gap:6px;margin-top:6px;justify-content:flex-end}
   .ubah-peran select{min-height:32px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--surface);color:var(--ink)}
-  .riwayat-peran{padding:10px 21px 16px;font-size:12.5px}.riwayat-peran summary{cursor:pointer}.riwayat-peran ul{margin:8px 0 0;padding-left:18px;display:grid;gap:4px;color:var(--ink-2)}
+  .riwayat-peran{padding:10px 21px 16px;font-size:var(--fs-12)}.riwayat-peran summary{cursor:pointer}.riwayat-peran ul{margin:8px 0 0;padding-left:18px;display:grid;gap:4px;color:var(--ink-2)}
   .tambah-admin{margin-top:18px;padding:18px 21px}.tambah-admin summary{cursor:pointer}.tambah-admin form{display:grid;gap:12px;margin-top:14px}.tambah-admin p{margin:0}
   .cari{display:flex;gap:6px;margin:0}.cari input{min-height:36px;border:1px solid var(--line);border-radius:9px;padding:0 10px;background:var(--surface);color:var(--ink)}
   .hapus-satu summary{cursor:pointer;list-style:none}.hapus-satu form{display:grid;gap:8px;min-width:240px;text-align:left;margin-top:8px}
@@ -298,8 +320,8 @@ const periksa = [
   .dua-kolom{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
   .periksa{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap;padding:18px 21px;margin-bottom:18px}
   .periksa ul{list-style:none;margin:0;padding:0;display:flex;gap:8px;flex-wrap:wrap}
-  .periksa li{display:flex;align-items:center;gap:6px;padding:7px 11px;border-radius:10px;font-size:12px;font-weight:var(--weight-semibold);background:var(--surface-3);color:var(--muted)}
-  .periksa li span{font-size:13px}
+  .periksa li{display:flex;align-items:center;gap:6px;padding:7px 11px;border-radius:10px;font-size:var(--fs-12);font-weight:600;background:var(--surface-3);color:var(--muted)}
+  .periksa li span{font-size:var(--fs-14)}
   .periksa li.ok{background:var(--green-soft);color:var(--green)}
   .periksa li.kurang{background:var(--orange-soft);color:var(--orange)}
   .periksa li small{font-weight:600}
@@ -311,4 +333,11 @@ const periksa = [
   .tambah-pemilik[open] summary{margin-bottom:12px}
   .pemilik .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
   @media(max-width:640px){.pemilik .form-grid{grid-template-columns:1fr}}
+</style>
+<style>
+  .log-rek{border-top:1px solid var(--line);padding:12px 18px}
+  .log-rek summary{cursor:pointer;font-weight:600;font-size:var(--fs-12);color:var(--ink-2)}
+  .log-rek-baris{padding:9px 0;border-top:1px solid var(--line);line-height:1.5;overflow-wrap:anywhere}
+  .log-rek-baris:first-of-type{border-top:0}
+  .log-rek s{color:var(--muted)}
 </style>

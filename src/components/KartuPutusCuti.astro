@@ -10,6 +10,7 @@
  *   - menolak → alasan wajib.
  */
 import { labelPengajuan, LABEL_STATUS_IZIN, bentrokDari, cekBentrokTugas, luarBiasa, riwayatIzin, type Izin } from '../lib/staff';
+import Ikon from './Ikon.astro';
 import { dateLong, dateTimeId } from '../lib/format';
 interface Props {
   iz: Izin;
@@ -45,7 +46,7 @@ const AKSI: Record<string, string> = { diajukan: 'Diajukan', disetujui: 'Disetuj
 
   {bentrok.length > 0 && (
     <div class="pc-bentrok" role="alert" data-peringatan-bentrok>
-      <b>⚠ Bentrok dengan {bentrok.length} penugasan</b>
+      <b><Ikon name="peringatan" size={14} class="ikon-sebaris" /> Bentrok dengan {bentrok.length} penugasan</b>
       <ul>{bentrok.map((t) => <li><span>{t.judul}</span><small>{t.deadline ? `tenggat ${dateLong(t.deadline)}` : 'tanpa tenggat'} · {t.status === 'dikerjakan' ? 'sedang dikerjakan' : 'belum diambil'}</small></li>)}</ul>
       {iz.status === 'menunggu' && <small>{lb ? 'Cuti luar biasa boleh menimpa bentrok — wajib catatan koordinasi.' : 'Tidak bisa disetujui begitu saja: tulis alasan untuk menyetujui.'}</small>}
     </div>
@@ -76,19 +77,19 @@ const AKSI: Record<string, string> = { diajukan: 'Diajukan', disetujui: 'Disetuj
   .pc-kartu:first-child{border-top:0}
   .pc-kepala{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
   .pc-kepala b{color:var(--ink)}
-  .pc-muted{color:var(--muted);font-size:12px}
-  .pc-lb{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:99px;background:var(--blue-soft,var(--brand-soft));color:var(--blue,var(--brand));font-size:10.5px;font-weight:var(--weight-semibold)}
-  .pc-status{flex:none;padding:3px 9px;border-radius:99px;font-size:11px;font-weight:var(--weight-semibold);background:var(--orange-soft);color:var(--orange)}
+  .pc-muted{color:var(--muted);font-size:var(--fs-12)}
+  .pc-lb{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:99px;background:var(--blue-soft,var(--brand-soft));color:var(--blue,var(--brand));font-size:var(--fs-12);font-weight:600}
+  .pc-status{flex:none;padding:3px 9px;border-radius:99px;font-size:var(--fs-12);font-weight:600;background:var(--orange-soft);color:var(--orange)}
   .pc-status.disetujui{background:var(--green-soft);color:var(--green)}.pc-status.ditolak{background:var(--red-soft);color:var(--red)}
   .pc-status.dibatalkan{background:var(--surface-2);color:var(--muted)}
-  .pc-alasan{margin:0;font-size:13px;color:var(--ink-2,var(--ink));overflow-wrap:anywhere}
-  .pc-link{font-size:12px;font-weight:var(--weight-medium);color:var(--brand)}
-  .pc-bentrok{padding:10px 12px;border-radius:10px;background:var(--orange-soft);color:var(--orange);font-size:12.5px;display:grid;gap:4px}
-  .pc-bentrok ul{margin:0;padding-left:18px;color:var(--ink)}.pc-bentrok li span{font-weight:var(--weight-medium)}.pc-bentrok li small{display:block;color:var(--muted)}
+  .pc-alasan{margin:0;font-size:var(--fs-14);color:var(--ink-2,var(--ink));overflow-wrap:anywhere}
+  .pc-link{font-size:var(--fs-12);font-weight:600;color:var(--brand)}
+  .pc-bentrok{padding:10px 12px;border-radius:10px;background:var(--orange-soft);color:var(--orange);font-size:var(--fs-12);display:grid;gap:4px}
+  .pc-bentrok ul{margin:0;padding-left:18px;color:var(--ink)}.pc-bentrok li span{font-weight:600}.pc-bentrok li small{display:block;color:var(--muted)}
   .pc-form{display:grid;gap:8px}
-  .pc-label{display:grid;gap:4px;font-size:12px;font-weight:var(--weight-medium);color:var(--muted)}
-  .pc-label textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px;resize:vertical}
+  .pc-label{display:grid;gap:4px;font-size:var(--fs-12);font-weight:600;color:var(--muted)}
+  .pc-label textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--surface);color:var(--ink);font:inherit;font-size:var(--fs-14);resize:vertical}
   .pc-tombol{display:flex;gap:8px;flex-wrap:wrap}.pc-tombol button{flex:1 1 140px}
-  .pc-riwayat summary{cursor:pointer;font-size:12px;font-weight:var(--weight-medium);color:var(--muted)}
-  .pc-riwayat ul{margin:6px 0 0;padding-left:18px;font-size:12px;display:grid;gap:4px;color:var(--ink)}
+  .pc-riwayat summary{cursor:pointer;font-size:var(--fs-12);font-weight:600;color:var(--muted)}
+  .pc-riwayat ul{margin:6px 0 0;padding-left:18px;font-size:var(--fs-12);display:grid;gap:4px;color:var(--ink)}
 </style>

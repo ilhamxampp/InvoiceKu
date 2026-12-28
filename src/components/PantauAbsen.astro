@@ -59,11 +59,11 @@ const sOrg = org ? `&org=${org}` : '';
       <section class="card">
         <div class="card-head-pantau"><b>{tanggalPanjang(tanggal)}</b><span class="muted kecil"><b data-jumlah="masuk">{hitung.masuk + hitung.lengkap}</b> sudah masuk · <b data-jumlah="lengkap">{hitung.lengkap}</b> lengkap · <b data-jumlah="belum">{hitung.belum}</b> belum absen</span></div>
         <div class="table-wrap"><table class="table" data-papan-absensi>
-          <thead><tr><th>Karyawan</th><th>Perusahaan</th><th>Masuk</th><th>Pulang</th><th>Lokasi</th><th>Status</th><th></th></tr></thead>
+          <thead><tr><th>Karyawan</th>{!org && <th>Perusahaan</th>}<th>Masuk</th><th>Pulang</th><th>Lokasi</th><th>Status</th><th></th></tr></thead>
           <tbody>{papan.length ? papan.map((r) => (
             <tr data-papan={r.id} data-status={r.status}>
-              <td><a class="link" style="font-size:13px" href={`/absen?karyawan=${r.id}&bulan=${tanggal.slice(0, 7)}`}>{r.nama_lengkap}</a><div class="muted kecil">{r.jabatan || ''}</div></td>
-              <td>{r.nama_perusahaan}</td>
+              <td><a class="link" style="font-size:var(--fs-14)" href={`/absen?karyawan=${r.id}&bulan=${tanggal.slice(0, 7)}`}>{r.nama_lengkap}</a><div class="muted kecil">{r.jabatan || ''}</div></td>
+              {!org && <td>{r.nama_perusahaan}</td>}
               <td>{jamZona(r.masuk_at, r.zona) || '—'}</td>
               <td>{jamZona(r.pulang_at, r.zona) || '—'}</td>
               <td data-lokasi-absen><LokasiAbsen lokasi={r.masuk_lokasi} kantor={r.masuk_kantor} lat={r.masuk_lat} lng={r.masuk_lng} akurasiRendah={r.masuk_akurasi_rendah} akurasi={r.masuk_akurasi} sumber={r.sumber} /></td>
@@ -87,25 +87,25 @@ const sOrg = org ? `&org=${org}` : '';
                 </>}
               </td>
             </tr>
-          )) : <tr><td colspan="7" class="empty">Belum ada karyawan aktif.</td></tr>}</tbody>
+          )) : <tr><td colspan={org ? 6 : 7} class="empty">Belum ada karyawan aktif.</td></tr>}</tbody>
         </table></div>
       </section>
     ) : (
       <section class="card">
         <div class="card-head-pantau"><b>{namaBulan(bulan)}</b><span class="muted kecil">Bonus kehadiran = bonus per hari × hari hadir (di luar gaji)</span></div>
         <div class="table-wrap"><table class="table" data-pantau-rekap>
-          <thead><tr><th>Karyawan</th><th>Perusahaan</th><th class="angka">Hadir</th><th class="angka">Lengkap</th><th class="angka">Izin / cuti</th><th class="angka">Bonus / hari</th><th class="angka">Bonus kehadiran (di luar gaji)</th></tr></thead>
+          <thead><tr><th>Karyawan</th>{!org && <th>Perusahaan</th>}<th class="angka">Hadir</th><th class="angka">Lengkap</th><th class="angka">Izin / cuti</th><th class="angka">Bonus / hari</th><th class="angka">Bonus kehadiran (di luar gaji)</th></tr></thead>
           <tbody>{rekap.length ? rekap.map((r) => (
             <tr data-rekap={r.id}>
-              <td><a class="link" style="font-size:13px" href={`/absen?karyawan=${r.id}&bulan=${bulan}`}>{r.nama_lengkap}</a>{r.nonaktif_at && <span class="lencana oranye" style="margin-left:6px">Nonaktif</span>}</td>
-              <td>{r.nama_perusahaan}</td>
+              <td><a class="link" style="font-size:var(--fs-14)" href={`/absen?karyawan=${r.id}&bulan=${bulan}`}>{r.nama_lengkap}</a>{r.nonaktif_at && <span class="lencana oranye" style="margin-left:6px">Nonaktif</span>}</td>
+              {!org && <td>{r.nama_perusahaan}</td>}
               <td class="angka" data-kolom="hadir">{r.hadir}</td>
               <td class="angka">{r.lengkap}</td>
               <td class="angka">{r.izin}</td>
               <td class="angka">{money(r.bonus_absensi)}</td>
               <td class="angka"><b>{money(r.estimasi_bonus)}</b></td>
             </tr>
-          )) : <tr><td colspan="7" class="empty">Belum ada karyawan.</td></tr>}</tbody>
+          )) : <tr><td colspan={org ? 6 : 7} class="empty">Belum ada karyawan.</td></tr>}</tbody>
         </table></div>
       </section>
     )}
@@ -116,7 +116,7 @@ const sOrg = org ? `&org=${org}` : '';
   .card-head-pantau{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:14px 16px 4px}
   .saring select{min-width:220px;max-width:100%}
   .batal-absen{display:inline-block;margin:0 8px 0 0;vertical-align:middle}
-  .kecil-btn{min-height:30px;padding:0 10px;font-size:12px}
+  .kecil-btn{min-height:30px;padding:0 10px;font-size:var(--fs-12)}
   .koreksi-cepat{display:inline-block;vertical-align:middle}
   .koreksi-cepat summary{cursor:pointer;list-style:none}
   .koreksi-cepat form{display:grid;gap:8px;min-width:210px;text-align:left;margin-top:8px}

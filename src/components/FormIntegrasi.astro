@@ -1,4 +1,5 @@
 ---
+import Ikon from './Ikon.astro';
 import { formatTanggalJam } from '../lib/waktu';
 /**
  * Isian integrasi WhatsApp (Fonnte) dan Moota beserta panduannya.
@@ -8,8 +9,11 @@ import { formatTanggalJam } from '../lib/waktu';
  * Token yang sudah tersimpan TIDAK pernah dikirim ke sini — hanya versi tersamarnya.
  * Kolom yang dibiarkan kosong berarti "tidak diubah".
  */
+type KartuPerangkat = { urutan: 1 | 2; nama: string; nomor: string; aktif: boolean; terpasang: boolean; samar: string; rusak: boolean; diubahAt: string | null };
 interface Ringkas {
   fonnte: { terpasang: boolean; samar: string; rusak: boolean };
+  perangkat?: KartuPerangkat[];
+  strategi?: 'cadangan' | 'bergantian';
   moota: { terpasang: boolean; samar: string; rusak: boolean; apiTerpasang: boolean; apiSamar: string; webhookUrl: string; terakhir: string | null };
 }
 interface Props {
@@ -31,13 +35,20 @@ const tampilWa = bagian !== 'moota';
 const tampilMoota = bagian !== 'wa';
 import Ikon from './Ikon.astro';
 const waktu = (iso: string | null) => (iso ? formatTanggalJam(iso) : '');
+// v51: dua perangkat Fonnte. Tanpa ringkasan perangkat (wizard perusahaan baru) tetap satu kolom token = Perangkat 1.
+const kartu = ringkas?.perangkat ?? null;
+const strategi = ringkas?.strategi ?? 'cadangan';
+const adaWa = kartu ? kartu.some((p) => p.terpasang) : Boolean(ringkas?.fonnte.terpasang);
+const siapWa = kartu ? kartu.filter((p) => p.terpasang && p.aktif).length : 0;
 ---
 <div class="integrasi" data-integrasi data-tes-url={tesUrl} data-bisnis={bisnis} data-org={orgId}>
   {tampilWa && (
     <section class="int-blok" data-blok-wa>
       <div class="int-kepala">
         <div><b>WhatsApp (Fonnte)</b><span class="int-sub">Pengirim pesan tagihan ke pelanggan dan kabar uang masuk.</span></div>
-        {ringkas?.fonnte.terpasang
+        {kartu && adaWa
+          ? <span class={`int-status ${siapWa ? 'ok' : 'salah'}`} data-status-wa>{siapWa ? `${siapWa} dari 2 perangkat aktif` : 'Semua perangkat nonaktif'}</span>
+          : ringkas?.fonnte.terpasang
           ? <span class="int-status ok" data-status-wa>Terpasang {ringkas.fonnte.samar}</span>
           : ringkas?.fonnte.rusak ? <span class="int-status salah">Token tidak bisa dibuka — isi ulang</span>
           : <span class="int-status netral" data-status-wa>{baru ? 'Belum diisi (boleh dilewati)' : orgId && !bolehWaServer(orgId) ? 'Belum tersambung' : 'Memakai pengaturan server'}</span>}
@@ -46,12 +57,51 @@ const waktu = (iso: string | null) => (iso ? formatTanggalJam(iso) : '');
         <li>Daftar / masuk di <a href="https://fonnte.com" target="_blank" rel="noopener">fonnte.com</a>.</li>
         <li>Menu <b>Device</b> → <b>Add device</b>: isi nama dan <b>nomor WhatsApp perusahaan</b>.</li>
         <li>Klik <b>Connect</b>, lalu scan QR dari WhatsApp di HP perusahaan (<i>Perangkat tertaut → Tautkan perangkat</i>). Tunggu status <b>connect</b>.</li>
-        <li>Di daftar device, salin <b>Token</b> device itu, lalu tempel di kolom di bawah.</li>
-        <li>Isi nomor Anda di kolom tes dan klik <b>Kirim pesan tes</b>. Bila pesan masuk, WhatsApp sudah tersambung.</li>
+        <li>Di daftar device, salin <b>Token</b> device itu, lalu tempel di kolom {kartu ? 'perangkat' : ''} di bawah.</li>
+        <li>Isi nomor Anda di kolom tes dan klik <b>Kirim pesan tes</b>{kartu ? ' pada perangkat itu' : ''}. Bila pesan masuk, WhatsApp sudah tersambung.</li>
       </ol>
+      {kartu ? (
+        <>
+          <fieldset class="int-strategi" data-strategi-wa>
+            <legend>Cara memakai dua perangkat</legend>
+            <label><input type="radio" name="waStrategi" value="cadangan" checked={strategi === 'cadangan'}> <span><b>Utama + Cadangan</b> <small>Perangkat 1 dipakai; Perangkat 2 otomatis dipakai bila Perangkat 1 gagal atau nonaktif.</small></span></label>
+            <label><input type="radio" name="waStrategi" value="bergantian" checked={strategi === 'bergantian'}> <span><b>Bergantian</b> <small>Pesan dibagi bergiliran ke perangkat yang aktif; bila satu gagal, dikirim lewat yang lain.</small></span></label>
+          </fieldset>
+          <label class="field int-tes-nomor">Nomor tujuan pesan tes
+            <input name="tesNomor" inputmode="tel" placeholder="0812xxxxxxx" autocomplete="off" data-tes-nomor>
+          </label>
+          <div class="int-perangkat">
+            {kartu.map((p) => (
+              <div class="int-kartu" data-perangkat={p.urutan}>
+                <input type="hidden" name={`p${p.urutan}Ada`} value="1">
+                <div class="int-kartu-kepala">
+                  <b>Perangkat {p.urutan}{p.urutan === 1 && strategi === 'cadangan' ? ' · utama' : p.urutan === 2 && strategi === 'cadangan' ? ' · cadangan' : ''}</b>
+                  {p.rusak ? <span class="int-status salah">Token tidak bisa dibuka — isi ulang</span>
+                    : p.terpasang ? <span class={`int-status ${p.aktif ? 'ok' : 'netral'}`} data-status-perangkat>{p.aktif ? 'Aktif' : 'Nonaktif'} · token tersimpan</span>
+                    : <span class="int-status netral" data-status-perangkat>Belum diisi</span>}
+                </div>
+                <div class="int-grid">
+                  <label class="field">Nama<input name={`p${p.urutan}Nama`} maxlength="60" value={p.nama} placeholder={`mis. CS ${p.urutan === 1 ? 'utama' : 'cadangan'}`} autocomplete="off"></label>
+                  <label class="field">Nomor WhatsApp<input name={`p${p.urutan}Nomor`} inputmode="tel" value={p.nomor} placeholder="0812xxxxxxx" autocomplete="off"></label>
+                  <label class="field full">Token {p.terpasang && <span class="int-catatan">(kosongkan bila tidak diganti)</span>}
+                    <span class="int-sandi"><input name={`p${p.urutan}Token`} type="password" autocomplete="new-password" spellcheck="false" placeholder={p.terpasang ? '••••••••••••' : 'tempel token device'} data-token-perangkat><button type="button" class="int-lihat" data-lihat aria-label="Tampilkan token yang sedang diketik"><Ikon name="mata" size={16} /></button></span>
+                  </label>
+                </div>
+                <div class="int-kartu-kaki">
+                  <label class="int-saklar"><input type="checkbox" name={`p${p.urutan}Aktif`} value="yes" checked={p.aktif}> Aktif</label>
+                  {p.terpasang && <label class="int-hapus" style="margin:0"><input type="checkbox" name={`p${p.urutan}HapusToken`} value="yes"> Hapus token</label>}
+                  <button type="button" class="secondary" data-tes-perangkat={p.urutan}>Kirim pesan tes</button>
+                </div>
+                {p.diubahAt && <p class="int-catatan kecil" style="margin:8px 0 0;font-size:var(--fs-12)">Diubah {waktu(p.diubahAt)}</p>}
+                <p class="int-hasil" data-hasil-perangkat={p.urutan} hidden></p>
+              </div>
+            ))}
+          </div>
+        </>
+      ) : <>
       <div class="int-grid">
         <label class="field">Token Fonnte {ringkas?.fonnte.terpasang && <span class="int-catatan">(kosongkan bila tidak diganti)</span>}
-          <span class="int-sandi"><input name="fonnteToken" type="password" autocomplete="off" spellcheck="false" placeholder={ringkas?.fonnte.terpasang ? ringkas.fonnte.samar : 'tempel token device'} data-token-wa><button type="button" class="int-lihat" data-lihat aria-label="Tampilkan token"><Ikon nama="lihat" /></button></span>
+          <span class="int-sandi"><input name="fonnteToken" type="password" autocomplete="off" spellcheck="false" placeholder={ringkas?.fonnte.terpasang ? ringkas.fonnte.samar : 'tempel token device'} data-token-wa><button type="button" class="int-lihat" data-lihat aria-label="Tampilkan token"><Ikon name="mata" size={16} /></button></span>
         </label>
         <label class="field">Nomor untuk tes
           <span class="int-tes"><input name="tesNomor" inputmode="tel" placeholder="0812xxxxxxx" autocomplete="off" data-tes-nomor><button type="button" class="secondary" data-tes-wa>Kirim pesan tes</button></span>
@@ -59,6 +109,7 @@ const waktu = (iso: string | null) => (iso ? formatTanggalJam(iso) : '');
       </div>
       <p class="int-hasil" data-hasil-wa hidden></p>
       {ringkas?.fonnte.terpasang && <label class="int-hapus"><input type="checkbox" name="hapusFonnte" value="yes"> Hapus token ini (kembali memakai pengaturan server)</label>}
+      </>}
     </section>
   )}
 
@@ -103,31 +154,45 @@ const waktu = (iso: string | null) => (iso ? formatTanggalJam(iso) : '');
   )}
 </div>
 <style is:global>
-  .integrasi{display:grid;gap:var(--space-4)}
-  .int-blok{border:var(--border-width) solid var(--color-border);border-radius:var(--radius-card);padding:var(--space-4) var(--space-4);background:var(--color-surface)}
-  .int-kepala{display:flex;justify-content:space-between;align-items:flex-start;gap:var(--space-3);flex-wrap:wrap;margin-bottom:var(--space-3)}
-  .int-kepala b{display:block;font-size:var(--text-md);font-weight:var(--weight-semibold);line-height:var(--leading-heading)}
-  .int-sub{display:block;font-size:var(--text-xs);color:var(--color-text-secondary);margin-top:var(--space-1)}
-  .int-status{display:inline-flex;align-items:center;min-height:24px;font-size:var(--text-xs);font-weight:var(--weight-medium);padding:0 var(--space-2);border-radius:var(--radius-full);white-space:nowrap}
-  .int-status.ok{background:var(--color-success-bg);color:var(--color-success)}
-  .int-status.tunggu{background:var(--color-warning-bg);color:var(--color-warning)}
-  .int-status.salah{background:var(--color-danger-bg);color:var(--color-danger)}
-  .int-status.netral{background:var(--color-surface-subtle);color:var(--color-text-secondary)}
-  .int-langkah{margin:0 0 var(--space-4);padding-left:var(--space-5);font-size:var(--text-sm);line-height:var(--leading-body);color:var(--color-text-secondary)}
-  .int-langkah a{color:var(--color-accent);font-weight:var(--weight-medium)}
-  .int-grid{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-3)}
+  .integrasi{display:grid;gap:16px}
+  .int-blok{border:1px solid var(--line);border-radius:14px;padding:16px 18px;background:var(--surface)}
+  .int-kepala{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+  .int-kepala b{font-weight:600;font-size:var(--fs-14);font-family:var(--font-sans);display:block}
+  .int-sub{display:block;font-size:var(--fs-12);color:var(--muted);margin-top:3px}
+  .int-status{font-size:var(--fs-12);font-weight:600;padding:5px 10px;border-radius:99px;white-space:nowrap}
+  .int-status.ok{background:var(--green-soft);color:var(--green)}
+  .int-status.tunggu{background:var(--orange-soft);color:var(--orange)}
+  .int-status.salah{background:var(--red-soft);color:var(--red)}
+  .int-status.netral{background:var(--surface-3);color:var(--muted)}
+  .int-langkah{margin:0 0 14px;padding-left:20px;font-size:var(--fs-12);line-height:1.6;color:var(--ink-2)}
+  .int-langkah a{color:var(--brand);font-weight:600}
+  .int-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
   .int-grid .full{grid-column:1/-1}
   .int-catatan{font-weight:var(--weight-regular);color:var(--color-text-secondary)}
   .int-tes,.int-sandi{display:flex;gap:var(--space-2);min-width:0}
   .int-tes input,.int-sandi input{flex:1;min-width:0}
-  .int-tes .secondary{flex:none;min-height:var(--control-h)}
-  .int-lihat{flex:none;width:var(--control-h);display:inline-grid;place-items:center;border:var(--border-width) solid var(--color-border-strong);border-radius:var(--radius-control);background:var(--color-surface);color:var(--color-text-secondary)}
-  .int-hasil{margin:var(--space-3) 0 0;font-size:var(--text-xs);font-weight:var(--weight-regular);padding:var(--space-2) var(--space-3);border-radius:var(--radius-control);background:var(--color-surface-subtle);color:var(--color-text-secondary);word-break:break-word}
-  .int-hasil.ok{background:var(--color-success-bg);color:var(--color-success)}
-  .int-hasil.salah{background:var(--color-danger-bg);color:var(--color-danger)}
-  .int-hapus{display:flex;align-items:center;gap:var(--space-2);margin-top:var(--space-3);font-size:var(--text-xs);color:var(--color-danger);font-weight:var(--weight-regular)}
-  .int-hapus-grup{display:grid;gap:var(--space-1)}
-  @media(max-width:700px){.int-grid{grid-template-columns:1fr}.int-tes{flex-wrap:wrap}.int-tes .secondary{width:100%}}
+  .int-tes .secondary{flex:none;min-height:42px}
+  .int-lihat{flex:none;width:42px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--muted)}
+  .int-hasil{margin:10px 0 0;font-size:var(--fs-12);font-weight:600;padding:9px 12px;border-radius:9px;background:var(--surface-3);color:var(--ink-2);word-break:break-word}
+  .int-hasil.ok{background:var(--green-soft);color:var(--green)}
+  .int-hasil.salah{background:var(--red-soft);color:var(--red)}
+  .int-hapus{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:var(--fs-12);color:var(--red);font-weight:600}
+  .int-hapus-grup{display:grid;gap:2px}
+  .int-strategi{border:1px solid var(--line);border-radius:12px;padding:10px 14px 12px;margin:0 0 12px;display:grid;gap:8px}
+  .int-strategi legend{font-size:var(--fs-12);font-weight:600;color:var(--ink-2);padding:0 4px}
+  .int-strategi label{display:flex;gap:9px;align-items:flex-start;font-size:var(--fs-14);color:var(--ink)}
+  .int-strategi small{display:block;color:var(--muted);font-size:var(--fs-12);margin-top:2px}
+  .int-tes-nomor{max-width:320px;margin-bottom:12px}
+  .int-perangkat{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .int-kartu{border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--surface-2);min-width:0}
+  .int-kartu-kepala{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  .int-kartu-kepala b{font-weight:600;font-size:var(--fs-14);font-family:var(--font-sans)}
+  .int-kartu .int-grid{grid-template-columns:1fr 1fr}
+  .int-kartu-kaki{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:12px}
+  .int-kartu-kaki .secondary{margin-left:auto;min-height:38px}
+  .int-saklar{display:flex;align-items:center;gap:7px;font-size:var(--fs-12);font-weight:600;color:var(--ink-2)}
+  @media(max-width:900px){.int-perangkat{grid-template-columns:1fr}}
+  @media(max-width:700px){.int-grid,.int-kartu .int-grid{grid-template-columns:1fr}.int-tes{flex-wrap:wrap}.int-tes .secondary{width:100%}.int-kartu-kaki .secondary{width:100%;margin-left:0}}
 </style>
 <script>
   document.querySelectorAll<HTMLElement>('[data-integrasi]').forEach((akar) => {
@@ -149,6 +214,32 @@ const waktu = (iso: string | null) => (iso ? formatTanggalJam(iso) : '');
       isi.value = Array.from(acak, (x) => x.toString(16).padStart(2, '0')).join('');
       isi.select();
     });
+    // Tes per perangkat: token yang sedang diketik di kartu itu, atau token tersimpan perangkat itu.
+    // Jawaban yang bukan JSON (halaman 404/500) tidak pernah ditampilkan: pesan ringkas + kode status.
+    const bacaJawaban = async (r: Response): Promise<{ ok: boolean; pesan?: string }> => {
+      const umum = { ok: false, pesan: `Gagal mengirim pesan uji. Hubungi admin bila berulang. (Kode ${r.status})` };
+      if (!(r.headers.get('content-type') || '').includes('application/json')) return umum;
+      const j = await r.json().catch(() => null);
+      return j && (j.ok || j.pesan) ? j : umum;
+    };
+    akar.querySelectorAll<HTMLButtonElement>('[data-tes-perangkat]').forEach((tombol) => tombol.addEventListener('click', async () => {
+      const u = Number(tombol.dataset.tesPerangkat);
+      const kartuEl = akar.querySelector<HTMLElement>(`[data-perangkat="${u}"]`);
+      const hasil = akar.querySelector<HTMLElement>(`[data-hasil-perangkat="${u}"]`);
+      const token = kartuEl?.querySelector<HTMLInputElement>('[data-token-perangkat]')?.value || '';
+      const nomor = akar.querySelector<HTMLInputElement>('[data-tes-nomor]')?.value || '';
+      if (!hasil) return;
+      tombol.disabled = true;
+      hasil.hidden = false; hasil.className = 'int-hasil'; hasil.textContent = 'Mengirim…';
+      try {
+        const r = await fetch(tesUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, nomor, perangkat: u, bisnis: akar.dataset.bisnis || '', orgId: akar.dataset.org || '' }) });
+        const j = await bacaJawaban(r);
+        hasil.className = `int-hasil ${j.ok ? 'ok' : 'salah'}`;
+        hasil.textContent = j.pesan || (j.ok ? 'Terkirim' : 'Gagal');
+      } catch {
+        hasil.className = 'int-hasil salah'; hasil.textContent = 'Tidak bisa menghubungi server';
+      } finally { tombol.disabled = false; }
+    }));
     akar.querySelector<HTMLButtonElement>('[data-tes-wa]')?.addEventListener('click', async (e) => {
       const tombol = e.currentTarget as HTMLButtonElement;
       const hasil = akar.querySelector<HTMLElement>('[data-hasil-wa]');
@@ -159,7 +250,7 @@ const waktu = (iso: string | null) => (iso ? formatTanggalJam(iso) : '');
       hasil.hidden = false; hasil.className = 'int-hasil'; hasil.textContent = 'Mengirim…';
       try {
         const r = await fetch(tesUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, nomor, bisnis: akar.dataset.bisnis || '', orgId: akar.dataset.org || '' }) });
-        const j = await r.json().catch(() => ({ ok: false, pesan: `Gagal (${r.status})` }));
+        const j = await bacaJawaban(r);
         hasil.className = `int-hasil ${j.ok ? 'ok' : 'salah'}`;
         hasil.textContent = j.pesan || (j.ok ? 'Terkirim' : 'Gagal');
       } catch {

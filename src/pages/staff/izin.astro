@@ -174,9 +174,9 @@ const persen = (a: number, b: number) => (b > 0 ? Math.min(100, Math.round((a / 
 </script>
 <style>
   .saldo-dua{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-  .besar{font-size:var(--text-xl);font-weight:var(--weight-semibold);color:var(--ink)}
+  .besar{font-weight:600;font-size:var(--fs-28);font-family:var(--font-sans);color:var(--ink)}
   .titik{width:8px;height:8px;border-radius:50%}.titik.biru{background:var(--blue)}.titik.hijau{background:var(--green)}
-  .daftar-lain{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:13px}
+  .daftar-lain{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:var(--fs-14)}
   .daftar-lain li{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}.daftar-lain li span{flex:1 1 auto;color:var(--ink-2)}.daftar-lain b{color:var(--ink)}
   .field[hidden]{display:none}
   .field input[type=file]{min-height:auto;padding:8px}
@@ -184,7 +184,7 @@ const persen = (a: number, b: number) => (b > 0 ? Math.min(100, Math.round((a / 
   @media(max-width:900px){.saldo-dua{grid-template-columns:1fr}}
   .wajib{color:var(--red)}
   .hitung-hari p{margin:0}.hitung-hari{display:grid;gap:6px}
-  .peringatan-bentrok{margin-top:4px;padding:4px 8px;border-radius:8px;background:var(--orange-soft);color:var(--orange);font-weight:var(--weight-medium);display:inline-block}
-  .peringatan-kuota{padding:8px 10px;border-radius:9px;background:var(--red-soft);color:var(--red);font-size:12px;font-weight:var(--weight-medium);line-height:1.45}
+  .peringatan-bentrok{margin-top:4px;padding:4px 8px;border-radius:8px;background:var(--orange-soft,#fff4e4);color:var(--orange,#c56b0b);font-weight:600;display:inline-block}
+  .peringatan-kuota{padding:8px 10px;border-radius:9px;background:var(--red-soft);color:var(--red);font-size:var(--fs-12);font-weight:600;line-height:1.45}
   button.tombol:disabled{opacity:.5;cursor:not-allowed}
 </style>

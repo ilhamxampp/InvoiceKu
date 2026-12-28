@@ -17,7 +17,7 @@ import { pilihanPerusahaan } from '../../lib/platform';
 import { listDivisiSemua } from '../../lib/divisi';
 import { karyawanSemuaPerusahaan } from '../../lib/karyawan';
 import { tiketAktifSemua } from '../../lib/tiket';
-import { tugasSaya, tugasTersedia, daftarTugas, riwayatTugas, LABEL_PRIORITAS, LABEL_STATUS_TUGAS } from '../../lib/tugas';
+import { tugasSaya, tugasTersedia, daftarTugas, riwayatTugas, tugasTerlambat, LABEL_PRIORITAS, LABEL_STATUS_TUGAS } from '../../lib/tugas';
 import { tanggalAktivitasTugas } from '../../lib/bonusAktivitas';
 import { formatTanggal } from '../../lib/waktu';
 import { listDivisi } from '../../lib/divisi';
@@ -66,8 +66,8 @@ const waktu = (iso: string) => formatTanggalJam(iso);
     {saya.length ? saya.map((t) => (
       <section class="kartu" id={`tugas-${t.id}`} data-tugas-saya={t.id} data-status={t.status}>
         <div class="kepala" style="margin-bottom:6px">
-          <div><b style="font-size:15px">{t.judul}</b> <span class={`lencana ${WARNA_PRIO[t.prioritas]}`}>{LABEL_PRIORITAS[t.prioritas]}</span> <span class={`lencana ${t.status === 'selesai' ? 'hijau' : 'biru'}`}>{LABEL_STATUS_TUGAS[t.status]}</span></div>
-          {t.deadline && <span class="muted kecil">Deadline {dateLong(t.deadline)}</span>}
+          <div><b style="font-size:var(--fs-16)">{t.judul}</b> <span class={`lencana ${WARNA_PRIO[t.prioritas]}`}>{LABEL_PRIORITAS[t.prioritas]}</span> <span class={`lencana ${t.status === 'selesai' ? 'hijau' : 'biru'}`}>{LABEL_STATUS_TUGAS[t.status]}</span></div>
+          {t.deadline && <span class="muted kecil">Deadline {dateLong(t.deadline)}{tugasTerlambat(t) && <> <span class="lencana merah" data-terlambat>Terlambat</span></>}</span>}
         </div>
         {t.tiket_nomor && <p class="kecil" style="margin:0 0 6px">Tiket <a class="link" href={`/tiket/${t.tiket_id}`} data-tiket-tugas>{t.tiket_nomor}</a> · {t.tiket_judul}</p>}
         {t.deskripsi && <p class="muted kecil" style="margin:0 0 8px;white-space:pre-line">{t.deskripsi}</p>}
@@ -79,11 +79,11 @@ const waktu = (iso: string) => formatTanggalJam(iso);
           <button class="tombol">Update</button>
         </form>}
         {riwayatTugas(t.id).length > 0 && <div class="riwayat">
-          <div class="muted kecil" style="font-weight:var(--weight-semibold);letter-spacing:.6px;text-transform:uppercase;font-size:10px">Riwayat update</div>
+          <div class="muted kecil" style="font-weight:600;letter-spacing:.6px;text-transform:uppercase;font-size:var(--fs-12)">Riwayat update</div>
           <ul>{riwayatTugas(t.id).map((u) => <li><b>{u.progres}%</b> <span class="muted">{waktu(u.created_at)}</span>{u.catatan && ` · ${u.catatan}`}</li>)}</ul>
         </div>}
         {tanggalAktivitasTugas(t.id).length > 0 && <div class="riwayat" data-tanggal-aktivitas>
-          <div class="muted kecil" style="font-weight:var(--weight-semibold);letter-spacing:.6px;text-transform:uppercase;font-size:10px">Tanggal aktivitas ({tanggalAktivitasTugas(t.id).length} hari)</div>
+          <div class="muted kecil" style="font-weight:600;letter-spacing:.6px;text-transform:uppercase;font-size:var(--fs-12)">Tanggal aktivitas ({tanggalAktivitasTugas(t.id).length} hari)</div>
           <ul>{tanggalAktivitasTugas(t.id).map((a) => <li><b>{formatTanggal(a.tanggal)}</b> <span class="muted">{a.jenis === 'ambil' ? 'diambil' : 'lanjutan'}</span>{a.catatan && ` · ${a.catatan}`}</li>)}</ul>
         </div>}
         {t.status === 'dikerjakan' && <form method="post" action="/api/tugas" style="margin:8px 0 0;text-align:right"><input type="hidden" name="action" value="lepas"><input type="hidden" name="id" value={t.id}><button class="tombol kedua kecil" onclick="return confirm('Lepas tugas ini? Tugas kembali tersedia untuk orang lain dan progresnya mulai dari 0.')">Lepas tugas</button></form>}
@@ -94,7 +94,7 @@ const waktu = (iso: string) => formatTanggalJam(iso);
     <section class="kartu" data-tugas-tersedia>
       {tersedia.length ? <ul class="daftar">{tersedia.map((t) => (
         <li data-tugas={t.id}>
-          <div><b>{t.judul}</b> <span class={`lencana ${WARNA_PRIO[t.prioritas]}`}>{LABEL_PRIORITAS[t.prioritas]}</span>
+          <div><b>{t.judul}</b> <span class={`lencana ${WARNA_PRIO[t.prioritas]}`}>{LABEL_PRIORITAS[t.prioritas]}</span>{tugasTerlambat(t) && <> <span class="lencana merah" data-terlambat>Terlambat</span></>}
             <div class="muted kecil">{t.divisi_nama ? `Divisi ${t.divisi_nama}` : 'Semua divisi'}{t.deadline ? ` · deadline ${dateLong(t.deadline)}` : ''}{t.lintas ? ` · Lintas perusahaan (${t.nama_perusahaan})` : ''}</div>
             {t.deskripsi && <div class="muted kecil" style="white-space:pre-line">{t.deskripsi}</div>}
           </div>
@@ -112,10 +112,10 @@ const waktu = (iso: string) => formatTanggalJam(iso);
   </>}
 </PortalLayout>
 <style>
-  .tab-mati{padding:8px 14px;color:var(--muted);opacity:.55;cursor:not-allowed;font-weight:var(--weight-medium);font-size:13px}
-  .judul-bagian{font-size:var(--text-md);font-weight:var(--weight-semibold);margin:6px 0 10px}
+  .tab-mati{padding:8px 14px;color:var(--muted);opacity:.55;cursor:not-allowed;font-weight:600;font-size:var(--fs-14)}
+  .judul-bagian{font-weight:600;font-size:var(--fs-16);font-family:var(--font-sans);margin:6px 0 10px}
   .lapor{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-top:12px}
   .lapor .field select{min-width:150px}
   .riwayat{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
-  .riwayat ul{margin:6px 0 0;padding-left:16px;display:grid;gap:4px;font-size:12px;color:var(--ink-2)}
+  .riwayat ul{margin:6px 0 0;padding-left:16px;display:grid;gap:4px;font-size:var(--fs-12);color:var(--ink-2)}
 </style>

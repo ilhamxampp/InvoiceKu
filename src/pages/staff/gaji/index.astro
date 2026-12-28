@@ -1,0 +1,52 @@
+---
+/**
+ * Slip gaji milik karyawan sendiri di staff.invoiceku.test: daftar periode gaji (gaji pokok + tunjangan,
+ * bonus absen, total diterima, status bayar) dan akumulasi bonus absen bulan berjalan.
+ * HANYA baris gaji karyawan yang login (karyawan_id & perusahaan dicek di server).
+ */
+import PortalLayout from '../../../layouts/PortalLayout.astro';
+import { penggunaPortal } from '../../../lib/portal';
+import { db } from '../../../lib/sqlite';
+import { barisGaji } from '../../../lib/gajiBulanan';
+import { akumulasiBonusAbsen, nominalBonusAbsen } from '../../../lib/bonusAbsen';
+import { hariIniDi, zonaKaryawan } from '../../../lib/karyawan';
+import { namaBulan } from '../../../lib/periode';
+import { money } from '../../../lib/format';
+
+const p = penggunaPortal(Astro.request);
+if (!p) return Astro.redirect('/login');
+if (!p.k) return Astro.redirect('/?error=' + encodeURIComponent('Slip gaji untuk akun karyawan'));
+const k = p.k;
+const bulanIni = hariIniDi(zonaKaryawan(k)).slice(0, 7);
+const ids = db.prepare('SELECT id FROM gaji_bulanan WHERE karyawan_id=? AND organization_id=? ORDER BY bulan DESC LIMIT 24').pluck().all(k.id, k.organization_id) as string[];
+const daftar = ids.map((id) => barisGaji(id, k.organization_id)!).filter(Boolean);
+const akum = akumulasiBonusAbsen(k.id, bulanIni);
+const nominal = nominalBonusAbsen(k.organization_id);
+---
+<PortalLayout title="Slip gaji" sub="Gaji bulanan dan bonus absen Anda" p={p} aktif="gaji">
+  {(nominal > 0 || akum.total > 0) && (
+    <section class="kartu" data-bonus-absen-berjalan>
+      <div class="kepala"><b>Bonus absen {namaBulan(bulanIni)}</b>{nominal > 0 && <span class="muted kecil">{money(nominal)} per hari absen masuk</span>}</div>
+      <p style="margin:6px 0 0;font-weight:600;font-size:var(--fs-20);font-family:var(--font-sans)">{money(akum.total)} <span class="muted kecil" style="font-weight:600;font-size:var(--fs-14);font-family:var(--font-sans)">· {akum.hari} hari</span></p>
+      <p class="muted kecil" style="margin:6px 0 0">Bonus absen dibayarkan bersama gaji bulanan, tidak dicairkan terpisah.</p>
+    </section>
+  )}
+  <section class="kartu" style="padding:0">
+    <div class="table-wrap"><table class="table" data-daftar-slip>
+      <thead><tr><th>Periode</th><th class="angka">Subtotal</th><th class="angka">Bonus absen</th><th class="angka">Total diterima</th><th>Status</th><th></th></tr></thead>
+      <tbody>{daftar.length ? daftar.map((g) => (
+        <tr data-slip={g.id} data-status={g.status}>
+          <td><b>{namaBulan(g.bulan)}</b></td>
+          <td class="angka">{money(g.total)}<div class="muted kecil">pokok + tunjangan</div></td>
+          <td class="angka">{money(g.bonus_absen)}<div class="muted kecil">{g.hari_bonus_absen} hari</div></td>
+          <td class="angka"><b>{money(g.diterima)}</b></td>
+          <td>{g.status === 'dibayar' ? <span class="lencana hijau">Sudah dibayar</span> : <span class="lencana">Belum dibayar</span>}</td>
+          <td style="text-align:right"><a class="link" href={`/gaji/${g.id}`} data-lihat-slip>Lihat slip</a></td>
+        </tr>
+      )) : <tr><td colspan="6" class="empty">Belum ada data gaji. Gaji bulanan dibuat otomatis setiap tanggal 1.</td></tr>}</tbody>
+    </table></div>
+  </section>
+</PortalLayout>
+<style>
+  .angka{text-align:right;white-space:nowrap}
+</style>

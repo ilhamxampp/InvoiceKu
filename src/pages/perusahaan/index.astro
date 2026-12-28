@@ -20,7 +20,7 @@ const masterUtama = listMasterUtama();
       <tbody>{perusahaan.map((p) => (
         <tr>
           <td><b>{p.name}</b>{p.id === user.organization_id && <span class="badge paid" style="margin-left:8px">Aktif</span>}</td>
-          <td><code style="font-size:11px">{p.invoice_prefix}</code></td>
+          <td><code style="font-size:var(--fs-12)">{p.invoice_prefix}</code></td>
           <td>{p.member_count}</td>
           <td>{p.customer_count}</td>
           <td>{p.invoice_count}</td>
@@ -73,7 +73,7 @@ const masterUtama = listMasterUtama();
       <div class="card-title" style="margin-bottom:12px">Master utama</div>
       <div class="table-wrap" style="margin:0 -21px 18px"><table class="table">
         <tbody>{masterUtama.map((m) => (
-          <tr><td><b>{m.name}</b><div class="muted" style="font-size:11px;margin-top:3px">{m.email}</div></td><td class="muted">{dateId(m.created_at)}</td></tr>
+          <tr><td><b>{m.name}</b><div class="muted" style="font-size:var(--fs-12);margin-top:3px">{m.email}</div></td><td class="muted">{dateId(m.created_at)}</td></tr>
         ))}</tbody>
       </table></div>
       <form method="post" action="/api/pengguna">

@@ -1,0 +1,22 @@
+---
+/**
+ * Slip gaji satu periode milik karyawan yang login. Baris gaji karyawan lain → 403 (dicek di
+ * server berdasarkan karyawan_id DAN perusahaan, bukan sekadar disembunyikan).
+ */
+import CetakLayout from '../../../layouts/CetakLayout.astro';
+import SlipGaji from '../../../components/SlipGaji.astro';
+import { penggunaPortal } from '../../../lib/portal';
+import { barisGaji } from '../../../lib/gajiBulanan';
+import { namaBulan } from '../../../lib/periode';
+
+const p = penggunaPortal(Astro.request);
+if (!p) return Astro.redirect('/login');
+const tolak = (status: number, pesan: string) => new Response(pesan, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+if (!p.k) return tolak(403, 'Slip gaji hanya untuk akun karyawan');
+const g = barisGaji(String(Astro.params.id || ''), p.k.organization_id);
+if (!g) return tolak(404, 'Slip gaji tidak ditemukan');
+if (g.karyawan_id !== p.k.id) return tolak(403, 'Ini bukan slip gaji Anda');
+---
+<CetakLayout title={`Slip gaji ${namaBulan(g.bulan)}`} kembali="/gaji">
+  <SlipGaji g={g} />
+</CetakLayout>

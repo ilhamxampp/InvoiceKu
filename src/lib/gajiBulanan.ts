@@ -12,6 +12,7 @@ function wajibAdmin(a: SuperAdmin | null | undefined) {
 import { terapkanGajiPokok, periodeBelumDibayar, catatGajiPokok } from './gajiSinkron';
 import { GalatKolom } from './formPintar';
 import { sinkronCicilanGaji, lunaskanCicilanGaji, batalLunasCicilanGaji, adaCicilanPinjaman } from './cicilan';
+import { bayarBonusAbsen, batalBayarBonusAbsen } from './bonusAbsen';
 
 /**
  * Gaji bulanan karyawan. Baris periode berjalan dibuat OTOMATIS tiap tanggal 1 pukul 00.05 waktu
@@ -21,8 +22,10 @@ import { sinkronCicilanGaji, lunaskanCicilanGaji, batalLunasCicilanGaji, adaCici
  * cicilan terisi otomatis dari cicilan pinjaman periode itu (lib/cicilan.ts); tanpa pinjaman, manual.
  *
  * Rumus (ditampilkan apa adanya di layar & slip):
- *   Total gaji    = Gaji pokok + Tunjangan (+ Bonus + Lembur bila BONUS_LEMBUR_AKTIF)
- *   Gaji diterima = Total gaji − Potongan − Cicilan pinjaman
+ *   Subtotal (Total gaji) = Gaji pokok + Tunjangan (+ Bonus + Lembur bila BONUS_LEMBUR_AKTIF)
+ *   Bonus absen           = jumlah transaksi bonus_absen periode itu (lib/bonusAbsen.ts) — baris
+ *                           terpisah, TIDAK masuk gaji pokok/tunjangan, tetapi DIBAYAR bersama gaji
+ *   Total diterima        = Subtotal + Bonus absen − Potongan − Cicilan pinjaman
  * Bonus kehadiran (bonus absensi × hari hadir) DI LUAR gaji: ditampilkan terpisah, tidak dijumlahkan.
  */
 
@@ -44,6 +47,8 @@ export type BarisGaji = {
   gaji: number; tunjangan: number; bonus: number; lembur: number; potongan: number; cicilan: number; total: number; diterima: number;
   /** Bonus kehadiran (bonus absensi × hari hadir) — DI LUAR gaji, tidak masuk total/diterima. */
   bonus_kehadiran: number; hari_hadir: number; cicilan_pinjaman: number;
+  /** Bonus absen periode ini (v51) — baris terpisah, DIBAYAR bersama gaji (masuk total diterima). */
+  bonus_absen: number; hari_bonus_absen: number; bonus_absen_tertunda: number;
   /** Bonus aktivitas harian yang TERCATAT (bonus_aktivitas_hari) — juga DI LUAR gaji. */
   bonus_aktivitas: number; hari_bonus_aktivitas: number;
   /** Gaji pokok + tunjangan periode ini & bulan sebelumnya (null = belum ada data bulan lalu). */
@@ -55,14 +60,20 @@ export type BarisGaji = {
 
 /** Total gaji = pokok + tunjangan (+ bonus + lembur bila komponennya aktif). */
 const TOTAL = BONUS_LEMBUR_AKTIF ? '(g.gaji + g.tunjangan + g.bonus + g.lembur)' : '(g.gaji + g.tunjangan)';
-/** Gaji diterima = total gaji − potongan − cicilan. Bonus kehadiran TIDAK termasuk. */
-const DITERIMA = `(${TOTAL} - g.potongan - g.cicilan)`;
+/** Bonus absen periode itu (transaksi tercatat + dibayar) — v51, dibayar bersama gaji. */
+const BONUS_ABSEN = "(SELECT coalesce(sum(x.nominal),0) FROM bonus_absen x WHERE x.karyawan_id=g.karyawan_id AND x.bulan=g.bulan AND x.status IN ('tercatat','dibayar'))";
+const HARI_BONUS_ABSEN = "(SELECT count(*) FROM bonus_absen x WHERE x.karyawan_id=g.karyawan_id AND x.bulan=g.bulan AND x.status IN ('tercatat','dibayar'))";
+/** Bonus absen yang masuk SETELAH baris gaji ditandai dibayar (belum ikut dibayarkan). */
+const BONUS_ABSEN_TERTUNDA = "(SELECT coalesce(sum(x.nominal),0) FROM bonus_absen x WHERE x.karyawan_id=g.karyawan_id AND x.bulan=g.bulan AND x.status='tercatat' AND g.status='dibayar')";
+/** Total diterima = subtotal + bonus absen − potongan − cicilan. Bonus kehadiran & aktivitas TIDAK termasuk. */
+const DITERIMA = `(${TOTAL} + ${BONUS_ABSEN} - g.potongan - g.cicilan)`;
 /** Hari hadir karyawan di bulan baris gaji (absen masuk tercatat). */
 const HADIR = "(SELECT count(*) FROM absensi a WHERE a.karyawan_id=g.karyawan_id AND substr(a.tanggal,1,7)=g.bulan AND a.masuk_at IS NOT NULL)";
 const STATUS_TERAKHIR = `(SELECT l.oleh_nama FROM gaji_status_log l WHERE l.gaji_id=g.id ORDER BY l.created_at DESC, l.rowid DESC LIMIT 1) status_oleh,
   (SELECT l.created_at FROM gaji_status_log l WHERE l.gaji_id=g.id ORDER BY l.created_at DESC, l.rowid DESC LIMIT 1) status_at`;
 const KOLOM_GAJI = `g.*, ${STATUS_TERAKHIR}, ${TOTAL} total, ${DITERIMA} diterima, (k.id IS NOT NULL) ada_karyawan, ${HADIR} hari_hadir,
   ${HADIR} * COALESCE(k.bonus_absensi,0) bonus_kehadiran,
+  ${BONUS_ABSEN} bonus_absen, ${HARI_BONUS_ABSEN} hari_bonus_absen, ${BONUS_ABSEN_TERTUNDA} bonus_absen_tertunda,
   (SELECT coalesce(sum(b.nominal),0) FROM bonus_aktivitas_hari b WHERE b.karyawan_id=g.karyawan_id AND substr(b.tanggal,1,7)=g.bulan AND b.status='dapat') bonus_aktivitas,
   (SELECT count(*) FROM bonus_aktivitas_hari b WHERE b.karyawan_id=g.karyawan_id AND substr(b.tanggal,1,7)=g.bulan AND b.status='dapat') hari_bonus_aktivitas,
   EXISTS (SELECT 1 FROM pinjaman_cicilan c WHERE c.karyawan_id=g.karyawan_id AND c.bulan=g.bulan) cicilan_pinjaman,
@@ -70,13 +81,23 @@ const KOLOM_GAJI = `g.*, ${STATUS_TERAKHIR}, ${TOTAL} total, ${DITERIMA} diterim
   (SELECT p.gaji + p.tunjangan FROM gaji_bulanan p WHERE p.karyawan_id=g.karyawan_id AND p.bulan=substr(date(g.bulan || '-01', '-1 month'),1,7)) pokok_tunjangan_lalu`;
 
 /**
- * Daftar gaji satu perusahaan di satu bulan — bawaan diurutkan dari TOTAL GAJI terbesar.
+ * Urutan bawaan daftar gaji (di server, SQL): dasar pengurutan = TOTAL DITERIMA (kolom "Total diterima"
+ * = gaji pokok + tunjangan + bonus absen − potongan − cicilan; lihat DITERIMA), terbesar dulu.
+ * Nilai sama → nama karyawan A–Z, lalu id, supaya urutan stabil di setiap muat.
  */
-export const daftarGaji = (org: string, bulan: string) => db.prepare(
+const URUT_DITERIMA = 'diterima DESC, g.nama COLLATE NOCASE ASC, g.id ASC';
+/** Urutan untuk peran yang tidak boleh melihat nominal: nama saja (urutan nominal akan membocorkan peringkat gaji). */
+const URUT_NAMA = 'g.nama COLLATE NOCASE ASC, g.id ASC';
+
+/**
+ * Daftar gaji satu perusahaan di satu bulan — bawaan diurutkan dari TOTAL DITERIMA terbesar.
+ * `menurutNominal` false = urut nama (untuk peran tanpa hak melihat nominal).
+ */
+export const daftarGaji = (org: string, bulan: string, menurutNominal = true) => db.prepare(
   `SELECT ${KOLOM_GAJI}
    FROM gaji_bulanan g LEFT JOIN karyawan k ON k.id=g.karyawan_id
    WHERE g.organization_id=? AND g.bulan=?
-   ORDER BY total DESC, g.nama COLLATE NOCASE`
+   ORDER BY ${menurutNominal ? URUT_DITERIMA : URUT_NAMA}`
 ).all(org, bulan) as BarisGaji[];
 
 /** Satu baris gaji (untuk slip). `org` diisi = baris perusahaan lain dianggap tidak ada. */
@@ -102,11 +123,14 @@ export const ringkasGaji = (bulan: string) => db.prepare(
  * `org` null = semua perusahaan.
  */
 export const daftarGajiPlatform = (org: string | null, bulan: string) => db.prepare(
-  `SELECT g.id, g.karyawan_id, g.nama, g.status, g.dibayar_at, g.bulan, o.name perusahaan, (k.id IS NOT NULL) ada_karyawan, ${STATUS_TERAKHIR}
+  `SELECT g.id, g.karyawan_id, g.nama, g.status, g.dibayar_at, g.bulan, o.name perusahaan, (k.id IS NOT NULL) ada_karyawan, ${STATUS_TERAKHIR},
+          g.gaji, g.tunjangan, g.potongan, g.cicilan, ${TOTAL} total, ${DITERIMA} diterima, ${BONUS_ABSEN} bonus_absen, ${HARI_BONUS_ABSEN} hari_bonus_absen
    FROM gaji_bulanan g LEFT JOIN karyawan k ON k.id=g.karyawan_id JOIN organizations o ON o.id=g.organization_id
    WHERE g.bulan=? AND (? IS NULL OR g.organization_id=?)
-   ORDER BY o.name COLLATE NOCASE, g.nama COLLATE NOCASE`
-).all(bulan, org, org) as { id: string; karyawan_id: string; nama: string; status: string; dibayar_at: string | null; bulan: string; perusahaan: string; ada_karyawan: number; status_oleh: string | null; status_at: string | null }[];
+   ORDER BY ${URUT_DITERIMA}`
+).all(bulan, org, org) as { id: string; karyawan_id: string; nama: string; status: string; dibayar_at: string | null; bulan: string; perusahaan: string; ada_karyawan: number; status_oleh: string | null; status_at: string | null;
+  /** Nominal — ditampilkan untuk semua super admin di /admin/gaji. */
+  gaji: number; tunjangan: number; potongan: number; cicilan: number; total: number; diterima: number; bonus_absen: number; hari_bonus_absen: number }[];
 
 /** Ringkasan untuk portal platform: hanya JUMLAH karyawan (tanpa nominal rupiah). */
 export const ringkasGajiPlatform = (bulan: string) => db.prepare(
@@ -140,6 +164,8 @@ export function ubahStatusGaji(p: PengubahStatus, id: unknown, dibayar: boolean,
     catatStatus(p, g, ke);
     // Gaji dibayar → cicilan pinjaman periode itu Lunas; dibatalkan → kembali "Dipotong gaji".
     if (dibayar) lunaskanCicilanGaji(g, pelaku); else { batalLunasCicilanGaji(g.id, pelaku); sinkronCicilanGaji({ karyawanId: g.karyawan_id, bulan: g.bulan }, pelaku); }
+    // Bonus absen periode itu ikut dibayar / kembali tercatat bersama gajinya (tidak ada pencairan terpisah).
+    if (dibayar) bayarBonusAbsen(g); else batalBayarBonusAbsen(g);
   })();
   return { ...g, berubah: true } as { organization_id: string; nama: string; bulan: string; berubah: boolean };
 }
@@ -156,6 +182,7 @@ export function tandaiSemuaDibayar(p: PengubahStatus, org: string, bulan: string
       ubah.run(now(), p.jenis === 'platform' ? p.id : `pengguna:${p.id}`, now(), g.id);
       catatStatus(p, g, 'dibayar');
       lunaskanCicilanGaji(g, pelaku);
+      bayarBonusAbsen(g);
       n++;
     }
   })();

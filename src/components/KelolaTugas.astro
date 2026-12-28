@@ -11,7 +11,7 @@ import { formatTanggalJam } from '../lib/waktu';
  * ini di semua perusahaan" = tugas lintas perusahaan; pilihan karyawan terbuka untuk semua perusahaan.
  * Di luar mode gabungan, tugas lintas perusahaan hanya ditampilkan (berlabel), tidak bisa diubah.
  */
-import { LABEL_PRIORITAS, LABEL_STATUS_TUGAS, riwayatTugas, type Tugas } from '../lib/tugas';
+import { LABEL_PRIORITAS, LABEL_STATUS_TUGAS, riwayatTugas, tugasTerlambat, type Tugas } from '../lib/tugas';
 import { dateLong } from '../lib/format';
 type Pilihan = { id: string; organization_id?: string };
 interface Props {
@@ -88,7 +88,7 @@ const divisiUrut = [...divisi].sort((a, b) => abjad(a.nama, b.nama));
         <td data-kolom-tiket>{t.tiket_nomor ? (tautanTiket ? <a class="link" href={`${tautanTiket}${t.tiket_id}`} title={t.tiket_judul || ''}>{t.tiket_nomor}</a> : <span title={t.tiket_judul || ''}>{t.tiket_nomor}</span>) : <span class="muted">—</span>}</td>
         <td>{t.divisi_nama || <span class="muted">Semua</span>}</td>
         <td><span class={`lencana ${WARNA_PRIO[t.prioritas]}`}>{LABEL_PRIORITAS[t.prioritas]}</span></td>
-        <td>{t.deadline ? dateLong(t.deadline) : '—'}</td>
+        <td>{t.deadline ? dateLong(t.deadline) : '—'}{tugasTerlambat(t) && <div><span class="lencana merah" data-terlambat>Terlambat</span></div>}</td>
         <td>{t.nama_karyawan || <span class="muted">—</span>}{t.lintas && t.perusahaan_karyawan ? <div class="muted kecil">{t.perusahaan_karyawan}</div> : null}</td>
         <td style="min-width:110px"><div class="batang"><i style={`width:${t.progres}%`}></i></div><span class="muted kecil">{t.progres}%</span></td>
         <td><span class={`lencana ${WARNA_STATUS[t.status]}`}>{LABEL_STATUS_TUGAS[t.status]}</span></td>
@@ -206,15 +206,15 @@ const divisiUrut = [...divisi].sort((a, b) => abjad(a.nama, b.nama));
   });
 </script>
 <style>
-  .kt-cari{min-height:34px;margin:4px 0 6px;border:1px solid var(--line);border-radius:9px;padding:0 10px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px;width:100%}
-  .kt-tanpa-divisi{display:block;margin-top:4px;font-size:11.5px}
+  .kt-cari{min-height:34px;margin:4px 0 6px;border:1px solid var(--line);border-radius:9px;padding:0 10px;background:var(--surface);color:var(--ink);font:inherit;font-size:var(--fs-14);width:100%}
+  .kt-tanpa-divisi{display:block;margin-top:4px;font-size:var(--fs-12)}
   .kt-baru summary{list-style:none;cursor:pointer}.kt-baru summary::-webkit-details-marker{display:none}
   .kt-desk{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal}
   .kt-aksi summary{cursor:pointer;list-style:none}
   .kt-panel{display:grid;gap:10px;min-width:280px;text-align:left;margin-top:8px;white-space:normal}
   .kt-panel form{display:grid;gap:8px;margin:0}
-  .kt-riwayat ul{margin:6px 0 0;padding-left:16px;font-size:12px;color:var(--ink-2);display:grid;gap:3px}
-  .kt-label-lintas{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:99px;background:var(--brand-soft);color:var(--brand);font-size:10.5px;font-weight:var(--weight-semibold);vertical-align:middle}
-  .kt-lintas span{display:flex;align-items:center;gap:7px;font-weight:var(--weight-medium)}
+  .kt-riwayat ul{margin:6px 0 0;padding-left:16px;font-size:var(--fs-12);color:var(--ink-2);display:grid;gap:3px}
+  .kt-label-lintas{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:99px;background:var(--brand-soft);color:var(--brand);font-size:var(--fs-12);font-weight:600;vertical-align:middle}
+  .kt-lintas span{display:flex;align-items:center;gap:7px;font-weight:600}
   .kt-lintas small{font-weight:500}
 </style>

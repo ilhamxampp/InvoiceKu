@@ -1,0 +1,121 @@
+---
+import { money } from '../lib/format';
+import { formatTanggal, formatTanggalJam } from '../lib/waktu';
+import type { ringkasanBeranda, ringkasanGabungan } from '../lib/ringkasanBeranda';
+
+/**
+ * Tiga kartu ringkasan (saldo akhir rekening, omset tahun ini, invoice bulan ini).
+ * Hanya di /admin: beranda /admin (gabungan semua perusahaan) dan rincian
+ * perusahaan di /admin. Angka sudah dihitung di server (lib/ringkasanBeranda.ts); komponen ini
+ * hanya menampilkan.
+ */
+interface Props {
+  data: ReturnType<typeof ringkasanBeranda> | ReturnType<typeof ringkasanGabungan>;
+  tautan: { saldo: string; omset: string; bulan: string };
+}
+const { data: rb, tautan } = Astro.props;
+const g = 'gabungan' in rb ? rb.gabungan : null;
+const gabungan = Boolean(g);
+const panah = (b: { arah: string; persen: number } | null) => b ? { kelas: b.arah, simbol: b.arah === 'naik' ? '▲' : b.arah === 'turun' ? '▼' : '■', teks: `${b.persen > 0 ? '+' : ''}${String(b.persen).replace('.', ',')}%` } : null;
+---
+<section class="ringkas" data-ringkasan-beranda data-gabungan={gabungan ? '1' : undefined}>
+  <a class="rk" href={tautan.saldo} data-kartu-saldo>
+    <span class="rk-judul">Saldo akhir rekening{gabungan ? ' · semua perusahaan' : ''}</span>
+    {gabungan ? (
+      !g!.perusahaan.length ? <p class="rk-kosong" data-saldo-belum-terhubung>Belum ada perusahaan yang terhubung ke mutasi rekening (Moota).</p> : (
+      <>
+        <ul class="rk-daftar">
+          {g!.perusahaan.map((p) => (
+            <li><span title={p.nama}>{p.singkat}</span><b class="angka">{p.adaSaldo ? money(p.total) : <span class="muted kecil">belum ada data</span>}</b></li>
+          ))}
+        </ul>
+        <div class="rk-total"><span>Total</span><b class="angka" data-saldo-total>{g!.adaSaldo ? money(g!.total) : '—'}</b></div>
+      </>)
+    ) : !rb.saldo.terhubung ? (
+      <p class="rk-kosong" data-saldo-belum-terhubung>Perusahaan ini belum terhubung ke mutasi rekening (Moota), jadi saldonya belum bisa ditampilkan.</p>
+    ) : !rb.saldo.rekening.length ? (
+      <p class="rk-kosong">Belum ada rekening aktif.</p>
+    ) : (
+      <>
+        <ul class="rk-daftar">
+          {rb.saldo.rekening.map((r) => (
+            <li><span>{r.bank} <span class="muted">•••• {r.akhir4}</span></span><b class="angka">{r.saldo === null ? <span class="muted kecil">belum ada data</span> : money(r.saldo)}</b></li>
+          ))}
+        </ul>
+        <div class="rk-total"><span>Total{rb.saldo.lengkap ? '' : ' (rekening yang ada datanya)'}</span><b class="angka" data-saldo-total>{rb.saldo.adaSaldo ? money(rb.saldo.total) : '—'}</b></div>
+      </>
+    )}
+    {gabungan && g!.belumTerhubung > 0 && <small class="rk-ket" data-saldo-belum-terhubung-jumlah>{g!.belumTerhubung} perusahaan belum terhubung ke mutasi rekening</small>}
+    <small class="rk-ket">{rb.saldo.terakhir ? `Mutasi terakhir diperbarui ${formatTanggalJam(rb.saldo.terakhir, null, true)}` : rb.saldo.terhubung ? 'Belum ada mutasi masuk' : ''}</small>
+  </a>
+
+  <a class="rk" href={tautan.omset} data-kartu-omset>
+    <span class="rk-judul">Omset tahun {rb.omset.tahun}{gabungan ? ' · semua perusahaan' : ''}</span>
+    {rb.omset.jumlah ? (
+      <>
+        <b class="rk-angka angka" data-omset-total>{money(rb.omset.total)}</b>
+        <small class="rk-ket">Total invoice termasuk PPN · terbit {formatTanggal(rb.omset.dari)} – {formatTanggal(rb.omset.sampai)} · tanpa yang dibatalkan</small>
+        <div class="rk-rinci">
+          <div><span class="titik hijau"></span>Lunas<b class="angka" data-omset-lunas>{money(rb.omset.lunas)}</b></div>
+          <div><span class="titik oranye"></span>Belum lunas<b class="angka" data-omset-belum>{money(rb.omset.belum)}</b></div>
+        </div>
+      </>
+    ) : <p class="rk-kosong">Belum ada invoice terbit tahun {rb.omset.tahun}.</p>}
+    {(() => { const p = panah(rb.omset.banding); return (
+      <small class="rk-banding" data-omset-banding>
+        {p ? <><span class={`arah ${p.kelas}`}>{p.simbol} {p.teks}</span> dibanding {formatTanggal(rb.omset.laluDari)} – {formatTanggal(rb.omset.laluSampai)} ({money(rb.omset.lalu)})</>
+           : <>Tidak ada pembanding: belum ada invoice pada {formatTanggal(rb.omset.laluDari)} – {formatTanggal(rb.omset.laluSampai)}</>}
+      </small>); })()}
+  </a>
+
+  <a class="rk" href={tautan.bulan} data-kartu-bulan>
+    <span class="rk-judul">Invoice bulan ini{gabungan ? ' · semua perusahaan' : ''}</span>
+    {rb.bulan.jumlah ? (
+      <>
+        <b class="rk-angka angka"><span data-bulan-jumlah>{rb.bulan.jumlah}</span> invoice · <span data-bulan-total>{money(rb.bulan.total)}</span></b>
+        <small class="rk-ket">Terbit {formatTanggal(rb.bulan.dari)} – {formatTanggal(rb.bulan.sampai)} · termasuk PPN</small>
+        <div class="rk-rinci tiga">
+          <div><span class="titik hijau"></span>Lunas<b class="angka" data-bulan-lunas>{rb.bulan.lunas.jumlah} · {money(rb.bulan.lunas.nilai)}</b></div>
+          <div><span class="titik oranye"></span>Belum lunas<b class="angka" data-bulan-belum>{rb.bulan.belum.jumlah} · {money(rb.bulan.belum.nilai)}</b></div>
+          <div><span class="titik merah"></span>Jatuh tempo<b class="angka" data-bulan-tempo>{rb.bulan.tempo.jumlah} · {money(rb.bulan.tempo.nilai)}</b></div>
+        </div>
+      </>
+    ) : <p class="rk-kosong">Belum ada invoice terbit bulan ini.</p>}
+    {(() => { const p = panah(rb.bulan.banding); return (
+      <small class="rk-banding" data-bulan-banding>
+        {p ? <><span class={`arah ${p.kelas}`}>{p.simbol} {p.teks}</span> dibanding {formatTanggal(rb.bulan.laluDari)} – {formatTanggal(rb.bulan.laluSampai)} ({rb.bulan.lalu.jumlah} invoice · {money(rb.bulan.lalu.nilai)})</>
+           : <>Tidak ada pembanding: belum ada invoice pada {formatTanggal(rb.bulan.laluDari)} – {formatTanggal(rb.bulan.laluSampai)}</>}
+      </small>); })()}
+  </a>
+</section>
+
+<style>
+  /* Kartu ringkasan berisi nominal rupiah → padat (aturan: nominal tidak di atas kaca). */
+  .ringkas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s-4);margin-bottom:var(--s-5)}
+  .rk{display:flex;flex-direction:column;gap:var(--s-2);padding:var(--s-4) var(--s-5);border-radius:var(--r-kartu);background:var(--surface);border:1px solid var(--line);color:var(--ink);min-width:0;transition:border-color var(--dur) var(--ease)}
+  .rk:hover{border-color:var(--line-kuat)}
+  .rk-judul{font-size:var(--fs-12);font-weight:var(--fw-label);color:var(--muted);text-transform:uppercase;letter-spacing:var(--ls-kapital)}
+  .rk .angka{font-variant-numeric:tabular-nums;text-align:left}
+  .rk .rk-angka{white-space:normal}
+  .rk-angka{font-weight:var(--fw-judul);font-size:var(--fs-20);line-height:var(--lh-judul);letter-spacing:-.01em;overflow-wrap:anywhere}
+  .rk-ket{font-size:var(--fs-12);color:var(--muted);line-height:var(--lh-isi)}
+  .rk-kosong{margin:var(--s-1) 0;font-size:var(--fs-14);line-height:var(--lh-isi);color:var(--ink-2);padding:var(--s-3);border-radius:var(--r-kontrol);background:var(--surface-2);border:1px dashed var(--line)}
+  .rk-daftar{list-style:none;margin:0;padding:0;display:grid;gap:var(--s-2)}
+  .rk-daftar li{display:flex;justify-content:space-between;gap:var(--s-3);font-size:var(--fs-14);color:var(--ink-2)}
+  .rk-daftar li>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .rk-daftar b{white-space:nowrap;color:var(--ink);font-weight:var(--fw-label);font-variant-numeric:tabular-nums}
+  .rk-total{display:flex;justify-content:space-between;align-items:baseline;gap:var(--s-3);padding-top:var(--s-2);border-top:1px solid var(--line);font-size:var(--fs-14);font-weight:var(--fw-label)}
+  .rk-total b{font-weight:var(--fw-judul);font-size:var(--fs-20);font-variant-numeric:tabular-nums}
+  .rk-rinci{display:grid;grid-template-columns:1fr 1fr;gap:var(--s-2)}
+  .rk-rinci.tiga{grid-template-columns:1fr}
+  .rk-rinci>div{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2);font-size:var(--fs-12);color:var(--muted)}
+  .rk-rinci b{margin-left:auto;color:var(--ink);font-size:var(--fs-14);font-weight:var(--fw-label);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .rk-rinci:not(.tiga)>div{display:block}.rk-rinci:not(.tiga) b{display:block;margin:2px 0 0}
+  .titik{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:2px}
+  .titik.hijau{background:var(--ok)}.titik.oranye{background:var(--warn)}.titik.merah{background:var(--bad)}
+  .rk-banding{margin-top:auto;font-size:var(--fs-12);color:var(--muted);line-height:var(--lh-isi)}
+  .arah{font-weight:var(--fw-label);white-space:nowrap}.arah.naik{color:var(--ok)}.arah.turun{color:var(--bad)}.arah.tetap{color:var(--muted)}
+  @media(max-width:1100px){.ringkas{grid-template-columns:1fr}}
+  /* Ponsel: kartu lebih rapat supaya tiga kartu tidak memanjangkan halaman. */
+  @media(max-width:760px){.ringkas{gap:var(--s-3);margin-bottom:var(--s-4)}.rk{padding:var(--s-3) var(--s-4);gap:var(--s-1)}.rk-total b{font-size:var(--fs-16)}.rk-rinci.tiga{gap:var(--s-1)}.rk-daftar{gap:var(--s-1)}}
+</style>

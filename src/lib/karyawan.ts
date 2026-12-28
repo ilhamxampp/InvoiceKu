@@ -9,6 +9,7 @@ import { GalatKolom } from './formPintar';
 import { hapusBerkasDokumen } from './dokumenKaryawan';
 import { terapkanGajiPokok, type PelakuGaji } from './gajiSinkron';
 import { hitungBonusHari } from './bonusAktivitas';
+import { sinkronBonusAbsen } from './bonusAbsen';
 
 /**
  * Modul KARYAWAN dan ABSENSI (keduanya di staff.invoiceku.test).
@@ -491,7 +492,7 @@ export function hapusKaryawan(aktor: { id: string; organization_id: string }, id
     const absensi = db.prepare('DELETE FROM absensi WHERE karyawan_id=?').run(k.id).changes;
     // Data anak lain ikut dihapus (foreign key); tugas yang sedang dipegangnya kembali tersedia.
     db.prepare('DELETE FROM aktivitas WHERE karyawan_id=?').run(k.id);
-    for (const t of ['aktivitas_tugas', 'bonus_aktivitas_hari', 'absen_pengajuan']) db.prepare(`DELETE FROM ${t} WHERE karyawan_id=?`).run(k.id);
+    for (const t of ['aktivitas_tugas', 'bonus_aktivitas_hari', 'bonus_absen', 'absen_pengajuan']) db.prepare(`DELETE FROM ${t} WHERE karyawan_id=?`).run(k.id);
     db.prepare('DELETE FROM izin WHERE karyawan_id=?').run(k.id);
     db.prepare('DELETE FROM pinjaman WHERE karyawan_id=?').run(k.id);
     db.prepare('UPDATE tugas_update SET karyawan_id=NULL WHERE karyawan_id=?').run(k.id);
@@ -630,6 +631,7 @@ export function simpanAbsensiAdmin(aktor: { id: string; organization_id: string 
   if (lama) db.prepare("UPDATE absensi SET masuk_at=?, pulang_at=?, catatan=?, zona=?, sumber='admin', diubah_oleh=?, updated_at=? WHERE id=?").run(...nilai, zona, aktor.id, waktu, lama.id);
   else db.prepare("INSERT INTO absensi (id,organization_id,karyawan_id,tanggal,masuk_at,pulang_at,catatan,zona,sumber,diubah_oleh,created_at) VALUES (?,?,?,?,?,?,?,?,'admin',?,?)").run(uid('abs'), org, k.id, tanggal, ...nilai, zona, aktor.id, waktu);
   hitungBonusHari(k, tanggal);
+  sinkronBonusAbsen(k, tanggal, { buatBaru: false }); // absen oleh admin tidak mendapat bonus
   audit(org, 'absensi', k.id, lama ? 'dikoreksi' : 'ditambah', { tanggal, zona: LABEL_ZONA[zona], masuk: masuk || null, pulang: pulang || null, lama: lama ? { masuk: jamWib(lama.masuk_at, lama.zona ?? null), pulang: jamWib(lama.pulang_at, lama.zona ?? null) } : null }, aktor.id);
 }
 
@@ -641,6 +643,7 @@ export function hapusAbsensiAdmin(aktor: { id: string; organization_id: string }
   if (!lama) throw new Error('Tidak ada absensi pada tanggal itu');
   db.prepare('DELETE FROM absensi WHERE id=?').run(lama.id);
   hitungBonusHari(k, tanggal);
+  sinkronBonusAbsen(k, tanggal, { buatBaru: false }); // absen oleh admin tidak mendapat bonus
   audit(aktor.organization_id, 'absensi', k.id, 'dihapus', { tanggal, masuk: jamZona(lama.masuk_at, lama.zona), pulang: jamZona(lama.pulang_at, lama.zona) }, aktor.id);
 }
 

@@ -12,7 +12,11 @@
  */
 ---
 <style is:global>
-  /* Gaya .fp-pesan, .fp-salah, .fp-galat ada di src/styles/app.css (bertoken). */
+  .fp-pesan{display:block;margin-top:4px;font-size:var(--fs-12);font-weight:600;line-height:1.4;color:var(--red,#d5475c)}
+  .fp-pesan.info{color:var(--green,#078d63)}.fp-pesan.netral{color:var(--muted,#69758b);font-weight:600}
+  .fp-salah input,.fp-salah select,.fp-salah textarea,input.fp-salah,select.fp-salah,textarea.fp-salah{border-color:var(--red,#d5475c)!important;box-shadow:0 0 0 3px #d5475c1a!important}
+  .fp-galat{padding:11px 14px;border-radius:11px;font-weight:600;margin:0 0 14px;line-height:1.45;background:var(--red-soft,#fff0f3);color:var(--red,#d5475c)}
+  .fp-galat .fp-teknis{display:block;margin-top:4px;font-weight:600;font-size:var(--fs-12);opacity:.8;font-family:ui-monospace,monospace}
   .fp-sibuk{opacity:.6;pointer-events:none}
 </style>
 <script is:inline>
@@ -34,10 +38,12 @@
     w.classList.toggle('fp-salah', salah); el.setAttribute('aria-invalid', salah ? 'true' : 'false');
   }
   function bersih(el) { if (el.name) tandai(el, '', ''); }
-  function galatAtas(form, pesan) {
+  function galatAtas(form, pesan, teknis) {
     var g = form.querySelector(':scope > .fp-galat');
     if (!g) { g = document.createElement('div'); g.className = 'fp-galat'; g.setAttribute('role', 'alert'); form.insertBefore(g, form.firstChild); }
     g.textContent = pesan || ''; g.hidden = !pesan;
+    // Satu baris keterangan teknis (kode status) untuk pelacakan — bukan isi respons.
+    if (pesan && teknis) { var k = document.createElement('small'); k.className = 'fp-teknis'; k.textContent = teknis; g.appendChild(k); }
     if (pesan) g.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
   function kosong(el) {
@@ -106,9 +112,15 @@
     var tujuan = new URL(form.getAttribute('action') || location.href, location.href).href;
     fetch(tujuan, { method: 'POST', body: data, headers: { 'X-Form-Pintar': '1', Accept: 'application/json' }, credentials: 'same-origin' })
       .then(function (r) {
-        var jenis = r.headers.get('content-type') || '';
-        if (jenis.indexOf('application/json') < 0) { location.href = r.url; return null; }
-        return r.json();
+        var jenis = (r.headers.get('content-type') || '').split(';')[0];
+        var umum = { ok: false, pesan: 'Gagal menyimpan. Hubungi admin bila berulang.', teknis: 'Kode ' + r.status + (r.statusText ? ' ' + r.statusText : '') + ' · ' + (jenis || 'tanpa isi') };
+        if (jenis !== 'application/json') {
+          // Endpoint lama yang menjawab redirect biasa: fetch sudah mengikutinya ke halaman tujuan
+          // yang sah (2xx) — pindah ke sana. Selain itu (404, 500, dst.) JANGAN tampilkan isinya.
+          if (r.ok && r.redirected) { location.href = r.url; return null; }
+          return umum;
+        }
+        return r.json().then(function (j) { return j && (j.ok || j.pesan) ? j : umum; }, function () { return umum; });
       })
       .then(function (j) {
         if (!j) return;
@@ -116,7 +128,7 @@
         form.classList.remove('fp-sibuk');
         var el = j.kolom && form.elements.namedItem(j.kolom);
         if (el && el.name) { tandai(el.length && !el.tagName ? el[0] : el, j.pesan); galatAtas(form, ''); (el.focus ? el : el[0]).focus(); }
-        else galatAtas(form, j.pesan || 'Gagal menyimpan');
+        else galatAtas(form, j.pesan || 'Gagal menyimpan', j.teknis);
       })
       .catch(function () { form.classList.remove('fp-sibuk'); galatAtas(form, 'Koneksi terputus. Isian Anda masih ada — coba simpan lagi.'); });
   });

@@ -9,6 +9,7 @@ import { kuotaCutiPerusahaan } from './divisi';
 import { KATEGORI_CUTI, HUBUNGAN, kategoriDari, tanggalAkhir, type JenisCuti } from './kategoriCuti';
 import { formatTanggal } from './waktu';
 import { lanjutkanTugasHariIni, hitungBonusHari, ringkasanAktivitasBulan, bonusHarianPerusahaan } from './bonusAktivitas';
+import { sinkronBonusAbsen } from './bonusAbsen';
 import { hariIniWib, hariIniDi, jamWib, jamZona, absensiHari, zonaSah, zonaKaryawan, LABEL_ZONA, type Karyawan } from './karyawan';
 
 /**
@@ -23,6 +24,8 @@ import { hariIniWib, hariIniDi, jamWib, jamZona, absensiHari, zonaSah, zonaKarya
 const POLA_TANGGAL = /^\d{4}-\d{2}-\d{2}$/;
 const tanggalSah = (t: string) => POLA_TANGGAL.test(t) && !Number.isNaN(Date.parse(`${t}T00:00:00Z`));
 /** Geser tanggal "YYYY-MM-DD" sebanyak n hari. */
+/** Cuti boleh diajukan mundur paling lama sekian hari (mis. sakit yang baru dilaporkan). */
+export const BATAS_CUTI_MUNDUR = 7;
 export const geserHari = (t: string, n: number) => new Date(Date.parse(`${t}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 const teks = (v: unknown, maks: number) => String(v ?? '').trim().slice(0, maks);
 
@@ -246,8 +249,10 @@ export function absenGps(k: Karyawan, aksi: 'masuk' | 'pulang', titik: Titik) {
       .run(waktu, titik.lat, titik.lng, titik.akurasi, jarak, lokasi, kantor, rendah, waktu, ada.id);
   }
   if (aksi === 'masuk') lanjutkanTugasHariIni(k, tanggal);
+  // Bonus absen (v51): satu transaksi per hari absen masuk; null bila nominal perusahaan 0.
+  const bonus = aksi === 'masuk' ? sinkronBonusAbsen(k, tanggal) : null;
   const id = absensiHari(k.id, tanggal)?.id ?? null;
-  return { id, waktu, zona, lat: titik.lat, lng: titik.lng, jam: jamWib(waktu, zona), zonaLabel: LABEL_ZONA[zona]!, lokasi, jarak, kantor, terdekat, radius, akurasi: titik.akurasi, akurasiRendah: Boolean(rendah) };
+  return { id, bonus, tanggal, waktu, zona, lat: titik.lat, lng: titik.lng, jam: jamWib(waktu, zona), zonaLabel: LABEL_ZONA[zona]!, lokasi, jarak, kantor, terdekat, radius, akurasi: titik.akurasi, akurasiRendah: Boolean(rendah) };
 }
 
 /** Kalimat setelah absen, mis. "Anda berada 320 meter dari Kantor Melak, batas yang diizinkan 100 meter". */
@@ -366,7 +371,10 @@ export function putuskanAbsenTanpaLokasi(aktor: { id: string }, org: string, id:
     }
     db.prepare('UPDATE absen_pengajuan SET status=?, catatan_putusan=?, diputus_oleh=?, diputus_at=? WHERE id=?').run(setuju ? 'disetujui' : 'ditolak', cat, aktor.id, waktu, id);
   })();
-  if (setuju && p.aksi === 'masuk') lanjutkanTugasHariIni({ id: p.karyawan_id, organization_id: org }, p.tanggal);
+  if (setuju && p.aksi === 'masuk') {
+    lanjutkanTugasHariIni({ id: p.karyawan_id, organization_id: org }, p.tanggal);
+    sinkronBonusAbsen({ id: p.karyawan_id, organization_id: org }, p.tanggal);
+  }
   audit(org, 'absensi', id, setuju ? 'tanpa_lokasi_disetujui' : 'tanpa_lokasi_ditolak', { karyawan: p.nama_lengkap, aksi: p.aksi, tanggal: p.tanggal }, aktor.id);
   return { ...p, status: setuju ? 'disetujui' : 'ditolak' };
 }
@@ -562,6 +570,12 @@ export async function ajukanIzin(k: Karyawan, input: { jenis: unknown; mulai: un
   if (!tanggalSah(mulai)) throw new GalatKolom('mulai', 'Tanggal mulai wajib diisi');
   if (!tanggalSah(selesai)) throw new GalatKolom('selesai', 'Tanggal selesai tidak valid');
   if (selesai < mulai) throw new GalatKolom('selesai', 'Tanggal selesai tidak boleh sebelum tanggal mulai');
+  // Pengajuan mundur paling lama H-7 (tanggal kantor karyawan); perpanjangan melahirkan
+  // menyambung otomatis dari cuti induknya sehingga tidak dibatasi di sini.
+  if (!induk) {
+    const batasMundur = geserHari(hariIniDi(zonaKaryawan(k)), -BATAS_CUTI_MUNDUR);
+    if (mulai < batasMundur) throw new GalatKolom('mulai', `Tanggal mulai paling lama ${BATAS_CUTI_MUNDUR} hari ke belakang (paling awal ${formatTanggal(batasMundur)})`);
+  }
   if ((Date.parse(selesai) - Date.parse(mulai)) / 864e5 > 400) throw new GalatKolom('selesai', 'Rentang tanggal terlalu panjang');
   const batas = batasPengajuan(k.organization_id, jenis, hubungan);
   if (batas) {

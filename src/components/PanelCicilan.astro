@@ -178,36 +178,36 @@ const panelBayar = baris.filter((c) => c.bayar || c.ganti);
   .card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 21px 14px}
   .pc-info{padding:18px 21px;margin-bottom:16px}
   .pc-kepala{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
-  .pc-kepala h2{margin:0;font-size:17px;color:var(--ink)}.pc-kepala p{margin:4px 0 0}
+  .pc-kepala h2{margin:0;font-size:var(--fs-16);color:var(--ink)}.pc-kepala p{margin:4px 0 0}
   .pc-data{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:14px 0 0}
-  .pc-data dt{font-size:11px;font-weight:var(--weight-semibold);text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
+  .pc-data dt{font-size:var(--fs-12);font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
   .pc-data dd{margin:3px 0 0;color:var(--ink)}
   .pc-metode{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
-  .pc-metode label{display:grid;gap:4px;font-size:12px;font-weight:var(--weight-medium);color:var(--ink-2)}
+  .pc-metode label{display:grid;gap:4px;font-size:var(--fs-12);font-weight:600;color:var(--ink-2)}
   .pc-metode select{min-height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--surface);color:var(--ink)}
   .pc-metode small{flex-basis:100%}
-  .pc-ringkas{padding:0 21px 12px;display:grid;gap:8px;font-size:13px;color:var(--ink-2)}
+  .pc-ringkas{padding:0 21px 12px;display:grid;gap:8px;font-size:var(--fs-14);color:var(--ink-2)}
   .pc-batang{height:8px;border-radius:99px;background:var(--surface-2);overflow:hidden}
   .pc-batang i{display:block;height:100%;background:var(--green);border-radius:99px}
   .pc-catatan{padding:10px 21px 16px;margin:0}
   .pc-aksi{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;padding:0 21px 18px}
   .pc-aksi form{margin:0}
-  .pc-tolak{color:var(--red);font-weight:var(--weight-medium);margin-top:4px}
+  .pc-tolak{color:var(--red);font-weight:600;margin-top:4px}
   .pc-ganti{margin-left:8px}
-  .link-btn{background:none;border:0;padding:0;color:var(--brand);font-weight:var(--weight-semibold);font-size:12px;cursor:pointer}
+  .link-btn{background:none;border:0;padding:0;color:var(--brand);font-weight:600;font-size:var(--fs-12);cursor:pointer}
   .lencana.ungu{background:var(--brand-soft);color:var(--brand)}
-  .pc-log{padding:0 21px 18px;font-size:12.5px}.pc-log summary{cursor:pointer}.pc-log ul{margin:8px 0 0;padding-left:18px;display:grid;gap:4px;color:var(--ink-2)}
+  .pc-log{padding:0 21px 18px;font-size:var(--fs-12)}.pc-log summary{cursor:pointer}.pc-log ul{margin:8px 0 0;padding-left:18px;display:grid;gap:4px;color:var(--ink-2)}
   .pc-dialog{width:min(480px,calc(100vw - 32px));border:1px solid var(--line);border-radius:16px;padding:18px;background:var(--surface);color:var(--ink)}
   .pc-dialog::backdrop{background:var(--backdrop)}
   .pc-d-kepala{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
-  .pc-tutup{background:none;border:0;font-size:22px;line-height:1;color:var(--muted);cursor:pointer}
+  .pc-tutup{background:none;border:0;font-size:var(--fs-20);line-height:1;color:var(--muted);cursor:pointer}
   .pc-tujuan{display:grid;gap:2px;padding:12px 14px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line)}
-  .pc-norek{font-size:var(--text-md);font-weight:var(--weight-semibold);letter-spacing:.5px;display:flex;gap:10px;align-items:center}
+  .pc-norek{font-weight:600;font-size:var(--fs-16);font-family:var(--font-sans);letter-spacing:.5px;display:flex;gap:10px;align-items:center}
   .pc-nominal{display:grid;gap:6px;justify-items:start;margin:12px 0}
-  .pc-nominal b{font-size:var(--text-xl);font-weight:var(--weight-semibold);color:var(--brand)}
+  .pc-nominal b{font-weight:600;font-size:var(--fs-28);font-family:var(--font-sans);color:var(--brand)}
   .pc-periode{margin:0 0 10px}
   .pc-form{display:grid;gap:10px}
-  .pc-form .field{display:grid;gap:5px;font-size:12px;font-weight:var(--weight-medium);color:var(--ink-2)}
+  .pc-form .field{display:grid;gap:5px;font-size:var(--fs-12);font-weight:600;color:var(--ink-2)}
   .pc-form input{min-height:38px;border:1px solid var(--line);border-radius:9px;padding:6px 10px;background:var(--surface);color:var(--ink);font:inherit}
   .pc-galat{color:var(--red)}
   .pc-d-aksi{display:flex;justify-content:flex-end;gap:8px}

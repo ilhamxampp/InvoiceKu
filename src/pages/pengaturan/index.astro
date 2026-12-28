@@ -10,14 +10,21 @@ import KopSurat from '../../components/KopSurat.astro';
 import TabHalaman from '../../components/TabHalaman.astro';
 import { dateTimeId, kotaDari, money } from '../../lib/format';
 import { rekeningCicilan } from '../../lib/cicilan';
+import { pemakaianRekening, riwayatRekening, LABEL_KOLOM, NOMOR_MIN, NOMOR_MAKS } from '../../lib/rekening';
 import FormKuotaCuti from '../../components/FormKuotaCuti.astro';
 import { kuotaCutiPerusahaan } from '../../lib/divisi';
 import { bonusHarianPerusahaan, logBonusHarian } from '../../lib/bonusAktivitas';
+import { nominalBonusAbsen, riwayatNominalBonusAbsen } from '../../lib/bonusAbsen';
 const user = currentUser(Astro.request); if (!user) return Astro.redirect('/login');
 const aktif = getOrganization(user.organization_id);
-const rekening = listAllBankAccounts(user.organization_id);
+// Rekening & pilihan rekening penerima cicilan harus selalu nilai terbaru (juga saat kembali lewat
+// tombol Back setelah mengubah rekening): jangan disimpan cache peramban.
+Astro.response.headers.set('Cache-Control', 'no-store');
+const rekening = listAllBankAccounts(user.organization_id).map((r: any) => ({ ...r, pakai: pemakaianRekening(r.id) }));
 const ubahKop = boleh(user, 'kop.ubah');
 const ubahOperasional = boleh(user, 'pengaturan.operasional');
+// Riwayat perubahan rekening (v53): hanya Super admin perusahaan & Pemilik (admin tidak dikirimi sama sekali).
+const logRekening = ubahOperasional ? riwayatRekening(user.organization_id, 30) : [];
 const aturAbsen = Boolean(aktif) && boleh(user, 'karyawan.kelola');
 const notifAbsen = aturAbsen ? setelanNotifAbsen(aktif!.id) : { aktif: true, template: TEMPLATE_ABSEN_BAWAAN };
 const logAbsen = aturAbsen ? db.prepare('SELECT l.*, k.nama_lengkap nama FROM absen_notif_log l JOIN karyawan k ON k.id=l.karyawan_id WHERE l.organization_id=? ORDER BY l.created_at DESC LIMIT 20').all(aktif!.id) : [];
@@ -30,6 +37,9 @@ const pilihanCicilan = (aktif as any)?.rekening_cicilan_id || '';
 const kuotaCuti = aktif ? kuotaCutiPerusahaan(aktif.id) : null;
 // Bonus aktivitas harian: hanya Super admin perusahaan yang melihat bagian ini (endpoint 403 untuk lainnya).
 const aturBonus = Boolean(aktif) && boleh(user, 'bonus.aktivitas');
+const aturBonusAbsen = Boolean(aktif) && boleh(user, 'bonus.absen');
+const bonusAbsen = aturBonusAbsen ? nominalBonusAbsen(aktif!.id) : 0;
+const logBonusAbsen = aturBonusAbsen ? riwayatNominalBonusAbsen(aktif!.id) : [];
 const bonusHarian = aturBonus ? bonusHarianPerusahaan(aktif!.id) : 0;
 const logBonus = aturBonus ? logBonusHarian(aktif!.id) : [];
 ---
@@ -51,16 +61,21 @@ const logBonus = aturBonus ? logBonusHarian(aktif!.id) : [];
       <tbody>{rekening.length ? rekening.map((r) => (
         <tr>
           <td><b>{r.bank_name}</b></td>
-          <td class="tnum">{r.account_number}</td>
+          <td><code style="font-size:var(--fs-12)">{r.account_number}</code></td>
           <td>{r.account_holder}</td>
-          <td class="muted">{r.invoice_count} invoice</td>
+          <td class="muted" data-dipakai={r.pakai.total}>{r.pakai.total} invoice{r.pakai.dihapus > 0 && <div class="kecil" title="Invoice yang sudah dihapus tetap merujuk rekening ini">+{r.pakai.dihapus} sudah dihapus</div>}</td>
           <td>{r.active ? <span class="badge paid">Aktif</span> : <span class="badge draft">Nonaktif</span>}</td>
           <td style="text-align:right">
             {ubahOperasional && (
-              <form method="post" action={`/api/bank-accounts/${r.id}`}>
-                <input type="hidden" name="action" value={r.active ? 'pause' : 'activate'}>
-                <button class="link">{r.active ? 'Nonaktifkan' : 'Aktifkan'}</button>
-              </form>
+              <div class="rek-aksi">
+                <button type="button" class="link" style="border:0;background:none;padding:0" data-ubah-rekening={r.id}
+                  data-bank={r.bank_name} data-nomor={r.account_number} data-nama={r.account_holder}
+                  data-pakai={r.pakai.total} data-belum={r.pakai.belumLunas} data-dihapus={r.pakai.dihapus}>Ubah</button>
+                <form method="post" action={`/api/bank-accounts/${r.id}`}>
+                  <input type="hidden" name="action" value={r.active ? 'pause' : 'activate'}>
+                  <button class="link" style="border:0;background:none;padding:0">{r.active ? 'Nonaktifkan' : 'Aktifkan'}</button>
+                </form>
+              </div>
             )}
           </td>
         </tr>
@@ -72,7 +87,7 @@ const logBonus = aturBonus ? logBonusHarian(aktif!.id) : [];
         <form method="post" action={`/api/organizations/${aktif?.id}`} class="rek-cicilan-form">
           <input type="hidden" name="action" value="rekening-cicilan">
           <select name="rekeningCicilan" aria-label="Rekening penerima cicilan">
-            <option value="" selected={!pilihanCicilan}>Bawaan — rekening aktif pertama</option>
+            <option value="" selected={!pilihanCicilan}>Bawaan — rekening aktif pertama{rekeningAktif[0] ? ` (${rekeningAktif[0].bank_name} · ${rekeningAktif[0].account_number})` : ''}</option>
             {rekeningAktif.map((r) => <option value={r.id} selected={r.id === pilihanCicilan}>{r.bank_name} · {r.account_number} · a.n. {r.account_holder}</option>)}
           </select>
           <button class="secondary">Simpan</button>
@@ -92,7 +107,132 @@ const logBonus = aturBonus ? logBonusHarian(aktif!.id) : [];
         </form>
       </div>
     )}
+    {ubahOperasional && (
+      <details class="rek-log" data-log-rekening>
+        <summary>Riwayat perubahan rekening ({logRekening.length})</summary>
+        <div class="table-wrap"><table class="table">
+          <thead><tr><th>Waktu</th><th>Oleh</th><th>Perubahan</th><th>Penerapan</th><th>Status</th></tr></thead>
+          <tbody>{logRekening.length ? logRekening.map((l) => (
+            <tr>
+              <td style="white-space:nowrap">{dateTimeId(l.created_at)}</td>
+              <td><b>{l.aktor_nama}</b><div class="muted kecil">{l.aktor_peran || '—'}{l.sumber !== 'pengaturan' ? ` · ${l.sumber}` : ''}</div></td>
+              <td>{l.kolom.length ? l.kolom.map((k) => <div class="kecil"><span class="muted">{LABEL_KOLOM[k] ?? k}:</span> <s>{l.sebelum[k]}</s> → <b>{l.sesudah[k]}</b></div>) : <span class="muted kecil">—</span>}
+                {l.keterangan && <div class="muted kecil">{l.keterangan}</div>}</td>
+              <td class="kecil">{l.terapkan === 'semua' ? `Juga invoice lama (${l.jumlah_invoice} invoice)` : l.terapkan === 'baru' ? 'Hanya invoice baru' : '—'}</td>
+              <td>{l.status === 'berhasil' ? <span class="badge paid">Berhasil</span> : <span class="badge overdue" title={l.galat || ''}>Gagal</span>}{l.status !== 'berhasil' && l.galat && <div class="muted kecil">{l.galat}</div>}</td>
+            </tr>
+          )) : <tr><td colspan="5" class="empty">Belum ada perubahan rekening.</td></tr>}</tbody>
+        </table></div>
+      </details>
+    )}
   </div>
+
+  {ubahOperasional && (
+    <dialog class="dlg-rek" data-dialog-rekening aria-labelledby="judul-rek">
+      <form method="post" data-form-rekening novalidate>
+        <input type="hidden" name="action" value="ubah">
+        <input type="hidden" name="konfirmasi" value="">
+        <div data-langkah="1">
+          <h2 id="judul-rek">Ubah rekening</h2>
+          <label class="field">Nama bank<input name="bankName" required maxlength="80"></label>
+          <label class="field">Nomor rekening<input name="accountNumber" required inputmode="numeric" maxlength="30"></label>
+          <small class="muted kecil">Hanya angka, {NOMOR_MIN}–{NOMOR_MAKS} digit. Spasi dan tanda hubung akan dibuang.</small>
+          <label class="field">Atas nama<input name="accountHolder" required maxlength="120"></label>
+          <p class="rek-galat" data-rek-galat hidden></p>
+          <div class="dlg-aksi"><button type="button" class="secondary" data-rek-batal>Batal</button><button type="button" class="primary" data-rek-lanjut>Lanjut</button></div>
+        </div>
+        <div data-langkah="2" hidden>
+          <h2>Konfirmasi perubahan rekening</h2>
+          <table class="rek-banding">
+            <thead><tr><th></th><th>Lama</th><th>Baru</th></tr></thead>
+            <tbody>
+              <tr data-baris="bank"><th>Nama bank</th><td data-lama></td><td data-baru></td></tr>
+              <tr data-baris="nomor"><th>Nomor rekening</th><td data-lama></td><td data-baru></td></tr>
+              <tr data-baris="nama"><th>Atas nama</th><td data-lama></td><td data-baru></td></tr>
+            </tbody>
+          </table>
+          <p class="rek-pakai" data-rek-pakai></p>
+          <fieldset class="rek-pilih">
+            <legend>Terapkan ke</legend>
+            <label><input type="radio" name="terapkan" value="baru" required> <span><b>Hanya invoice baru</b><br><span class="muted kecil">Invoice yang sudah ada tetap menampilkan rekening lama. Rekening lama dinonaktifkan; invoice berikutnya memakai rekening baru.</span></span></label>
+            <label><input type="radio" name="terapkan" value="semua" required> <span><b>Juga seluruh invoice lama</b><br><span class="muted kecil">Semua invoice yang memakai rekening ini — termasuk yang sudah terkirim — ikut menampilkan nilai baru. Pilih ini untuk koreksi salah ketik.</span></span></label>
+          </fieldset>
+          <label class="field">Keterangan (opsional)<input name="keterangan" maxlength="300" placeholder="mis. koreksi salah ketik"></label>
+          <p class="rek-galat" data-rek-galat2 hidden></p>
+          <div class="dlg-aksi"><button type="button" class="secondary" data-rek-kembali>Kembali</button><button class="primary" data-rek-simpan>Simpan perubahan</button></div>
+        </div>
+      </form>
+    </dialog>
+  )}
+  {ubahOperasional && (
+    <script is:inline>
+      (function () {
+        var d = document.querySelector('[data-dialog-rekening]'); if (!d || d.__ok) return; d.__ok = true;
+        var f = d.querySelector('[data-form-rekening]'), l1 = d.querySelector('[data-langkah="1"]'), l2 = d.querySelector('[data-langkah="2"]');
+        var lama = {}, g1 = d.querySelector('[data-rek-galat]'), g2 = d.querySelector('[data-rek-galat2]');
+        var galat = function (el, t, teknis) {
+            el.textContent = t || ''; el.hidden = !t;
+            if (t && teknis) { var k = document.createElement('small'); k.className = 'rek-teknis'; k.textContent = teknis; el.appendChild(k); }
+          };
+        var bersih = function (v) { return String(v || '').replace(/[\s-]+/g, ''); };
+        var langkah = function (n) { l1.hidden = n !== 1; l2.hidden = n !== 2; f.konfirmasi.value = n === 2 ? '1' : ''; };
+        document.querySelectorAll('[data-ubah-rekening]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var x = b.dataset;
+            lama = { bank: x.bank, nomor: x.nomor, nama: x.nama, pakai: +x.pakai || 0, belum: +x.belum || 0, dihapus: +x.dihapus || 0 };
+            // setAttribute, BUKAN f.action: <input name="action"> menutupi properti form.action
+            // (f.action berisi elemen input), sehingga fetch memanggil "[object HTMLInputElement]" → 404.
+            f.setAttribute('action', '/api/bank-accounts/' + x.ubahRekening);
+            f.bankName.value = x.bank; f.accountNumber.value = x.nomor; f.accountHolder.value = x.nama; f.keterangan.value = '';
+            f.querySelectorAll('input[name=terapkan]').forEach(function (r) { r.checked = false; });
+            galat(g1); galat(g2); langkah(1); d.showModal();
+          });
+        });
+        d.querySelector('[data-rek-lanjut]').addEventListener('click', function () {
+          var bank = f.bankName.value.trim(), nomor = bersih(f.accountNumber.value), nama = f.accountHolder.value.trim();
+          if (!bank) return galat(g1, 'Nama bank wajib diisi');
+          if (!nomor) return galat(g1, 'Nomor rekening wajib diisi');
+          if (!/^\d+$/.test(nomor)) return galat(g1, 'Nomor rekening hanya boleh berisi angka (spasi dan tanda hubung boleh)');
+          if (nomor.length < 8 || nomor.length > 18) return galat(g1, 'Nomor rekening harus 8–18 digit (sekarang ' + nomor.length + ' digit)');
+          if (!nama) return galat(g1, 'Atas nama wajib diisi');
+          if (bank === lama.bank && nomor === lama.nomor && nama === lama.nama) return galat(g1, 'Tidak ada yang berubah');
+          galat(g1);
+          [['bank', lama.bank, bank], ['nomor', lama.nomor, nomor], ['nama', lama.nama, nama]].forEach(function (b) {
+            var tr = d.querySelector('[data-baris="' + b[0] + '"]');
+            tr.querySelector('[data-lama]').textContent = b[1]; tr.querySelector('[data-baru]').textContent = b[2];
+            tr.classList.toggle('berubah', b[1] !== b[2]);
+          });
+          d.querySelector('[data-rek-pakai]').textContent = lama.pakai
+            ? 'Rekening ini dipakai ' + lama.pakai + ' invoice' + (lama.belum ? ', ' + lama.belum + ' di antaranya belum lunas' : '') + '.'
+            : 'Rekening ini belum dipakai invoice mana pun.';
+          if (lama.dihapus) d.querySelector('[data-rek-pakai]').textContent += ' Ditambah ' + lama.dihapus + ' invoice yang sudah dihapus (ikut berubah bila diterapkan ke invoice lama).';
+          langkah(2);
+        });
+        d.querySelector('[data-rek-kembali]').addEventListener('click', function () { galat(g2); langkah(1); });
+        d.querySelector('[data-rek-batal]').addEventListener('click', function () { d.close(); });
+        f.addEventListener('submit', function (e) {
+          e.preventDefault();
+          if (!f.querySelector('input[name=terapkan]:checked')) return galat(g2, 'Pilih dulu: hanya invoice baru, atau juga seluruh invoice lama');
+          var t = d.querySelector('[data-rek-simpan]'); t.disabled = true; t.textContent = 'Menyimpan…';
+          fetch(f.getAttribute('action'), { method: 'POST', body: new FormData(f), headers: { 'X-Form-Pintar': '1', Accept: 'application/json' }, credentials: 'same-origin' })
+            .then(function (r) {
+              // Badan respons yang bukan JSON (mis. halaman 404/500) TIDAK pernah ditampilkan:
+              // cukup pesan ringkas + kode status untuk pelacakan. Rinciannya tercatat di log server.
+              var jenis = (r.headers.get('content-type') || '').split(';')[0];
+              var umum = { ok: false, pesan: 'Gagal menyimpan perubahan. Hubungi admin bila berulang.', teknis: 'Kode ' + r.status + (r.statusText ? ' ' + r.statusText : '') + ' · ' + (jenis || 'tanpa isi') };
+              if (jenis !== 'application/json') return umum;
+              return r.json().then(function (j) { return j && (j.ok || j.pesan) ? j : umum; }, function () { return umum; });
+            })
+            .then(function (j) {
+              if (j.ok) { location.href = j.ke || '/pengaturan'; return; }
+              t.disabled = false; t.textContent = 'Simpan perubahan';
+              if (j.kolom && j.kolom !== 'terapkan') { langkah(1); galat(g1, j.pesan, j.teknis); } else galat(g2, j.pesan, j.teknis);
+            })
+            .catch(function () { t.disabled = false; t.textContent = 'Simpan perubahan'; galat(g2, 'Gagal menghubungi server. Periksa koneksi lalu coba lagi.', 'Tidak ada jawaban dari server'); });
+        });
+      })();
+    </script>
+  )}
 
   <div class="two-col">
     <div class="card form-card">
@@ -184,29 +324,48 @@ const logBonus = aturBonus ? logBonusHarian(aktif!.id) : [];
       </div>
     )}
 
+    {aturBonusAbsen && (
+      <div class="card form-card" id="bonus-absen" data-bonus-absen>
+        <div class="card-title" style="margin-bottom:6px">Bonus absen</div>
+        <p class="muted" style="margin:0 0 14px;font-size:var(--fs-12);line-height:1.5">Dicatat <b>setiap kali karyawan absen masuk</b> (satu kali per hari) dan <b>dibayarkan bersama gaji bulanan</b> sebagai baris tersendiri, terpisah dari gaji pokok dan tunjangan. Isi <b>0</b> untuk menonaktifkan. Perubahan berlaku untuk absen berikutnya — bonus yang sudah tercatat tidak dihitung ulang.</p>
+        <form method="post" action={`/api/organizations/${aktif?.id}`} data-form-pintar>
+          <input type="hidden" name="action" value="bonus-absen">
+          <label class="field">Nominal bonus per absen (Rp)<input name="bonusAbsen" inputmode="numeric" required value={new Intl.NumberFormat('id-ID').format(bonusAbsen)} placeholder="0" data-bonus-absen-nominal></label>
+          <div class="actions"><button class="primary">Simpan bonus absen</button></div>
+        </form>
+        <div class="card-title" style="margin:18px 0 8px;font-size:var(--fs-14)">Riwayat perubahan</div>
+        {logBonusAbsen.length ? (
+          <div class="table-wrap"><table class="table" data-log-bonus-absen>
+            <thead><tr><th>Waktu</th><th>Oleh</th><th>Nilai lama</th><th>Nilai baru</th></tr></thead>
+            <tbody>{logBonusAbsen.map((l) => <tr><td>{dateTimeId(l.created_at)}</td><td>{l.oleh_nama || '—'}</td><td>{money(l.nilai_lama)}</td><td>{money(l.nilai_baru)}</td></tr>)}</tbody>
+          </table></div>
+        ) : <p class="muted" style="font-size:var(--fs-12);margin:0">Belum pernah diubah.</p>}
+      </div>
+    )}
+
     {aturBonus && (
       <div class="card form-card" id="bonus-aktivitas" data-bonus-aktivitas>
         <div class="card-title" style="margin-bottom:6px">Bonus aktivitas harian</div>
-        <p class="muted" style="margin:0 0 14px;font-size:12px;line-height:1.5">Diberikan maksimal sekali per hari, <b>hanya bila karyawan absen masuk DAN mengisi minimal satu aktivitas</b> (otomatis dari tugas atau diisi sendiri). Dicatat di luar gaji. Perubahan nominal berlaku untuk hari-hari berikutnya — bonus yang sudah tercatat tidak dihitung ulang.</p>
+        <p class="muted" style="margin:0 0 14px;font-size:var(--fs-12);line-height:1.5">Diberikan maksimal sekali per hari, <b>hanya bila karyawan absen masuk DAN mengisi minimal satu aktivitas</b> (otomatis dari tugas atau diisi sendiri). Dicatat di luar gaji. Perubahan nominal berlaku untuk hari-hari berikutnya — bonus yang sudah tercatat tidak dihitung ulang.</p>
         <form method="post" action={`/api/organizations/${aktif?.id}`} data-form-pintar>
           <input type="hidden" name="action" value="bonus-aktivitas">
           <label class="field">Nominal bonus per hari (Rp)<input name="bonusHarian" inputmode="numeric" required value={new Intl.NumberFormat('id-ID').format(bonusHarian)} placeholder="0" data-bonus-harian></label>
           <div class="actions"><button class="primary">Simpan bonus</button></div>
         </form>
-        <div class="card-title" style="margin:18px 0 8px;font-size:13px">Riwayat perubahan</div>
+        <div class="card-title" style="margin:18px 0 8px;font-size:var(--fs-14)">Riwayat perubahan</div>
         {logBonus.length ? (
           <div class="table-wrap"><table class="table" data-log-bonus>
             <thead><tr><th>Waktu</th><th>Oleh</th><th>Nilai lama</th><th>Nilai baru</th></tr></thead>
             <tbody>{logBonus.map((l) => <tr><td>{dateTimeId(l.created_at)}</td><td>{l.oleh_nama || '—'}</td><td>{money(l.nilai_lama)}</td><td>{money(l.nilai_baru)}</td></tr>)}</tbody>
           </table></div>
-        ) : <p class="muted" style="font-size:12px;margin:0">Belum pernah diubah.</p>}
+        ) : <p class="muted" style="font-size:var(--fs-12);margin:0">Belum pernah diubah.</p>}
       </div>
     )}
 
     {aturAbsen && (
       <div class="card form-card" id="notif-absen" data-notif-absen>
         <div class="card-title" style="margin-bottom:6px">Notifikasi WhatsApp setelah absen</div>
-        <p class="muted" style="margin:0 0 14px;font-size:12px;line-height:1.5">Dikirim lewat Fonnte perusahaan ke No. HP karyawan setiap absen masuk & pulang. Gagal kirim tidak pernah membatalkan absen — statusnya tercatat di bawah.</p>
+        <p class="muted" style="margin:0 0 14px;font-size:var(--fs-12);line-height:1.5">Dikirim lewat Fonnte perusahaan ke No. HP karyawan setiap absen masuk & pulang. Gagal kirim tidak pernah membatalkan absen — statusnya tercatat di bawah.</p>
         <form method="post" action={`/api/organizations/${aktif?.id}`}>
           <input type="hidden" name="action" value="notif-absen">
           <label class="saklar-baris"><input type="checkbox" name="aktif" value="yes" checked={notifAbsen.aktif} data-saklar-notif-absen> Kirim notifikasi absen</label>
@@ -218,40 +377,65 @@ const logBonus = aturBonus ? logBonusHarian(aktif!.id) : [];
           </div>
           <div class="actions"><button class="primary">Simpan notifikasi</button></div>
         </form>
-        <div class="card-title" style="margin:18px 0 8px;font-size:13px">Pengiriman terakhir</div>
+        <div class="card-title" style="margin:18px 0 8px;font-size:var(--fs-14)">Pengiriman terakhir</div>
         {logAbsen.length ? (
           <div class="table-wrap"><table class="table" style="min-width:560px" data-log-notif-absen>
             <thead><tr><th>Waktu</th><th>Karyawan</th><th>Jenis</th><th>Status</th><th>Keterangan</th></tr></thead>
-            <tbody>{logAbsen.map((l: any) => <tr><td>{dateTimeId(l.created_at)}</td><td>{l.nama}</td><td>{l.jenis === 'masuk' ? 'Masuk' : 'Pulang'}</td><td><span class={`badge ${l.status === 'terkirim' ? 'paid' : l.status === 'gagal' ? 'overdue' : 'draft'}`}>{l.status}</span></td><td class="muted" style="font-size:12px">{l.keterangan || '—'}</td></tr>)}</tbody>
+            <tbody>{logAbsen.map((l: any) => <tr><td>{dateTimeId(l.created_at)}</td><td>{l.nama}</td><td>{l.jenis === 'masuk' ? 'Masuk' : 'Pulang'}</td><td><span class={`badge ${l.status === 'terkirim' ? 'paid' : l.status === 'gagal' ? 'overdue' : 'draft'}`}>{l.status}</span></td><td class="muted" style="font-size:var(--fs-12)">{l.keterangan || '—'}</td></tr>)}</tbody>
           </table></div>
-        ) : <p class="muted" style="font-size:12px;margin:0">Belum ada pengiriman.</p>}
+        ) : <p class="muted" style="font-size:var(--fs-12);margin:0">Belum ada pengiriman.</p>}
       </div>
     )}
   </div>
 </AppLayout>
 <style>
-  .rek-cicilan{display:flex;justify-content:space-between;align-items:center;gap:var(--space-3);flex-wrap:wrap;padding:var(--space-3) var(--space-5);border-top:var(--border-width) solid var(--color-border)}
-  .rek-cicilan-form{display:flex;gap:var(--space-2);flex-wrap:wrap;margin:0;min-width:0;max-width:100%}
-  .rek-cicilan-form select{min-height:var(--control-h);max-width:100%;min-width:0;flex:1 1 200px;text-overflow:ellipsis;border:var(--border-width) solid var(--color-border-strong);border-radius:var(--radius-control);padding:0 var(--space-3);background:var(--color-surface);color:var(--color-text)}
-  .saklar-baris{display:flex;align-items:center;gap:var(--space-2);font-weight:var(--weight-medium);font-size:var(--text-sm);color:var(--color-text-secondary)}
-  .variabel-absen{margin-top:var(--space-3);padding:var(--space-3) var(--space-4);border-radius:var(--radius-control);background:var(--color-surface-subtle);border:var(--border-width) solid var(--color-border);font-size:var(--text-xs);color:var(--color-text-secondary)}
-  .variabel-absen ul{margin:var(--space-2) 0;padding-left:var(--space-4);line-height:var(--leading-body)}.variabel-absen code{font-weight:var(--weight-medium);color:var(--color-accent)}.variabel-absen p{margin:var(--space-2) 0 0}
+  .rek-cicilan{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 21px;border-top:1px solid var(--line)}
+  .rek-cicilan-form{display:flex;gap:8px;flex-wrap:wrap;margin:0;min-width:0;max-width:100%}
+  .rek-cicilan-form select{min-height:40px;max-width:100%;min-width:0;flex:1 1 200px;text-overflow:ellipsis;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--surface);color:var(--ink)}
+  .saklar-baris{display:flex;align-items:center;gap:8px;font-weight:600;font-size:var(--fs-14);color:var(--ink-2)}
+  .variabel-absen{margin-top:10px;padding:12px 14px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line);font-size:var(--fs-12);color:var(--ink-2)}
+  .variabel-absen ul{margin:6px 0;padding-left:18px;line-height:1.7}.variabel-absen code{font-weight:600;color:var(--brand)}.variabel-absen p{margin:6px 0 0}
 </style>
 <style>
   .rek-grid{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:var(--space-3);align-items:end}
   .rek-grid .primary{min-height:var(--control-h);white-space:nowrap}
   @media(max-width:900px){.rek-grid{grid-template-columns:minmax(0,1fr)}}
-  .kop-pratinjau{margin-bottom:var(--space-5)}
-  .kop-kertas{padding:var(--space-4) var(--space-4) var(--space-1);border:var(--border-width) solid var(--color-border);border-radius:var(--radius-card);background:var(--color-surface)}
-  .logo-baris{display:flex;align-items:flex-start;gap:var(--space-4);margin-top:var(--space-2);font-weight:var(--weight-regular)}
-  .logo-kini{width:80px;height:64px;object-fit:contain;border:var(--border-width) solid var(--color-border);border-radius:var(--radius-control);padding:var(--space-2);background:var(--color-surface);flex:none}
-  .logo-kosong{width:80px;height:64px;display:grid;place-items:center;text-align:center;border:var(--border-width) dashed var(--color-border-strong);border-radius:var(--radius-control);color:var(--color-text-tertiary);font-size:var(--text-xs);font-weight:var(--weight-regular);line-height:var(--leading-heading);flex:none}
-  .logo-isi{min-width:0;display:grid;gap:var(--space-2)}
-  .logo-isi input[type=file]{font-size:var(--text-xs);max-width:100%}
-  .logo-isi .muted{margin:0;font-size:var(--text-xs);line-height:var(--leading-body)}
-  .hapus{display:flex;align-items:center;gap:var(--space-2);font-size:var(--text-xs);font-weight:var(--weight-medium);color:var(--color-danger)}
-  .hapus input{width:16px;height:16px;accent-color:var(--color-danger)}
-  .baca .row-line{display:flex;justify-content:space-between;gap:var(--space-3);padding:var(--space-3) 0;border-top:var(--border-width) solid var(--color-border);font-size:var(--text-sm)}
+  .kop-pratinjau{margin-bottom:20px}
+  .kop-kertas{padding:16px 18px 4px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+  .logo-baris{display:flex;align-items:flex-start;gap:14px;margin-top:7px;font-weight:400}
+  .logo-kini{width:78px;height:60px;object-fit:contain;border:1px solid var(--line);border-radius:10px;padding:6px;background:var(--surface);flex:none}
+  .logo-kosong{width:78px;height:60px;display:grid;place-items:center;text-align:center;border:1px dashed var(--line);border-radius:10px;color:var(--muted);font-size:var(--fs-12);font-weight:600;line-height:1.35;flex:none}
+  .logo-isi{min-width:0;display:grid;gap:7px}
+  .logo-isi input[type=file]{font-size:var(--fs-12);max-width:100%}
+  .logo-isi .muted{margin:0;font-size:var(--fs-12);line-height:1.5}
+  .hapus{display:flex;align-items:center;gap:7px;font-size:var(--fs-12);font-weight:600;color:var(--red)}
+  .hapus input{width:15px;height:15px}
+  .baca .row-line{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:var(--fs-12)}
   .baca .row-line:first-child{border-top:0}
-  .baca .row-line span{color:var(--color-text-secondary)}
-  .two-col{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--space-5);margin-top:var(--space-5);align-items:start}.two-col .form-card{max-width:none}@media(max-width:1000px){.two-col{grid-template-columns:minmax(0,1fr)}}</style>
+  .baca .row-line span{color:var(--muted)}
+  .two-col{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;margin-top:18px;align-items:start}.two-col .form-card{max-width:none}@media(max-width:1000px){.two-col{grid-template-columns:minmax(0,1fr)}}</style>
+<style>
+  .rek-aksi{display:flex;gap:14px;justify-content:flex-end;align-items:center}.rek-aksi form{margin:0}
+  .rek-log{border-top:1px solid var(--line);padding:12px 21px}
+  .rek-log summary{cursor:pointer;font-weight:600;font-size:var(--fs-14);color:var(--ink-2)}
+  .rek-log .table-wrap{margin-top:10px}
+  .rek-log s{color:var(--muted)}
+  .dlg-rek{width:min(560px,calc(100vw - 32px));border:1px solid var(--line);border-radius:16px;padding:20px;background:var(--surface);color:var(--ink)}
+  .dlg-rek::backdrop{background:#0008}
+  .dlg-rek h2{margin:0 0 14px;font-size:var(--fs-16)}
+  .dlg-rek [data-langkah="1"]{display:grid;gap:10px}.dlg-rek [hidden]{display:none!important}
+  .dlg-aksi{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+  .rek-galat :global(.rek-teknis){display:block;margin-top:4px;font-weight:600;font-size:var(--fs-12);opacity:.8;font-family:ui-monospace,monospace}
+  .rek-galat{margin:4px 0 0;padding:9px 12px;border-radius:10px;background:var(--red-soft,#fff0f3);color:var(--red,#d5475c);font-weight:600;font-size:var(--fs-14)}
+  .rek-banding{width:100%;border-collapse:collapse;font-size:var(--fs-14);margin-bottom:12px}
+  .rek-banding th,.rek-banding td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;overflow-wrap:anywhere}
+  .rek-banding thead th{font-size:var(--fs-12);text-transform:uppercase;letter-spacing:.4px;color:var(--muted)}
+  .rek-banding tbody th{color:var(--muted);font-weight:600;width:30%}
+  .rek-banding tr.berubah td[data-lama]{color:var(--red,#d5475c);text-decoration:line-through}
+  .rek-banding tr.berubah td[data-baru]{color:var(--green,#078d63);font-weight:600}
+  .rek-pakai{margin:0 0 12px;padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line);font-weight:600;font-size:var(--fs-14)}
+  .rek-pilih{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 12px;display:grid;gap:10px}
+  .rek-pilih legend{font-weight:600;font-size:var(--fs-12);padding:0 4px;color:var(--ink-2)}
+  .rek-pilih label{display:flex;gap:10px;align-items:flex-start;font-size:var(--fs-14);line-height:1.45;cursor:pointer}
+  .rek-pilih input{margin-top:3px}
+</style>

@@ -26,7 +26,7 @@ const totalBonus = rekap.reduce((n, r) => n + r.estimasi_bonus, 0);
       <thead><tr><th>Karyawan</th><th class="angka">Hari hadir</th><th class="angka">Masuk &amp; pulang lengkap</th><th class="angka">Izin / cuti</th><th class="angka">Bonus / hari</th><th class="angka">Bonus kehadiran (di luar gaji)</th><th></th></tr></thead>
       <tbody>{rekap.length ? rekap.map((r) => (
         <tr data-rekap={r.id}>
-          <td><b>{r.nama_lengkap}</b>{r.nonaktif_at && <span class="badge cancelled" style="margin-left:6px">Nonaktif</span>}<div class="muted" style="font-size:11px">{r.jabatan || ''}</div></td>
+          <td><b>{r.nama_lengkap}</b>{r.nonaktif_at && <span class="badge cancelled" style="margin-left:6px">Nonaktif</span>}<div class="muted" style="font-size:var(--fs-12)">{r.jabatan || ''}</div></td>
           <td class="angka" data-kolom="hadir">{r.hadir}</td>
           <td class="angka">{r.lengkap}</td>
           <td class="angka" data-kolom="izin">{r.izin}</td>
@@ -38,6 +38,6 @@ const totalBonus = rekap.reduce((n, r) => n + r.estimasi_bonus, 0);
       {rekap.length > 0 && <tfoot><tr><td colspan="5">Total bonus kehadiran (di luar gaji)</td><td class="angka">{money(totalBonus)}</td><td></td></tr></tfoot>}
     </table></div>
   </div>
-  <p class="muted" style="font-size:12px;margin-top:10px">Hari hadir = hari dengan absen masuk. Izin/cuti = hari izin/cuti yang disetujui (tidak dihitung tidak hadir). Bonus kehadiran = bonus absensi per hari × hari hadir — dicatat di luar gaji, tidak masuk Total gaji maupun Gaji diterima.</p>
+  <p class="muted" style="font-size:var(--fs-12);margin-top:10px">Hari hadir = hari dengan absen masuk. Izin/cuti = hari izin/cuti yang disetujui (tidak dihitung tidak hadir). Bonus kehadiran = bonus absensi per hari × hari hadir — dicatat di luar gaji, tidak masuk Total gaji maupun Gaji diterima.</p>
 </AppLayout>
 <style>.angka{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.input-bulan{min-height:40px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--surface);color:var(--ink)}</style>

@@ -70,6 +70,6 @@ const terkirim = invoice.status !== 'draft';
   <datalist id="products">{products.map((p) => <option value={p.name}>{p.description} — {money(p.unit_price)}</option>)}</datalist>
 </AppLayout>
 <style>
-  .bantu{font-weight:var(--weight-regular);font-size:var(--text-xs);line-height:var(--leading-body);color:var(--color-text-secondary)}
-  .catatan-ubah{padding:var(--space-3) var(--space-4);margin-bottom:var(--space-4);font-size:var(--text-xs);line-height:var(--leading-body);color:var(--color-text-secondary);background:var(--color-surface-subtle)}
+  .bantu{font-weight:400;font-size:var(--fs-12);line-height:1.45;color:var(--muted)}
+  .catatan-ubah{padding:13px 16px;margin-bottom:14px;font-size:var(--fs-12);line-height:1.5;color:var(--ink-2);background:var(--surface-2)}
 </style>

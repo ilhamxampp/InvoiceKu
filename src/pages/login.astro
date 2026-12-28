@@ -1,5 +1,6 @@
 ---
 import AuthLayout from '../layouts/AuthLayout.astro';
+import DotGrid from '../components/DotGrid';
 import { currentUser } from '../lib/auth';
 import { jumlahPengguna } from '../lib/db';
 if (currentUser(Astro.request)) return Astro.redirect('/');
@@ -9,14 +10,16 @@ const error = Astro.url.searchParams.get('error');
 const success = Astro.url.searchParams.get('success');
 ---
 <AuthLayout title="Masuk">
+  {/* Latar kisi titik (React Bits DotGrid). Dekoratif: posisi fixed di belakang kartu, tidak menangkap pointer,
+      titik dekat kursor bergeser halus; diam bila prefers-reduced-motion dan berhenti saat tab tersembunyi. */}
+  <DotGrid slot="latar" client:visible dotSize={2} gap={22} baseColor="#2a3146" activeColor="#6a60f5" proximity={110} glow={0} opacity={0.9} clickShock={false} intro={false} dpr={1} />
   <h1>Masuk ke workspace</h1>
-  <p>Kelola penagihan, pembayaran, dan relasi pelanggan dalam satu tempat.</p>
   {error && <div class="error">{error}</div>}
-  {success && <div class="sukses">{success}</div>}
+  {success && <div class="error" style="background:var(--ok-soft);color:var(--ok)">{success}</div>}
   <form method="post" action="/api/auth/login">
     <label class="field">Email<input name="email" type="email" required placeholder="admin@contoh.test" autocomplete="username"></label>
     <label class="field">Kata sandi<input name="password" type="password" required placeholder="••••••••" autocomplete="current-password"></label>
     <button class="primary">Masuk</button>
   </form>
-  <p style="margin:16px 0 0;text-align:center"><a href="/lupa-sandi" style="color:var(--color-accent);font-weight:var(--weight-semibold)" data-lupa-sandi-link>Lupa kata sandi?</a></p>
+  <p style="margin:16px 0 0;text-align:center"><a href="/lupa-sandi" style="color:var(--accent-teks);font-weight:600" data-lupa-sandi-link>Lupa kata sandi?</a></p>
 </AuthLayout>

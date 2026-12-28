@@ -63,6 +63,7 @@ export type Izin =
   | 'gaji.status'
   | 'cuti.kuota'
   | 'bonus.aktivitas'
+  | 'bonus.absen'
   | 'perusahaan.buat'
   | 'masterUtama.kelola'
   | 'pembayaran.verifikasi';
@@ -85,6 +86,8 @@ const MATRIKS: Record<Izin, readonly Peran[]> = {
   'cuti.kuota': ['master', 'owner'],
   // Bonus aktivitas harian: HANYA Super admin perusahaan — Pemilik pun tidak melihat bagiannya.
   'bonus.aktivitas': ['master'],
+  // Nominal bonus per absen (v51, dibayar bersama gaji): Super admin perusahaan & Pemilik; lainnya 403.
+  'bonus.absen': ['master', 'owner'],
   'perusahaan.buat': [],
   'masterUtama.kelola': [],
   // Verifikasi pembayaran (salinan InvoiceKU): sisa tagihan baru berkurang setelah diverifikasi.

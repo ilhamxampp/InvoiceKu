@@ -5,22 +5,29 @@
  */
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { pilihanPerusahaan, bolehUbahData } from '../../lib/platform';
-import { daftarKunci, ambilTitipan, logApiTerbaru } from '../../lib/apiV1';
+import { daftarKunciUntuk, ambilTitipan, logApiUntuk } from '../../lib/apiV1';
 import { formatTanggalJam } from '../../lib/waktu';
+import { batasCakupan } from '../../lib/peranPlatform';
+import { appUrl } from '../../lib/notify';
+import DokumentasiApiV1 from '../../components/DokumentasiApiV1.astro';
 
 const admin = (Astro.locals as any).superAdmin;
 if (!admin) return Astro.redirect('/admin/login');
-if (!bolehUbahData(admin)) return Astro.redirect('/admin?error=' + encodeURIComponent('API key hanya untuk super admin'));
-const perusahaan = pilihanPerusahaan().filter((p) => !p.nonaktif_at);
+// v52: akun ber-cakupan (Pengelola API) hanya melihat perusahaan, kunci, dan log dalam cakupannya.
+// null = tidak dibatasi (super admin utama & super admin — tampilan lama tidak berubah).
+const cakupan = batasCakupan(admin);
+if (!cakupan && !bolehUbahData(admin)) return Astro.redirect('/admin?error=' + encodeURIComponent('API key hanya untuk super admin'));
+const perusahaan = pilihanPerusahaan().filter((p) => !p.nonaktif_at && (!cakupan || cakupan.includes(p.id)));
+const cakupanKosong = Boolean(cakupan && !perusahaan.length);
 const baru = ambilTitipan(Astro.url.searchParams.get('baru'));
-const kunci = daftarKunci();
-const log = logApiTerbaru(30);
+const kunci = daftarKunciUntuk(admin);
+const log = logApiUntuk(admin, 30);
 const waktu = (v: string | null) => (v ? formatTanggalJam(v, null, true) : '—');
 // Halaman yang memuat kunci baru tidak boleh disimpan cache peramban/proxy.
 if (baru) Astro.response.headers.set('Cache-Control', 'no-store');
 ---
 <AdminLayout title="API key" admin={admin} current="api-key">
-  <div class="heading"><div><h1>API key</h1><p>Akses hanya-baca ke <code>/api/v1</code> (absensi & log login) untuk skrip NOC. Lihat <code>docs/API-NOC.md</code>.</p></div></div>
+  <div class="heading"><div><h1>API key</h1><p>Akses hanya-baca ke <code>/api/v1</code> (absensi & log login) untuk skrip NOC. Dokumentasi lengkapnya ada di panel <b>Dokumentasi API</b> di bawah.</p></div></div>
 
   {baru && <section class="kartu kunci-baru" data-kunci-baru>
     <h2>Kunci "{baru.nama}" dibuat</h2>
@@ -29,6 +36,10 @@ if (baru) Astro.response.headers.set('Cache-Control', 'no-store');
     <p class="muted kecil">Pakai di header: <code>Authorization: Bearer &lt;kunci&gt;</code>. Jangan tempel di chat, tiket, atau repositori.</p>
   </section>}
 
+  {cakupanKosong ? <section class="kartu" data-cakupan-kosong>
+    <h2>Buat API key</h2>
+    <p class="muted" style="margin:0">Cakupan perusahaan akun Anda belum ditetapkan, jadi belum bisa membuat API key. Hubungi super admin utama untuk menetapkan perusahaan yang boleh Anda layani.</p>
+  </section> :
   <form class="kartu" method="post" action="/admin/api/api-key" data-form-pintar data-buat-kunci>
     <h2>Buat API key</h2>
     <input type="hidden" name="action" value="buat">
@@ -39,12 +50,12 @@ if (baru) Astro.response.headers.set('Cache-Control', 'no-store');
           {admin.utama && <option value="">Semua perusahaan (lintas perusahaan)</option>}
           {perusahaan.map((p) => <option value={p.id}>{p.name}</option>)}
         </select>
-        <small class="muted">{admin.utama ? 'Kunci lintas perusahaan hanya bisa dibuat super admin utama.' : 'Kunci hanya melihat data perusahaan yang dipilih.'}</small>
+        <small class="muted">{admin.utama ? 'Kunci lintas perusahaan hanya bisa dibuat super admin utama.' : cakupan ? 'Hanya perusahaan dalam cakupan akun Anda. Kunci hanya melihat data perusahaan yang dipilih.' : 'Kunci hanya melihat data perusahaan yang dipilih.'}</small>
       </label>
     </div>
     <p class="muted kecil">Kunci hanya-baca, hanya berlaku untuk <code>/api/v1/…</code>, 60 permintaan per menit, wajib HTTPS.</p>
     <div class="aksi"><button class="tombol">Buat API key</button></div>
-  </form>
+  </form>}
 
   <section class="kartu" data-daftar-kunci>
     <h2>Daftar API key ({kunci.length})</h2>
@@ -65,6 +76,8 @@ if (baru) Astro.response.headers.set('Cache-Control', 'no-store');
       )) : <tr><td colspan="7" class="empty">Belum ada API key.</td></tr>}</tbody>
     </table></div>
   </section>
+
+  <DokumentasiApiV1 dasar={`${appUrl()}/api/v1`} perusahaan={perusahaan} cakupanKosong={cakupanKosong} />
 
   <section class="kartu" data-log-api>
     <h2>Pemanggilan API terakhir</h2>
@@ -89,9 +102,9 @@ if (baru) Astro.response.headers.set('Cache-Control', 'no-store');
   .kunci-baru{border:1px solid var(--orange);background:var(--orange-soft)}
   .peringatan-kunci{margin:0 0 10px;color:var(--ink);line-height:1.5}
   .baris-kunci{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-  .baris-kunci code{flex:1;min-width:0;padding:10px 12px;border-radius:10px;background:var(--surface);border:1px solid var(--line);color:var(--ink);font-size:13px;overflow-wrap:anywhere;user-select:all}
+  .baris-kunci code{flex:1;min-width:0;padding:10px 12px;border-radius:10px;background:var(--surface);border:1px solid var(--line);color:var(--ink);font-size:var(--fs-14);overflow-wrap:anywhere;user-select:all}
   .grid-kunci{display:grid;grid-template-columns:1fr 1fr;gap:14px}
   .grid-kunci select{min-height:40px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--surface);color:var(--ink)}
-  code{font-size:12px}
+  code{font-size:var(--fs-12)}
   @media(max-width:700px){.grid-kunci{grid-template-columns:1fr}}
 </style>

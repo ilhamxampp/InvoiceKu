@@ -30,7 +30,7 @@ const { cari, placeholder } = Astro.props;
         pengendali = new AbortController();
         document.documentElement.classList.add('sedang-cari');
         fetch(url, { headers: { 'X-Cari-Langsung': '1' }, signal: pengendali.signal, credentials: 'same-origin' })
-          .then(function (r) { return r.text(); })
+          .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
           .then(function (html) {
             var dok = new DOMParser().parseFromString(html, 'text/html');
             ['[data-hasil-cari]', '[data-jumlah-cari]'].forEach(function (sel) {
@@ -59,14 +59,15 @@ const { cari, placeholder } = Astro.props;
 </script>
 <style is:global>
   .cari-langsung{position:relative;flex:1 1 280px;display:flex;align-items:center;min-width:0}
-  .cari-langsung input{width:100%;min-height:40px;border:1px solid var(--line);border-radius:10px;padding:0 38px 0 34px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px}
+  .cari-langsung input{width:100%;min-height:40px;border:1px solid var(--line);border-radius:10px;padding:0 38px 0 34px;background:var(--surface);color:var(--ink);font:inherit;font-size:var(--fs-14)}
   .cari-langsung input::-webkit-search-cancel-button{display:none}
-  .cl-ikon{position:absolute;left:11px;color:var(--muted);font-size:16px;pointer-events:none}
-  .cl-hapus{position:absolute;right:6px;width:28px;height:28px;border:0;border-radius:8px;background:var(--surface-2);color:var(--muted);cursor:pointer;font-size:12px}
+  .cl-ikon{position:absolute;left:11px;color:var(--muted);font-size:var(--fs-16);pointer-events:none}
+  .cl-hapus{position:absolute;right:6px;width:28px;height:28px;border:0;border-radius:8px;background:var(--surface-2);color:var(--muted);cursor:pointer;font-size:var(--fs-12)}
   .cl-hapus:hover{color:var(--ink)}
   .cl-hapus[hidden]{display:none}
-  mark.sorot-cari{background:var(--color-warning-bg);color:var(--color-warning);border-radius:2px;padding:0 1px}
-    html.sedang-cari [data-hasil-cari]{opacity:.6;transition:opacity .1s}
+  mark.sorot-cari{background:var(--warn-soft,#fde68a);color:var(--ink);border-radius:3px;padding:0 1px}
+  html.gelap mark.sorot-cari{background:var(--warn-soft,#a16207);color:var(--warn,#fff)}
+  html.sedang-cari [data-hasil-cari]{opacity:.6;transition:opacity .1s}
   .kosong-cari{display:grid;gap:6px;justify-items:center;text-align:center;padding:26px 12px;color:var(--muted)}
-  .kosong-cari b{color:var(--ink);font-size:15px}
+  .kosong-cari b{color:var(--ink);font-size:var(--fs-16)}
 </style>

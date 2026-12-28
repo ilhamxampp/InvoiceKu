@@ -30,9 +30,9 @@ const wa = notifySettings(user.organization_id).whatsapp;
     { label: 'Arsip', href: '/arsip', aktif: false },
   ]} />
 
-  <form class="card" style="padding:var(--space-5);max-width:980px" method="post" action="/api/integrasi" data-form-integrasi-perusahaan>
-    <div class="card-title" style="margin-bottom:var(--space-1)">WhatsApp &amp; Moota perusahaan ini</div>
-    <p class="muted kecil" style="margin:0 0 var(--space-4)">
+  <form class="card" style="padding:20px;max-width:980px" method="post" action="/api/integrasi" data-form-integrasi-perusahaan>
+    <div class="card-title" style="margin-bottom:4px">WhatsApp &amp; Moota perusahaan ini</div>
+    <p class="muted" style="margin:0 0 14px;font-size:var(--fs-12);line-height:1.5">
       Pesan WhatsApp saat ini dikirim {wa.sumber === 'belum' ? <><b data-wa-belum>belum bisa dikirim</b> — isi token Fonnte di bawah supaya pesan ke pelanggan keluar dari nomor WhatsApp perusahaan ini.</> : <>{wa.sumber === 'perusahaan' ? <b>dari WhatsApp perusahaan ini</b> : <b>lewat pengaturan server</b>}{wa.active ? '' : ' (mode simulasi — pesan belum benar-benar dikirim)'}.</>}
       Token disimpan terenkripsi dan tidak pernah ditampilkan lagi; kosongkan kolom bila tidak ingin mengganti.
       {integrasi?.diubahAt && <> Terakhir diubah {dateTimeId(integrasi.diubahAt)}.</>}

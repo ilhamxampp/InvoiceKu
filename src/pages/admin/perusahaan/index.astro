@@ -32,7 +32,7 @@ const dasar = r ? [] : daftarPerusahaanDasar();
               <td class="angka"><b data-kolom="piutang">{money(p.piutang)}</b><div class="muted kecil">{p.invoice_terbuka} terbuka</div></td>
               <td class="angka" data-kolom="diterima">{money(p.diterima_bulan)}</td>
               <td class="angka">{p.rekening_bersaldo ? <span data-kolom="saldo">{money(p.saldo)}</span> : <span class="muted">—</span>}<div class="muted kecil">{p.jumlah_rekening} rekening</div></td>
-              <td style="text-align:right;white-space:nowrap">{p.perlu_dilengkapi_at && !p.nonaktif_at && <form method="post" action={`/admin/api/masuk/${p.id}`} style="display:inline;margin:0 10px 0 0"><input type="hidden" name="ke" value="/mulai"><button class="primary" style="min-height:32px;padding:0 12px;font-size:12px" data-lengkapi-org={p.id}>Lengkapi data</button></form>}<a class="link" href={`/admin/perusahaan/${p.id}`}>Detail</a></td>
+              <td style="text-align:right;white-space:nowrap">{p.perlu_dilengkapi_at && !p.nonaktif_at && <form method="post" action={`/admin/api/masuk/${p.id}`} style="display:inline;margin:0 10px 0 0"><input type="hidden" name="ke" value="/mulai"><button class="primary" style="min-height:32px;padding:0 12px;font-size:var(--fs-12)" data-lengkapi-org={p.id}>Lengkapi data</button></form>}<a class="link" href={`/admin/perusahaan/${p.id}`}>Detail</a></td>
             </tr>
           )) : <tr><td colspan="7" class="empty">Belum ada perusahaan. <a class="link" href="/admin/perusahaan/baru">Tambah yang pertama</a></td></tr>}</tbody>
           {r.baris.length > 0 && <tfoot><tr>
@@ -52,11 +52,11 @@ const dasar = r ? [] : daftarPerusahaanDasar();
           <tr data-org={p.id}>
             <td>{p.nonaktif_at
               ? <b style="color:var(--ink)"><span class={p.singkatan ? 'ada-singkatan' : ''} title={p.name}><span class="nama-panjang">{p.name}</span><span class="nama-pendek">{p.singkatan}</span></span></b>
-              : <form class="form-masuk" method="post" action={`/admin/api/masuk/${p.id}`}><button class="link tombol-link" style="font-size:13px" data-masuk-perusahaan={p.id} title="Masuk ke aplikasi perusahaan ini"><span class={p.singkatan ? 'ada-singkatan' : ''} title={p.name}><span class="nama-panjang">{p.name}</span><span class="nama-pendek">{p.singkatan}</span></span></button></form>}
+              : <form class="form-masuk" method="post" action={`/admin/api/masuk/${p.id}`}><button class="link tombol-link" style="font-size:var(--fs-14)" data-masuk-perusahaan={p.id} title="Masuk ke aplikasi perusahaan ini"><span class={p.singkatan ? 'ada-singkatan' : ''} title={p.name}><span class="nama-panjang">{p.name}</span><span class="nama-pendek">{p.singkatan}</span></span></button></form>}
               <div style="margin-top:5px;display:flex;gap:5px;flex-wrap:wrap">{p.singkatan && <span class="badge netral" data-singkatan>{p.singkatan}</span>}{p.nonaktif_at ? <span class="badge nonaktif">Nonaktif</span> : <span class="badge aktif">Aktif</span>}{p.perlu_dilengkapi_at ? <span class="badge belum" data-status-org="belum">Belum lengkap</span> : null}</div></td>
             <td class="kecil">{p.admin_utama || <span class="muted">—</span>}</td>
             <td><span data-kolom="pengguna">{p.jumlah_pengguna}</span> pengguna</td>
-            <td style="text-align:right;white-space:nowrap">{p.perlu_dilengkapi_at && !p.nonaktif_at && <form method="post" action={`/admin/api/masuk/${p.id}`} style="display:inline;margin:0 10px 0 0"><input type="hidden" name="ke" value="/mulai"><button class="primary" style="min-height:32px;padding:0 12px;font-size:12px" data-lengkapi-org={p.id}>Lengkapi data</button></form>}<a class="link" href={`/admin/perusahaan/${p.id}`}>Detail</a></td>
+            <td style="text-align:right;white-space:nowrap">{p.perlu_dilengkapi_at && !p.nonaktif_at && <form method="post" action={`/admin/api/masuk/${p.id}`} style="display:inline;margin:0 10px 0 0"><input type="hidden" name="ke" value="/mulai"><button class="primary" style="min-height:32px;padding:0 12px;font-size:var(--fs-12)" data-lengkapi-org={p.id}>Lengkapi data</button></form>}<a class="link" href={`/admin/perusahaan/${p.id}`}>Detail</a></td>
           </tr>
         )) : <tr><td colspan="4" class="empty">Belum ada perusahaan. <a class="link" href="/admin/perusahaan/baru">Tambah yang pertama</a></td></tr>}</tbody>
       </table></div>

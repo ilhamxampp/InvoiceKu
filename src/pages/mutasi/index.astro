@@ -127,7 +127,7 @@ const rekeningDari = (m: any) => (m.bank_name ? `${m.bank_name} · ${m.bank_acco
     <div class="card-head">
       <div>
         <div class="card-title">Mutasi rekening</div>
-        <div class="muted" style="font-size:12px;margin-top:3px">{labelPeriode}{cari && ` · "${cari}"`} · {mutasi.length} transaksi</div>
+        <div class="muted" style="font-size:var(--fs-12);margin-top:3px">{labelPeriode}{cari && ` · "${cari}"`} · {mutasi.length} transaksi</div>
       </div>
       <div class="jumlah-dua">
         <div class="jumlah"><small>Masuk ({jumlahMasuk})</small><b class="hijau">{money(totalMasuk)}</b></div>
@@ -135,20 +135,20 @@ const rekeningDari = (m: any) => (m.bank_name ? `${m.bank_name} · ${m.bank_acco
       </div>
     </div>
     <div class="table-wrap"><table class="table">
-      <thead><tr><th>No</th><th>Waktu</th><th>Rekening</th><th>Keterangan</th><th style="text-align:right">Masuk</th><th style="text-align:right">Keluar</th><th style="text-align:right">Saldo</th><th>Notifikasi WA</th></tr></thead>
+      <thead><tr><th>No</th><th>Waktu</th><th>Rekening</th><th>Keterangan</th><th class="nominal">Nominal</th><th style="text-align:right">Saldo</th><th>Notifikasi WA</th></tr></thead>
       <tbody>{mutasi.length ? mutasi.map((m, i) => (
         <tr class:list={[m.type === 'CR' && !m.dilihat_at && 'baru']}>
           <td class="muted">{i + 1}</td>
           <td class="nowrap">{waktu(m)}{m.type === 'CR' && !m.dilihat_at && <span class="badge sent" style="margin-left:6px">Baru</span>}</td>
           <td class="nowrap">{rekeningDari(m) || <span class="muted" data-rekening-belum-terdaftar>{m.note || '—'}{m.nomor_rekening ? ` · ${m.nomor_rekening}` : ''}</span>}</td>
           <td style="max-width:340px"><div class="ket" title={m.description}>{m.description || '—'}</div></td>
-          <td class="nowrap" style="text-align:right">{m.type === 'CR' ? <b class="hijau">+ {money(m.amount)}</b> : <span class="muted">—</span>}</td>
-          <td class="nowrap" style="text-align:right">{m.type !== 'CR' ? <b class="merah">− {money(m.amount)}</b> : <span class="muted">—</span>}</td>
+          {/* Satu kolom: arah dibaca dari tanda (+ masuk, − keluar) — warna hanya penguat, bukan satu-satunya penanda. */}
+          <td class:list={['nominal', m.type === 'CR' ? 'nom-masuk' : 'nom-keluar']} data-nominal={m.type === 'CR' ? 'masuk' : 'keluar'}>{m.type === 'CR' ? '+' : '−'} {money(m.amount)}</td>
           <td class="nowrap" style="text-align:right" data-saldo>{m.balance === null || m.balance === undefined ? <span class="muted">—</span> : money(m.balance)}</td>
-          <td class="muted" style="font-size:11px;max-width:200px"><div class="ket" title={m.notif_detail || ''}>{m.type === 'CR' ? m.notif_detail || '—' : '—'}</div></td>
+          <td class="muted" style="font-size:var(--fs-12);max-width:200px"><div class="ket" title={m.notif_detail || ''}>{m.type === 'CR' ? m.notif_detail || '—' : '—'}</div></td>
         </tr>
-      )) : <tr><td colspan="8" class="empty">Belum ada mutasi pada {semua ? 'semua periode' : 'periode ini'}.</td></tr>}</tbody>
-      {mutasi.length > 0 && <tfoot><tr><td colspan="4">Total</td><td class="nowrap hijau" style="text-align:right">{money(totalMasuk)}</td><td class="nowrap merah" style="text-align:right">{money(totalKeluar)}</td><td></td><td></td></tr></tfoot>}
+      )) : <tr><td colspan="7" class="empty">Belum ada mutasi pada {semua ? 'semua periode' : 'periode ini'}.</td></tr>}</tbody>
+      {mutasi.length > 0 && <tfoot><tr><td colspan="4">Total</td><td class="nominal"><div class="nom-masuk">+ {money(totalMasuk)}</div><div class="nom-keluar">− {money(totalKeluar)}</div></td><td></td><td></td></tr></tfoot>}
     </table></div>
   </section>
 
@@ -173,7 +173,7 @@ const rekeningDari = (m: any) => (m.bank_name ? `${m.bank_name} · ${m.bank_acco
           <div class="rek">
             <span><b>{b.bank_name} · {b.account_number}</b><small>a.n. {b.account_holder}{b.moota_bank_id ? ` · Moota ${b.moota_bank_id}` : ' · dikenali dari nomor rekening'}</small></span>
           </div>
-        )) : <p class="muted" style="margin:0;font-size:12px">Belum ada rekening.</p>}
+        )) : <p class="muted" style="margin:0;font-size:var(--fs-12)">Belum ada rekening.</p>}
         {(user.role === 'master' || masterUtama(user)) && <p class="muted kecil" style="margin-top:12px">Alamat webhook untuk dasbor Moota:<br><code>{alamatWebhook}</code></p>}
         {kelola && <p class="muted kecil">Rekening baru didaftarkan di <a class="link" href="/pengaturan">Pengaturan</a>.</p>}
       </div>
@@ -183,49 +183,53 @@ const rekeningDari = (m: any) => (m.bank_name ? `${m.bank_name} · ${m.bank_acco
 <style>
   .ringkas-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:14px}
   .kpi{padding:16px 18px;display:grid;gap:4px}
-  .kpi small{font-size:10px;font-weight:var(--weight-semibold);letter-spacing:.6px;text-transform:uppercase;color:var(--muted)}
-  .kpi b{font-size:var(--text-lg);font-weight:var(--weight-semibold)}
-  .kpi span{font-size:11px;color:var(--muted)}
+  .kpi small{font-size:var(--fs-12);font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:var(--muted)}
+  .kpi b{font-weight:600;font-size:var(--fs-20);font-family:var(--font-sans)}
+  .kpi span{font-size:var(--fs-12);color:var(--muted)}
   .saring{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;padding:14px 16px;margin-bottom:14px}
   .saring .field{min-width:150px}
   .saring .field.tanggal{min-width:250px}
   .tgl{display:flex;position:relative;flex:1;min-width:0}
   .tgl-baris{display:flex;gap:6px;align-items:center}
-  .geser{display:grid;place-items:center;width:40px;min-height:43px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink-2);font-size:16px;font-weight:var(--weight-semibold);flex:none}
+  .geser{display:grid;place-items:center;width:40px;min-height:43px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink-2);font-size:var(--fs-16);font-weight:600;flex:none}
   .geser:hover{background:var(--brand-soft);color:var(--brand)}
   .geser.mati{opacity:.35;pointer-events:none}
   .tgl input[type=text]{padding-right:40px}
-  .tgl .kal{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:34px;height:34px;border:0;border-radius:8px;background:none;color:var(--muted);font-size:15px}
+  .tgl .kal{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:34px;height:34px;border:0;border-radius:8px;background:none;color:var(--muted);font-size:var(--fs-16)}
   .tgl .kal:hover{background:var(--brand-soft);color:var(--brand)}
   .tgl input[type=date]{position:absolute;right:0;bottom:0;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0}
   .kpi span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .saring .cari{flex:1;min-width:200px}
   .saring .tombol{display:flex;gap:8px}
-  .saring .secondary.aktif{background:var(--brand-soft);color:var(--brand);border-color:var(--color-accent)}
+  .saring .secondary.aktif{background:var(--brand-soft);color:var(--brand);border-color:var(--line-kuat)}
   .jumlah{display:grid;text-align:right}
-  .jumlah small{font-size:11px;color:var(--muted)}
-  .jumlah b{font-size:var(--text-lg);font-weight:var(--weight-semibold)}
+  .jumlah small{font-size:var(--fs-12);color:var(--muted)}
+  .jumlah b{font-weight:600;font-size:var(--fs-20);font-family:var(--font-sans)}
   .hijau{color:var(--green)}
   .merah{color:var(--red)}
   .jumlah-dua{display:flex;gap:22px}
-  .table tfoot td{padding:13px 20px;border-top:2px solid var(--line);font-weight:var(--weight-semibold);color:var(--ink);background:var(--surface-2)}
+  .table tfoot td{padding:13px 20px;border-top:2px solid var(--line);font-weight:600;color:var(--ink);background:var(--surface-2)}
   .ket{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .nowrap{white-space:nowrap}
+  /* Kolom Nominal gabungan: rata kanan, angka tabular, hijau/merah teredam (tanda +/− selalu ada). */
+  .table .nominal{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600}
+  .nom-masuk{color:color-mix(in srgb, var(--green) 72%, var(--ink-2))}
+  .nom-keluar{color:color-mix(in srgb, var(--red) 72%, var(--ink-2))}
   tr.baru td{background:var(--brand-soft)}
-  .kecil{font-size:12px;line-height:1.5;margin:0 0 12px}
-  .kecil code{font-size:11px;word-break:break-all;background:var(--surface-3);padding:2px 5px;border-radius:5px}
+  .kecil{font-size:var(--fs-12);line-height:1.5;margin:0 0 12px}
+  .kecil code{font-size:var(--fs-12);word-break:break-all;background:var(--surface-3);padding:2px 5px;border-radius:5px}
   .dua{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:18px;align-items:start}
   .dua .form-card{max-width:none}
   .panel{padding:4px 21px 18px}
   .rek{padding:11px 0;border-top:1px solid var(--line)}
   .rek:first-child{border-top:0}
   .rek b,.rek small{display:block}
-  .rek b{font-size:12px}
-  .rek small{margin-top:3px;color:var(--muted);font-size:10px}
+  .rek b{font-size:var(--fs-12)}
+  .rek small{margin-top:3px;color:var(--muted);font-size:var(--fs-12)}
   @media(max-width:1000px){.dua{grid-template-columns:1fr}.ringkas-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
   @media(max-width:640px){
     .ringkas-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-    .kpi{padding:13px 14px}.kpi b{font-size:17px}
+    .kpi{padding:13px 14px}.kpi b{font-size:var(--fs-16)}
     .saring{display:grid;grid-template-columns:1fr 1fr;padding:12px}
     .saring .field{min-width:0}
     .saring .cari,.saring .tombol,.saring .tanggal{grid-column:1/-1}

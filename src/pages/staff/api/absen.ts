@@ -2,6 +2,7 @@ import { aksiPortal, sukses, jalurLokal } from '../../../lib/portal';
 import { absenGps, bacaTitik, labelLokasiAbsen, keteranganJarak, ajukanAbsenTanpaLokasi, pengajuanAbsenMenunggu } from '../../../lib/staff';
 import { hariIniDi, zonaKaryawan } from '../../../lib/karyawan';
 import { kabarAbsen, kabarPengajuanBaru } from '../../../lib/akunStaff';
+import { money } from '../../../lib/format';
 
 /**
  * Absen masuk / pulang dari HP maupun laptop.
@@ -34,7 +35,8 @@ export const POST = aksiPortal('/', ({ k, form }) => {
   const r = absenGps(k, aksi, titik);
   const label = r.lokasi ? labelLokasiAbsen(r.lokasi, r.kantor) : null;
   // WhatsApp setelah absen: tidak ditunggu dan tidak bisa menggagalkan absen (lihat kabarAbsen).
-  kabarAbsen(k, { absensiId: r.id, jenis: aksi, waktu: r.waktu, zona: r.zona, lokasi: r.lokasi, kantor: r.kantor, lat: r.lat, lng: r.lng });
+  kabarAbsen(k, { absensiId: r.id, jenis: aksi, waktu: r.waktu, zona: r.zona, lokasi: r.lokasi, kantor: r.kantor, lat: r.lat, lng: r.lng, bonus: r.bonus });
   const jarak = keteranganJarak(r);
-  return sukses(kembali, `Absen ${aksi} tercatat pukul ${r.jam} ${r.zonaLabel}${label ? ` · lokasi ${label}` : ''}${jarak ? `. ${jarak}` : ''}`);
+  const bonus = r.bonus ? ` Bonus absen ${money(r.bonus.nominal)} tercatat — dibayarkan bersama gaji bulanan.` : '';
+  return sukses(kembali, `Absen ${aksi} tercatat pukul ${r.jam} ${r.zonaLabel}${label ? ` · lokasi ${label}` : ''}${jarak ? `. ${jarak}` : ''}${bonus}`);
 });

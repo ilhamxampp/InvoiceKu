@@ -109,36 +109,35 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   </div>
 </AuthLayout>
 <style is:global>
-  :root{--ink:#11172a;--ink-2:#48556d;--muted:#69758b;--line:#e5e9f1;--surface:#fff;--surface-2:#fbfcfe;--surface-3:#f5f6fa;--brand:#5548e8;--brand-soft:#f0efff;--green:#078d63;--green-soft:#e8f8f1;--orange:#c56b0b;--orange-soft:#fff4e4;--red:#d5475c;--red-soft:#fff0f3}
   body:has(.mulai){display:block;padding:28px 14px}
   .box:has(.mulai){width:min(860px,100%);margin:0 auto}
   [hidden]{display:none!important}
   .mulai h1{margin-top:20px}
   .mulai fieldset{border:0;margin:0;padding:0}
-  .mulai legend{font-size:var(--text-md);font-weight:var(--weight-semibold);margin-bottom:12px;padding:0}
+  .mulai legend{font-weight:600;font-size:var(--fs-16);font-family:var(--font-sans);margin-bottom:12px;padding:0}
   .mulai .grid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
   .mulai .full{grid-column:1/-1}
-  .mulai .field select,.mulai .field textarea{border:1px solid #e5e9f1;border-radius:10px;min-height:44px;padding:8px 12px;font:inherit;width:100%}
-  .mulai .catatan{font-size:12px;color:#68758e;margin:0 0 12px;line-height:1.5}
-  .mulai .sub{font-weight:var(--weight-semibold);font-size:13px;margin:6px 0 10px;padding-top:10px;border-top:1px solid #e5e9f1}
-  .mulai .secondary,.mulai .kedua{display:inline-flex;align-items:center;justify-content:center;min-height:42px;border-radius:10px;padding:0 14px;font-weight:var(--weight-semibold);border:1px solid #e5e9f1;background:#fff;color:#48556d;cursor:pointer;white-space:nowrap}
+  .mulai .field select,.mulai .field textarea{border:1px solid var(--line);border-radius:var(--r-kontrol);min-height:var(--h-input);padding:0 var(--s-3);font:inherit;width:100%;background:var(--surface);color:var(--ink)}.mulai .field textarea{padding:var(--s-2) var(--s-3)}
+  .mulai .catatan{font-size:var(--fs-12);color:var(--muted);margin:0 0 12px;line-height:1.5}
+  .mulai .sub{font-weight:600;font-size:var(--fs-14);margin:6px 0 10px;padding-top:10px;border-top:1px solid var(--line)}
+  .mulai .secondary,.mulai .kedua{display:inline-flex;align-items:center;justify-content:center;min-height:42px;border-radius:10px;padding:0 14px;font-weight:600;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);cursor:pointer;white-space:nowrap}
   .mulai .primary{width:auto;padding:0 18px;margin:0}
   .wiz-step{list-style:none;display:flex;gap:6px;padding:0;margin:18px 0}
-  .wiz-step li{flex:1;display:flex;align-items:center;gap:7px;padding:8px 9px;border-radius:10px;border:1px solid #e5e9f1;font-size:11px;font-weight:var(--weight-semibold);color:#69758b}
-  .wiz-step li span{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:#f5f6fa;flex:none}
+  .wiz-step li{flex:1;display:flex;align-items:center;gap:7px;padding:8px 9px;border-radius:10px;border:1px solid var(--line);font-size:var(--fs-12);font-weight:600;color:var(--muted)}
+  .wiz-step li span{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:var(--surface-3);flex:none}
   .wiz-step li em{font-style:normal}
-  .wiz-step li.aktif{border-color:#5548e8;color:#5548e8}
-  .wiz-step li.aktif span,.wiz-step li.selesai span{background:#5548e8;color:#fff}
-  .wiz-nav{display:flex;align-items:center;gap:9px;margin-top:18px;padding-top:16px;border-top:1px solid #e5e9f1}
-  .wiz-nav [data-posisi]{margin-right:auto;font-size:12px;color:#69758b}
-  .ringkas{display:grid;grid-template-columns:140px 1fr;gap:9px 14px;margin:0;font-size:13px}
-  .ringkas dt{color:#69758b;font-weight:var(--weight-medium)}.ringkas dd{margin:0;font-weight:var(--weight-medium)}
-  .sukses{padding:11px 14px;border-radius:11px;font-weight:var(--weight-medium);margin:0 0 12px;background:var(--green-soft);color:var(--green)}
-  .sambutan{margin-top:16px;padding:16px;border:1px solid #e5e9f1;border-radius:14px;display:grid;gap:10px}
-  .sambutan .peringatan{padding:10px 12px;border-radius:10px;background:var(--orange-soft);color:var(--orange);font-weight:var(--weight-semibold)}
-  .sambutan p{margin:0;font-size:13px;color:#48556d;line-height:1.5}
+  .wiz-step li.aktif{border-color:var(--accent);color:var(--accent-teks)}
+  .wiz-step li.aktif span,.wiz-step li.selesai span{background:var(--accent);color:#fff}
+  .wiz-nav{display:flex;align-items:center;gap:9px;margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+  .wiz-nav [data-posisi]{margin-right:auto;font-size:var(--fs-12);color:var(--muted)}
+  .ringkas{display:grid;grid-template-columns:140px 1fr;gap:9px 14px;margin:0;font-size:var(--fs-14)}
+  .ringkas dt{color:var(--muted);font-weight:600}.ringkas dd{margin:0;font-weight:600}
+  .sukses{padding:11px 14px;border-radius:11px;font-weight:600;margin:0 0 12px;background:var(--green-soft);color:var(--green)}
+  .sambutan{margin-top:16px;padding:16px;border:1px solid var(--line);border-radius:14px;display:grid;gap:10px}
+  .sambutan .peringatan{padding:10px 12px;border-radius:10px;background:var(--orange-soft);color:var(--orange);font-weight:600}
+  .sambutan p{margin:0;font-size:var(--fs-14);color:var(--ink-2);line-height:1.5}
   .sambutan-aksi{display:flex;gap:9px;flex-wrap:wrap}
-  .keluar{margin-top:16px;text-align:right}.keluar button{border:0;background:none;color:#8791a5;font-weight:var(--weight-medium);cursor:pointer}
+  .keluar{margin-top:16px;text-align:right}.keluar button{border:0;background:none;color:var(--muted);font-weight:600;cursor:pointer}
   @media(max-width:640px){.mulai .grid{grid-template-columns:1fr}.wiz-step li em{display:none}.wiz-step li{justify-content:center}.wiz-nav{flex-wrap:wrap}.wiz-nav [data-posisi]{width:100%;order:-1}.ringkas{grid-template-columns:1fr}}
 </style>
 <script>
@@ -189,7 +188,9 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         galat.hidden = true;
         const r = await fetch('/api/mulai/cek-awalan', { method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ invoicePrefix: nilai('invoicePrefix'), quotePrefix: nilai('quotePrefix'), paymentPrefix: nilai('paymentPrefix') }) });
-        const j = await r.json().catch(() => ({ ok: false, pesan: 'Tidak bisa memeriksa awalan' }));
+        const j = (r.headers.get('content-type') || '').includes('application/json')
+          ? await r.json().catch(() => ({ ok: false, pesan: `Tidak bisa memeriksa awalan. Hubungi admin bila berulang. (Kode ${r.status})` }))
+          : { ok: false, pesan: `Tidak bisa memeriksa awalan. Hubungi admin bila berulang. (Kode ${r.status})` };
         if (!j.ok) { galat.textContent = j.pesan; galat.hidden = false; return; }
         const rek = [nilai('bankName'), nilai('accountNumber'), nilai('accountHolder')];
         if (rek.some(Boolean) && !rek.every(Boolean)) { galat.textContent = 'Lengkapi nama bank, nomor rekening, dan atas nama — atau kosongkan ketiganya.'; galat.hidden = false; return; }

@@ -2,6 +2,7 @@ import { defineMiddleware } from 'astro:middleware';
 import { ensureScheduler } from './lib/scheduler';
 import { originDiizinkan, protokolDariProxy, hostAsli, originTerkonfigurasi } from './lib/proxy';
 import { superAdminSaatIni } from './lib/adminAuth';
+import { akunTerbatas, ruteDiizinkan, catatAksesDitolak } from './lib/peranPlatform';
 import { currentUser } from './lib/auth';
 import { lihatSaja } from './lib/akses';
 import { perluDilengkapi } from './lib/pendaftaran';
@@ -149,12 +150,43 @@ const ownerDilarang = (jalur: string) =>
   || jalur === '/admin/api/divisi' || jalur === '/admin/api/tugas';
 const bagianAdmin = (path: string) => path === '/admin' || path.startsWith('/admin/');
 
-function jagaAdmin(context: Parameters<Parameters<typeof defineMiddleware>[0]>[0]): Response | null {
+/** Halaman ganti kata sandi & keluar: satu-satunya yang terbuka selama akun wajib ganti kata sandi. */
+const SAAT_WAJIB_GANTI = new Set(['/admin/ganti-sandi', '/admin/api/ganti-sandi', '/admin/api/logout']);
+const tolak403 = (pesan: string) => new Response(pesan, { status: 403, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
+
+/**
+ * Akun peran TERBATAS (v52, mis. Pengelola API) dan akun yang wajib ganti kata sandi.
+ * DAFTAR-IZIN: hanya rute di platform_peran.rute_izin yang lolos; SEMUA rute /admin lain —
+ * halaman maupun endpoint, termasuk yang ditambahkan kelak — ditolak 403 dan dicatat.
+ * 'terlarang' = render halaman 403 berkerangka minimal (GET/HEAD); Response = jawaban langsung.
+ */
+function jagaAkunTerbatas(context: Parameters<Parameters<typeof defineMiddleware>[0]>[0], admin: any, jalur: string): Response | 'terlarang' | null {
+  const { request } = context;
+  const baca = SAFE_METHODS.includes(request.method);
+  const peran = akunTerbatas(admin);
+  if (!peran || ruteDiizinkan(peran, jalur)) {
+    // Rute yang sebenarnya boleh, tetapi kata sandi awal belum diganti: hanya halaman ganti kata sandi.
+    if (!admin.wajib_ganti_sandi || SAAT_WAJIB_GANTI.has(jalur)) return null;
+    if (baca) return new Response(null, { status: 302, headers: { Location: '/admin/ganti-sandi' } });
+    return tolak403('Ganti kata sandi Anda lebih dulu');
+  }
+  // Sudah masuk lalu membuka /admin/login: langsung ke halamannya sendiri, bukan 403.
+  if (jalur === '/admin/login' && baca) return new Response(null, { status: 302, headers: { Location: admin.wajib_ganti_sandi ? '/admin/ganti-sandi' : peran.beranda } });
+  catatAksesDitolak(admin.id, request.method, jalur, 'rute terlarang');
+  (context.locals as any).ruteDitolak = jalur;
+  return baca ? 'terlarang' : tolak403('Akses ditolak: akun ini hanya untuk halaman API key');
+}
+
+function jagaAdmin(context: Parameters<Parameters<typeof defineMiddleware>[0]>[0]): Response | 'terlarang' | null {
   const { request, url } = context;
   if (!bagianAdmin(url.pathname)) return null;
   const admin = superAdminSaatIni(request);
   (context.locals as any).superAdmin = admin;
   const jalur = url.pathname.replace(/\/+$/, '') || '/';
+  if (admin) {
+    const terbatas = jagaAkunTerbatas(context, admin, jalur);
+    if (terbatas) return terbatas;
+  }
   if (admin && !admin.utama && HANYA_UTAMA.some((p) => jalur === p || jalur.startsWith(`${p}/`))) {
     const pesan = encodeURIComponent('Halaman itu hanya untuk super admin utama');
     return new Response(null, { status: SAFE_METHODS.includes(request.method) ? 302 : 303, headers: { Location: `/admin?error=${pesan}` } });
@@ -245,7 +277,26 @@ function zonaPermintaan(request: Request, url: URL): string | null {
   }
 }
 
-export const onRequest = defineMiddleware((context, next) => denganZona(zonaPermintaan(context.request, context.url), () => tangani(context, next)));
+export const onRequest = defineMiddleware(async (context, next) => {
+  const respons = await denganZona(zonaPermintaan(context.request, context.url), () => tangani(context, next));
+  catatGalatApi(context.request, context.url, respons);
+  return respons;
+});
+
+/**
+ * Jawaban gagal dari endpoint (403/404/405/5xx di /api/… dan /admin/api/…) dicatat ke log server,
+ * karena browser hanya menampilkan pesan ringkas + kode status. Yang dicatat HANYA metode, path,
+ * status, jenis isi, dan penanda form pintar — tanpa query, isi form, maupun isi respons, supaya
+ * data seperti nomor rekening tidak pernah masuk log. 400 (validasi isian) tidak dicatat: itu
+ * jawaban wajar yang pesannya sudah tampil di form.
+ */
+function catatGalatApi(request: Request, url: URL, respons: Response) {
+  if (respons.status < 403) return;
+  const p = url.pathname;
+  if (!p.startsWith('/api/') && !p.startsWith('/admin/api/')) return;
+  const jenis = (respons.headers.get('content-type') || '-').split(';')[0];
+  console.error(`[invoiceku] api gagal: ${request.method} ${p.slice(0, 200)} → ${respons.status} (${jenis})${request.headers.get('x-form-pintar') === '1' ? ' [form pintar]' : ''}`);
+}
 
 async function tangani(context: Parameters<Parameters<typeof defineMiddleware>[0]>[0], next: Parameters<Parameters<typeof defineMiddleware>[0]>[1]): Promise<Response> {
   const { request, url } = context;
@@ -271,6 +322,8 @@ async function tangani(context: Parameters<Parameters<typeof defineMiddleware>[0
   if (alih) return alih;
 
   const tolakAdmin = jagaAdmin(context);
+  // Akun terbatas membuka rute terlarang: halaman 403 berkerangka minimal (status diatur halamannya).
+  if (tolakAdmin === 'terlarang') return denganHsts(amankanAdmin(await next('/admin/terlarang'), url), request);
   if (tolakAdmin) return tolakAdmin;
   const belumLengkap = jagaPendaftaran(request, url);
   if (belumLengkap) return belumLengkap;

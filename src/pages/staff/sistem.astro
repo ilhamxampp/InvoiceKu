@@ -1,5 +1,6 @@
 ---
 /** Setting → Sistem: notifikasi WhatsApp milik karyawan (absensi & persetujuan). */
+import Ikon from '../../components/Ikon.astro';
 import PortalLayout from '../../layouts/PortalLayout.astro';
 import { penggunaPortal } from '../../lib/portal';
 import { notifySettings } from '../../lib/notify';
@@ -12,7 +13,7 @@ const wa = notifySettings(k.organization_id).whatsapp;
 ---
 <PortalLayout title="Setting · Sistem" sub="Pengaturan notifikasi" p={p} aktif="sistem">
   <form class="kartu" method="post" action="/api/notifikasi" style="max-width:640px" data-form-notifikasi>
-    <h2>✆ Notifikasi WhatsApp</h2>
+    <h2><Ikon name="telepon" size={16} class="ikon-sebaris" /> Notifikasi WhatsApp</h2>
     <p class="muted kecil" style="margin:-6px 0 14px">Terima pemberitahuan otomatis ke nomor WhatsApp terdaftar ({k.no_hp || 'belum ada No. HP'}).</p>
     {!wa.ready && <p class="flash error" style="margin:0 0 12px">WhatsApp perusahaan belum tersambung — pemberitahuan belum bisa dikirim.</p>}
     <label class="saklar">
@@ -28,10 +29,10 @@ const wa = notifySettings(k.organization_id).whatsapp;
 </PortalLayout>
 <style>
   .saklar{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:14px;border:1px solid var(--line);border-radius:12px;margin-bottom:10px;cursor:pointer}
-  .saklar span{display:grid;gap:2px}.saklar small{font-size:12px}
+  .saklar span{display:grid;gap:2px}.saklar small{font-size:var(--fs-12)}
   .saklar input{position:absolute;opacity:0;pointer-events:none}
   .saklar i{flex:none;width:44px;height:24px;border-radius:99px;background:var(--line);position:relative;transition:background .15s}
-  .saklar i::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--color-surface);transition:transform .15s;box-shadow:var(--shadow-float)}
+  .saklar i::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--surface);transition:transform .15s;box-shadow:0 1px 3px #0003}
   .saklar input:checked+i{background:var(--blue)}.saklar input:checked+i::after{transform:translateX(20px)}
   .saklar input:focus-visible+i{outline:2px solid var(--brand);outline-offset:2px}
 </style>

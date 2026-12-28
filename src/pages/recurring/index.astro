@@ -25,10 +25,10 @@ const frequencyText: Record<string, string> = { weekly: 'Mingguan', monthly: 'Bu
     <thead><tr><th>Template</th><th>Pelanggan</th><th>Frekuensi</th><th>Jadwal berikutnya</th><th>Nilai</th><th>Status</th><th></th></tr></thead>
     <tbody>{templates.length ? templates.map((t) => (
       <tr>
-        <td><b>{t.name}</b><div class="muted" style="font-size:11px;margin-top:3px">{t.item_count} item · tempo {t.due_days} hari · {t.auto_send ? 'auto kirim' : 'simpan sebagai draft'}</div></td>
+        <td><b>{t.name}</b><div class="muted" style="font-size:var(--fs-12);margin-top:3px">{t.item_count} item · tempo {t.due_days} hari · {t.auto_send ? 'auto kirim' : 'simpan sebagai draft'}</div></td>
         <td><a class="link" href={`/customers/${t.customer_id}`}>{t.customer_name}</a></td>
         <td>{frequencyText[t.frequency] || t.frequency}</td>
-        <td>{dateId(t.next_run_at)}<div class="muted" style="font-size:10px;margin-top:3px">{t.last_run_at ? `terakhir ${dateTimeId(t.last_run_at)}` : 'belum pernah jalan'}</div></td>
+        <td>{dateId(t.next_run_at)}<div class="muted" style="font-size:var(--fs-12);margin-top:3px">{t.last_run_at ? `terakhir ${dateTimeId(t.last_run_at)}` : 'belum pernah jalan'}</div></td>
         <td><b>{money(t.total)}</b></td>
         <td><span class={`badge ${t.active ? 'paid' : 'draft'}`}>{t.active ? 'Aktif' : 'Dijeda'}</span></td>
         <td>
@@ -47,4 +47,4 @@ const frequencyText: Record<string, string> = { weekly: 'Mingguan', monthly: 'Bu
     )) : <tr><td colspan="7" class="empty">Belum ada template berulang. Buat satu untuk pelanggan langganan bulanan.</td></tr>}</tbody>
   </table></div></div>
 </AppLayout>
-<style>.rec-hero{display:flex;justify-content:space-between;gap:var(--space-5);align-items:center;padding:var(--space-5);border-radius:var(--radius-card);border:var(--border-width) solid var(--color-border);background:var(--color-accent-subtle);color:var(--color-text)}.rec-hero span{font-size:var(--text-xs);font-weight:var(--weight-medium);letter-spacing:var(--tracking-caps);color:var(--color-accent)}.rec-hero h2{margin:var(--space-2) 0;font-size:var(--text-lg);font-weight:var(--weight-semibold)}.rec-hero p{max-width:640px;margin:0;color:var(--color-text-secondary);line-height:var(--leading-body)}.rec-hero .primary{white-space:nowrap}@media(max-width:760px){.rec-hero{display:grid;padding:var(--space-4)}.rec-hero h2{font-size:var(--text-md)}.rec-hero .primary{width:100%}}</style>
+<style>.rec-hero{display:flex;justify-content:space-between;gap:var(--s-5);align-items:center;padding:var(--s-5) var(--s-6);border-radius:var(--r-kartu);color:var(--ink);background:var(--surface);border:1px solid var(--line)}.rec-hero span{font-size:var(--fs-12);font-weight:var(--fw-label);letter-spacing:var(--ls-kapital);color:var(--muted)}.rec-hero h2{margin:8px 0;font-weight:600;font-size:var(--fs-20);font-family:var(--font-sans)}.rec-hero p{max-width:640px;margin:0;color:var(--muted);line-height:var(--lh-isi)}.rec-hero .primary{white-space:nowrap}@media(max-width:760px){.rec-hero{display:grid;padding:22px 18px}.rec-hero h2{font-size:var(--fs-20)}.rec-hero .primary{width:100%}}</style>

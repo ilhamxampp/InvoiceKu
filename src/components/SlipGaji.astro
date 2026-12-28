@@ -1,9 +1,9 @@
 ---
 /**
- * Isi slip gaji satu karyawan satu periode (dicetak lewat CetakLayout). Barisnya persis rumus:
- *   Gaji pokok + Tunjangan (+ Bonus + Lembur) = Total gaji
- *   Total gaji − Potongan − Cicilan pinjaman  = Gaji diterima
- * Bonus kehadiran dicetak terpisah sebagai "di luar gaji" — tidak dijumlahkan.
+ * Isi slip gaji satu karyawan satu periode (dicetak lewat CetakLayout). Urutan barisnya:
+ *   Gaji pokok, Tunjangan → Subtotal → Bonus absen (n hari) → Potongan, Cicilan → Total diterima
+ * Bonus absen (v51) baris sendiri, tidak masuk gaji pokok/tunjangan, tetapi dibayar bersama gaji.
+ * Bonus kehadiran lama (per karyawan) & bonus aktivitas dicetak terpisah sebagai "di luar gaji".
  */
 import { BONUS_LEMBUR_AKTIF, type BarisGaji } from '../lib/gajiBulanan';
 import BandingGaji from './BandingGaji.astro';
@@ -30,15 +30,16 @@ const kurang: [string, number][] = [['Potongan', g.potongan], ['Cicilan pinjaman
   <table class="rincian">
     <tbody>
       {tambah.map(([l, n]) => <tr data-slip-baris={l}><td>{l}</td><td class="angka">{money(n)}</td></tr>)}
-      <tr class="sub" data-slip-baris="Total gaji"><td>Total gaji</td><td class="angka">{money(g.total)}</td></tr>
+      <tr class="sub" data-slip-baris="Subtotal"><td>Subtotal</td><td class="angka">{money(g.total)}</td></tr>
       <tr class="banding-baris" data-slip-banding><td class="samar">Gaji pokok + tunjangan dibanding bulan sebelumnya</td><td class="angka"><BandingGaji kini={g.pokok_tunjangan} lalu={g.pokok_tunjangan_lalu} bulan={g.bulan} /></td></tr>
+      <tr data-slip-baris="Bonus absen"><td>Bonus absen ({g.hari_bonus_absen} hari){g.bonus_absen_tertunda > 0 && <div class="samar">{money(g.bonus_absen_tertunda)} tercatat setelah gaji ditandai dibayar — belum ikut dibayarkan</div>}</td><td class="angka">{money(g.bonus_absen)}</td></tr>
       {kurang.map(([l, n]) => <tr data-slip-baris={l}><td>{l}</td><td class="angka">{n ? `− ${money(n)}` : money(0)}</td></tr>)}
-      <tr class="akhir" data-slip-baris="Gaji diterima"><td>Gaji diterima</td><td class="angka">{money(g.diterima)}</td></tr>
+      <tr class="akhir" data-slip-baris="Total diterima"><td>Total diterima</td><td class="angka">{money(g.diterima)}</td></tr>
     </tbody>
   </table>
   <table class="rincian luar">
-    <tbody><tr data-slip-baris="Bonus kehadiran"><td>Bonus kehadiran (di luar gaji)<div class="samar">{g.hari_hadir} hari hadir — tidak termasuk Total gaji maupun Gaji diterima</div></td><td class="angka">{money(g.bonus_kehadiran)}</td></tr>
-      <tr data-slip-baris="Bonus aktivitas"><td>Bonus aktivitas (di luar gaji)<div class="samar">{g.hari_bonus_aktivitas} hari absen + aktivitas — tidak termasuk Total gaji maupun Gaji diterima</div></td><td class="angka">{money(g.bonus_aktivitas)}</td></tr></tbody>
+    <tbody>{g.bonus_kehadiran > 0 && <tr data-slip-baris="Bonus kehadiran"><td>Bonus kehadiran (di luar gaji)<div class="samar">{g.hari_hadir} hari hadir — tidak termasuk Total diterima</div></td><td class="angka">{money(g.bonus_kehadiran)}</td></tr>}
+      <tr data-slip-baris="Bonus aktivitas"><td>Bonus aktivitas (di luar gaji)<div class="samar">{g.hari_bonus_aktivitas} hari absen + aktivitas — tidak termasuk Total diterima</div></td><td class="angka">{money(g.bonus_aktivitas)}</td></tr></tbody>
   </table>
 </article>
 <style>

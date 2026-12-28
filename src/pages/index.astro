@@ -40,10 +40,10 @@ const terakhir = d.series[n - 1]!;
 
 /* ---------- umur piutang ---------- */
 const umur = [
-  { label: 'Belum jatuh tempo', nilai: d.aging.current, warna: 'var(--chart-seq-1)' },
-  { label: '1–30 hari', nilai: d.aging.d30, warna: 'var(--chart-seq-2)' },
-  { label: '31–60 hari', nilai: d.aging.d60, warna: 'var(--chart-seq-3)' },
-  { label: 'Lebih dari 60 hari', nilai: d.aging.d90, warna: 'var(--chart-seq-4)' },
+  { label: 'Belum jatuh tempo', nilai: d.aging.current, warna: 'var(--umur-1)' },
+  { label: '1–30 hari', nilai: d.aging.d30, warna: 'var(--umur-2)' },
+  { label: '31–60 hari', nilai: d.aging.d60, warna: 'var(--umur-3)' },
+  { label: 'Lebih dari 60 hari', nilai: d.aging.d90, warna: 'var(--umur-4)' },
 ];
 const umurMaks = Math.max(...umur.map((u) => u.nilai), 1);
 const totalPiutang = umur.reduce((s, u) => s + u.nilai, 0);
@@ -80,7 +80,7 @@ const totalPiutang = umur.reduce((s, u) => s + u.nilai, 0);
   <section class="card omset" data-omset-tahun>
     <div class="omset-judul">
       <div class="card-title">Omset {d.tahunIni.tahun} <span class="muted">(Jan–sekarang)</span></div>
-      <div class="sub">1 Januari – {dateId(d.tahunIni.sampai)}</div>
+      <div class="muted" style="font-size:var(--fs-12);margin-top:3px">1 Januari – {dateId(d.tahunIni.sampai)}</div>
     </div>
     <div class="omset-isi">
       <div class="omset-angka"><span>Total ditagihkan</span><b data-omset="ditagihkan">{money(d.tahunIni.ditagihkan)}</b></div>
@@ -96,14 +96,14 @@ const totalPiutang = umur.reduce((s, u) => s + u.nilai, 0);
     <div class="card-head">
       <div>
         <div class="card-title">Ditagihkan dan diterima</div>
-        <div class="sub">Enam bulan terakhir · nilai dalam rupiah</div>
+        <div class="muted" style="font-size:var(--fs-12);margin-top:3px">Enam bulan terakhir · nilai dalam rupiah</div>
       </div>
       {boleh(user, 'laporan') && <a href="/reports" class="link">Angka lengkapnya</a>}
     </div>
 
     <div class="legend">
-      <span><i class="sw-1"></i>Ditagihkan</span>
-      <span><i class="sw-2"></i>Diterima</span>
+      <span><i class="seri-tagih"></i>Ditagihkan</span>
+      <span><i class="seri-terima"></i>Diterima</span>
     </div>
 
     {adaData ? (
@@ -112,7 +112,7 @@ const totalPiutang = umur.reduce((s, u) => s + u.nilai, 0);
              aria-label={`Grafik garis enam bulan. Bulan terakhir ${labelBulan(terakhir.period)}: ditagihkan ${money(terakhir.invoiced)}, diterima ${money(terakhir.received)}.`}>
           {ticks.map((t) => (
             <g>
-              <line x1={padL} x2={padL + plotW} y1={y(t.nilai)} y2={y(t.nilai)} class="garis-grid" stroke-width="1" fill="none" />
+              <line x1={padL} x2={padL + plotW} y1={y(t.nilai)} y2={y(t.nilai)} class="kisi" stroke-width="1" fill="none" />
               <text x={padL - 10} y={y(t.nilai) + 4} text-anchor="end" class="ax">{ringkas(t.nilai)}</text>
             </g>
           ))}
@@ -121,22 +121,22 @@ const totalPiutang = umur.reduce((s, u) => s + u.nilai, 0);
             <text x={x(i)} y={H - 10} text-anchor="middle" class="ax">{labelBulan(s.period)}</text>
           ))}
 
-          <path d={garis('invoiced')} fill="none" class="seri-1" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
-          <path d={garis('received')} fill="none" class="seri-2" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
+          <path d={garis('invoiced')} fill="none" class="seri-tagih" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
+          <path d={garis('received')} fill="none" class="seri-terima" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
 
           {d.series.map((s, i) => (
             <g>
-              <circle cx={x(i)} cy={y(s.invoiced)} r="4" class="titik-1" stroke-width="2">
+              <circle cx={x(i)} cy={y(s.invoiced)} r="4" class="titik-tagih" stroke-width="2">
                 <title>{labelBulan(s.period)} · ditagihkan {money(s.invoiced)}</title>
               </circle>
-              <circle cx={x(i)} cy={y(s.received)} r="4" class="titik-2" stroke-width="2">
+              <circle cx={x(i)} cy={y(s.received)} r="4" class="titik-terima" stroke-width="2">
                 <title>{labelBulan(s.period)} · diterima {money(s.received)}</title>
               </circle>
             </g>
           ))}
 
-          <text x={x(n - 1) + 11} y={y(terakhir.invoiced) + 4} class="tip tip-1">{ringkas(terakhir.invoiced)}</text>
-          <text x={x(n - 1) + 11} y={y(terakhir.received) + 4} class="tip tip-2">{ringkas(terakhir.received)}</text>
+          <text x={x(n - 1) + 11} y={y(terakhir.invoiced) + 4} class="tip tip-tagih">{ringkas(terakhir.invoiced)}</text>
+          <text x={x(n - 1) + 11} y={y(terakhir.received) + 4} class="tip tip-terima">{ringkas(terakhir.received)}</text>
         </svg>
       </div>
     ) : (
@@ -149,7 +149,7 @@ const totalPiutang = umur.reduce((s, u) => s + u.nilai, 0);
       <div class="card-head">
         <div>
           <div class="card-title">Umur piutang</div>
-          <div class="sub">Total {money(totalPiutang)} belum tertagih</div>
+          <div class="muted" style="font-size:var(--fs-12);margin-top:3px">Total {money(totalPiutang)} belum tertagih</div>
         </div>
       </div>
       <div class="aging">
@@ -186,7 +186,7 @@ const totalPiutang = umur.reduce((s, u) => s + u.nilai, 0);
     <div class="card-head">
       <div>
         <div class="card-title">Perlu ditagih</div>
-        <div class="sub">Urut dari yang paling mendesak</div>
+        <div class="muted" style="font-size:var(--fs-12);margin-top:3px">Urut dari yang paling mendesak</div>
       </div>
       <a href="/automation" class="link">Kirim pengingat</a>
     </div>
@@ -209,58 +209,64 @@ const totalPiutang = umur.reduce((s, u) => s + u.nilai, 0);
 </AppLayout>
 
 <style>
-  /* Ringkasan angka: kartu netral, hierarki dari ukuran angka, bukan pita warna. */
-  .kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--space-4);margin-bottom:var(--space-5)}
-  .kpi article{height:100%;padding:var(--space-4);background:var(--color-surface);border:var(--border-width) solid var(--color-border);border-radius:var(--radius-card)}
-  .kartu-link{display:block;color:inherit;border-radius:var(--radius-card)}
-  .kartu-link:hover article{border-color:var(--color-border-strong)}
-  .kpi span,.kpi small{display:block;font-size:var(--text-xs);color:var(--color-text-secondary)}
-  .kpi b{display:block;margin:var(--space-2) 0 var(--space-1);font-size:var(--text-lg);font-weight:var(--weight-semibold);line-height:var(--leading-heading);font-variant-numeric:tabular-nums;color:var(--color-text)}
+  /* Kartu ringkasan berisi nominal → permukaan padat (bukan kaca). Satu aksen; status lewat teks/pil. */
+  .kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--s-4);margin-bottom:var(--s-5)}
+  .kpi article{padding:var(--s-4) var(--s-5);background:var(--surface);border:1px solid var(--line);border-radius:var(--r-kartu)}
+  .kartu-link{display:block;color:inherit;text-decoration:none;border-radius:var(--r-kartu)}
+  .kartu-link article{height:100%;transition:border-color var(--dur) var(--ease)}
+  .kartu-link:hover article{border-color:var(--line-kuat)}
+  .kpi span,.kpi small{display:block;color:var(--muted);font-size:var(--fs-12)}
+  .kpi b{display:block;margin:var(--s-3) 0 var(--s-1);font-weight:var(--fw-judul);font-size:var(--fs-20);line-height:var(--lh-judul);letter-spacing:-.01em;color:var(--ink);font-variant-numeric:tabular-nums}
+  .kpi .k-red b{color:var(--bad)}
+  .kpi .k-green b{color:var(--ok)}
 
-  .omset{display:flex;align-items:center;justify-content:space-between;gap:var(--space-4);flex-wrap:wrap;padding:var(--space-4);margin-bottom:var(--space-5)}
-  .omset-isi{display:flex;align-items:center;gap:var(--space-6);flex-wrap:wrap}
-  .omset-angka span{display:block;font-size:var(--text-xs);color:var(--color-text-secondary)}
-  .omset-angka b{display:block;margin-top:var(--space-1);font-size:var(--text-lg);font-weight:var(--weight-semibold);line-height:var(--leading-heading);font-variant-numeric:tabular-nums;color:var(--color-text)}
-  .omset-status{display:flex;gap:var(--space-2)}
-  .omset-status a{display:inline-flex;align-items:center;gap:var(--space-1);min-height:var(--control-h-sm);padding:0 var(--space-3);border:var(--border-width) solid var(--color-border);border-radius:var(--radius-control);font-size:var(--text-sm);white-space:nowrap}
-  .omset-status a:hover{border-color:var(--color-border-strong)}
-  .omset-status b{font-variant-numeric:tabular-nums}
-  .chip-lunas b{color:var(--color-success)}
-  .chip-belum b{color:var(--color-warning)}
+  .omset{display:flex;align-items:center;justify-content:space-between;gap:var(--s-5);flex-wrap:wrap;padding:var(--s-4) var(--s-5);margin-bottom:var(--s-5)}
+  .omset-isi{display:flex;align-items:center;gap:var(--s-6);flex-wrap:wrap}
+  .omset-angka span{display:block;color:var(--muted);font-size:var(--fs-12)}
+  .omset-angka b{display:block;margin-top:var(--s-1);font-weight:var(--fw-judul);font-size:var(--fs-20);line-height:var(--lh-judul);letter-spacing:-.01em;font-variant-numeric:tabular-nums;color:var(--ink)}
+  .omset-angka.hijau b{color:var(--ok)}
+  .omset-status{display:flex;gap:var(--s-2)}
+  .omset-status a{display:inline-flex;align-items:center;gap:var(--s-2);min-height:32px;padding:0 var(--s-3);border-radius:var(--r-pil);font-size:var(--fs-12);font-weight:var(--fw-label);white-space:nowrap}
+  .omset-status b{font-size:var(--fs-14);font-weight:var(--fw-judul);font-variant-numeric:tabular-nums}
+  .chip-lunas{background:var(--ok-soft);color:var(--ok)}
+  .chip-belum{background:var(--warn-soft);color:var(--warn)}
+  .omset-status a:hover{box-shadow:inset 0 0 0 1px currentColor}
 
-  .legend{display:flex;gap:var(--space-4);padding:0 var(--space-4) var(--space-1);font-size:var(--text-xs);color:var(--color-text-secondary)}
-  .legend span{display:inline-flex;align-items:center;gap:var(--space-2)}
-  .legend i{width:8px;height:8px;border-radius:var(--radius-full);display:inline-block}
-  .sw-1{background:var(--chart-1)}.sw-2{background:var(--chart-2)}
-  .chart-wrap{overflow-x:auto;padding:var(--space-1) var(--space-2) var(--space-2)}
+  /* Grafik: warna seri dari token (aksen + status lunas). */
+  .chart-card{--seri-tagih:var(--accent-teks);--seri-terima:var(--ok);padding-bottom:var(--s-2)}
+  .legend{display:flex;gap:var(--s-5);padding:0 var(--s-5) var(--s-1);font-size:var(--fs-12);font-weight:var(--fw-label);color:var(--muted)}
+  .legend span{display:inline-flex;align-items:center;gap:var(--s-2)}
+  .legend i{width:8px;height:8px;border-radius:50%;display:inline-block}
+  .legend i.seri-tagih{background:var(--seri-tagih)}.legend i.seri-terima{background:var(--seri-terima)}
+  .chart-wrap{overflow-x:auto;padding:var(--s-1) var(--s-3) var(--s-3)}
   .chart{width:100%;min-width:480px;height:auto;display:block}
-  .ax{font-family:var(--font-sans);font-size:var(--text-xs);fill:var(--chart-axis)}
-  .tip{font-family:var(--font-sans);font-size:var(--text-xs);font-weight:var(--weight-medium);font-variant-numeric:tabular-nums}
-  .garis-grid{stroke:var(--chart-grid)}
-  .seri-1{stroke:var(--chart-1)}.seri-2{stroke:var(--chart-2)}
-  .titik-1{fill:var(--chart-1);stroke:var(--color-surface)}.titik-2{fill:var(--chart-2);stroke:var(--color-surface)}
-  .tip-1{fill:var(--chart-1)}.tip-2{fill:var(--chart-2)}
+  .chart .kisi{stroke:var(--line)}
+  .chart path.seri-tagih{stroke:var(--seri-tagih)}.chart path.seri-terima{stroke:var(--seri-terima)}
+  .chart .titik-tagih{fill:var(--seri-tagih);stroke:var(--surface)}.chart .titik-terima{fill:var(--seri-terima);stroke:var(--surface)}
+  .ax{font-weight:var(--fw-teks);font-size:var(--fs-12);font-family:var(--font-sans);fill:var(--muted);font-variant-numeric:tabular-nums}
+  .tip{font-weight:var(--fw-judul);font-size:var(--fs-12);font-family:var(--font-sans);font-variant-numeric:tabular-nums}
+  .tip-tagih{fill:var(--seri-tagih)}.tip-terima{fill:var(--seri-terima)}
 
-  .grid{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-4);margin-top:var(--space-5)}
-  .aging{padding:0 var(--space-4) var(--space-4);display:grid;gap:var(--space-3)}
-  .aging-row{display:grid;grid-template-columns:132px minmax(0,1fr) 112px;align-items:center;gap:var(--space-3)}
-  .aging-label{font-size:var(--text-xs);color:var(--color-text-secondary)}
-  .aging-bar{display:block;height:8px;border-radius:var(--radius-full);background:var(--color-surface-subtle);overflow:hidden}
-  .aging-bar i{display:block;height:100%}
-  .aging-val{font-size:var(--text-sm);text-align:right;font-variant-numeric:tabular-nums}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:var(--s-5);margin-top:var(--s-5)}
+  /* Umur piutang: satu tangga aksen, makin tua makin pekat. */
+  .aging{--umur-1:color-mix(in srgb,var(--accent) 22%,var(--surface));--umur-2:color-mix(in srgb,var(--accent) 45%,var(--surface));--umur-3:color-mix(in srgb,var(--accent) 72%,var(--surface));--umur-4:var(--accent);padding:var(--s-1) var(--s-5) var(--s-5);display:grid;gap:var(--s-3)}
+  .aging-row{display:grid;grid-template-columns:132px minmax(0,1fr) 108px;align-items:center;gap:var(--s-3)}
+  .aging-label{font-size:var(--fs-12);color:var(--muted);font-weight:var(--fw-label)}
+  .aging-bar{height:8px;border-radius:var(--r-pil);background:var(--surface-3);overflow:hidden;display:block}
+  .aging-bar i{display:block;height:100%;border-radius:var(--r-pil)}
+  .aging-val{font-size:var(--fs-12);text-align:right;font-variant-numeric:tabular-nums;color:var(--ink)}
 
-  .feed{padding:0 var(--space-4) var(--space-2)}
-  .feed-row{display:flex;align-items:center;gap:var(--space-3);min-height:var(--row-h);padding:var(--space-2) 0;border-top:var(--border-width) solid var(--color-border)}
+  .feed{padding:0 var(--s-5) var(--s-3)}
+  .feed-row{display:flex;align-items:center;gap:var(--s-3);min-height:var(--h-baris);padding:var(--s-2) 0;border-top:1px solid var(--line)}
   .feed-row:first-child{border-top:0}
-  .feed-row .round{width:24px;height:24px;display:grid;place-items:center;border-radius:var(--radius-full);background:var(--color-success-bg);color:var(--color-success);flex:none}
+  .feed-row .round{width:28px;height:28px;display:grid;place-items:center;border-radius:50%;background:var(--ok-soft);color:var(--ok);font-weight:var(--fw-judul);font-size:var(--fs-12);flex:none}
   .feed-row b,.feed-row small{display:block}
-  .feed-row b{font-size:var(--text-sm)}
-  .feed-row small{font-size:var(--text-xs);color:var(--color-text-secondary);font-variant-numeric:tabular-nums}
-  .feed-row strong{margin-left:auto;font-size:var(--text-sm);font-variant-numeric:tabular-nums}
-  .feed-row :global(.ikon){width:12px;height:12px}
+  .feed-row b{font-size:var(--fs-14);font-weight:var(--fw-label);color:var(--ink)}
+  .feed-row small{margin-top:2px;color:var(--muted);font-size:var(--fs-12)}
+  .feed-row strong{margin-left:auto;font-size:var(--fs-14);font-weight:var(--fw-label);font-variant-numeric:tabular-nums;color:var(--ink);white-space:nowrap}
 
-  .late{font-size:var(--text-xs);color:var(--color-danger)}
+  .late{margin-top:2px;font-size:var(--fs-12);font-weight:var(--fw-label);color:var(--bad)}
 
   @media(max-width:1100px){.kpi{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}}
-  @media(max-width:640px){.omset{display:grid}.omset-isi{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-4)}.omset-status{grid-column:1/-1}.omset-status a{flex:1;justify-content:center}.kpi{gap:var(--space-2)}.kpi article{padding:var(--space-3)}.aging-row{grid-template-columns:104px minmax(0,1fr) 96px;gap:var(--space-2)}}
+  @media(max-width:640px){.omset{display:grid;padding:var(--s-4)}.omset-isi{display:grid;grid-template-columns:1fr 1fr;gap:var(--s-4)}.omset-angka b{font-size:var(--fs-16)}.omset-status{grid-column:1/-1}.omset-status a{flex:1;justify-content:center}.kpi{gap:var(--s-3)}.kpi article{padding:var(--s-4)}.kpi b{font-size:var(--fs-16);margin:var(--s-2) 0 var(--s-1)}.aging-row{grid-template-columns:104px minmax(0,1fr) 92px;gap:var(--s-2)}}
 </style>

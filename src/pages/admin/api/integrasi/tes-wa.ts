@@ -12,5 +12,5 @@ export const POST: APIRoute = async ({ request }) => {
   const body = await request.json().catch(() => ({}));
   const org = getOrganization(String(body.orgId || ''));
   if (!org) return Response.json({ ok: false, pesan: 'Perusahaan tidak ditemukan' }, { status: 404 });
-  return Response.json(await kirimTesWa({ nomor: String(body.nomor || ''), token: String(body.token || ''), orgId: org.id, bisnis: org.name }));
+  return Response.json(await kirimTesWa({ nomor: String(body.nomor || ''), token: String(body.token || ''), orgId: org.id, bisnis: org.name, perangkat: body.perangkat === 1 || body.perangkat === 2 ? body.perangkat : null }));
 };

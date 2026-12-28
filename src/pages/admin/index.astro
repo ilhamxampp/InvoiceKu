@@ -1,7 +1,9 @@
 ---
 import AdminLayout from '../../layouts/AdminLayout.astro';
-import { ringkasanPlatform, daftarPerusahaanDasar, totalPlatform, auditPlatformTerbaru } from '../../lib/platform';
+import { ringkasanPlatform, daftarPerusahaanDasar, totalPlatform, auditPlatformTerbaru, bolehLihatRingkasanUang } from '../../lib/platform';
 import { money, dateId, dateTimeId } from '../../lib/format';
+import { ringkasanGabungan } from '../../lib/ringkasanBeranda';
+import KartuRingkasan from '../../components/KartuRingkasan.astro';
 
 // Middleware sudah menolak pengunjung tanpa sesi super admin.
 const admin = (Astro.locals as any).superAdmin;
@@ -12,6 +14,9 @@ const dasar = r ? r.baris : daftarPerusahaanDasar();
 // Kartu TOTAL platform tampil untuk semua super admin; rincian per perusahaan hanya utama.
 const t = totalPlatform();
 const jejak = auditPlatformTerbaru(8);
+// Tiga kartu ringkasan gabungan semua perusahaan: super admin utama, Owner, Super admin. Peran
+// terbatas tidak — datanya tidak dihitung dan tidak dikirim.
+const rg = bolehLihatRingkasanUang(admin) ? ringkasanGabungan() : null;
 const LABEL: Record<string, string> = {
   setup: 'Super admin utama dibuat', login: 'Masuk', logout: 'Keluar', 'login.gagal': 'Percobaan login gagal',
   'perusahaan.tambah': 'Perusahaan ditambahkan', 'perusahaan.aktifkan': 'Perusahaan diaktifkan', 'perusahaan.nonaktifkan': 'Perusahaan dinonaktifkan',
@@ -24,6 +29,8 @@ const LABEL: Record<string, string> = {
 <AdminLayout title="Beranda" admin={admin} current="beranda">
   <div class="heading"><div><h1>Halo, {admin.name.split(' ')[0]}</h1><p>{r ? 'Ringkasan seluruh perusahaan di platform InvoiceKU.' : 'Daftar perusahaan di platform InvoiceKU. Klik nama perusahaan untuk masuk ke aplikasinya.'}</p></div></div>
 
+  {rg && <KartuRingkasan data={rg} tautan={{ saldo: '/admin/rekening', omset: '/admin/perusahaan', bulan: '/admin/perusahaan' }} />}
+
   <section class="kpi kpi-lima" data-kpi-admin>
     <article><span>Total invoice</span><b data-agregat="jumlah-invoice">{t.jumlahInvoice.toLocaleString('id-ID')}</b><small>Nilai {money(t.nilaiInvoice)}</small></article>
     <article class="oranye"><span>Total piutang</span><b data-agregat="piutang">{money(t.piutang)}</b><small>{t.invoiceTerbuka} invoice masih terbuka</small></article>
@@ -32,7 +39,7 @@ const LABEL: Record<string, string> = {
     <article><span>Saldo rekening</span><b data-agregat="saldo">{money(t.saldo)}</b><small>{t.jumlahRekening} rekening · menurut mutasi Moota</small></article>
   </section>
 
-  <section class="card" style="margin-bottom:18px">
+  <section class="card" style="margin-bottom:18px" data-tabel-ringkas data-batas-hp="8">
     <div class="card-head"><div class="card-title">Perusahaan</div><a class="link" href="/admin/perusahaan">{r ? 'Lihat monitoring lengkap' : 'Lihat semua'}</a></div>
     <div class="table-wrap"><table class="table">
       {r ? (
@@ -40,11 +47,11 @@ const LABEL: Record<string, string> = {
           <thead><tr><th>Perusahaan</th><th class="angka">Invoice</th><th class="angka">Piutang</th><th class="angka">Diterima bulan ini</th><th class="angka">Saldo rekening</th></tr></thead>
           <tbody>{r.baris.length ? r.baris.map((p) => (
             <tr>
-              <td><a class="link" style="font-size:13px" href={`/admin/perusahaan/${p.id}`}><span class={p.singkatan ? 'ada-singkatan' : ''} title={p.name}><span class="nama-panjang">{p.name}</span><span class="nama-pendek">{p.singkatan}</span></span></a> {p.nonaktif_at ? <span class="badge nonaktif">Nonaktif</span> : p.perlu_dilengkapi_at ? <span class="badge belum">Belum lengkap</span> : <span class="badge aktif">Aktif</span>}</td>
-              <td class="angka">{p.jumlah_invoice}</td>
-              <td class="angka">{money(p.piutang)}</td>
-              <td class="angka">{money(p.diterima_bulan)}</td>
-              <td class="angka">{p.rekening_bersaldo ? money(p.saldo) : <span class="muted">—</span>}</td>
+              <td><a class="link" style="font-size:var(--fs-14)" href={`/admin/perusahaan/${p.id}`}><span class={p.singkatan ? 'ada-singkatan' : ''} title={p.name}><span class="nama-panjang">{p.name}</span><span class="nama-pendek">{p.singkatan}</span></span></a> {p.nonaktif_at ? <span class="badge nonaktif">Nonaktif</span> : p.perlu_dilengkapi_at ? <span class="badge belum">Belum lengkap</span> : <span class="badge aktif">Aktif</span>}</td>
+              <td class="angka" data-label="Invoice">{p.jumlah_invoice}</td>
+              <td class="angka" data-label="Piutang">{money(p.piutang)}</td>
+              <td class="angka" data-label="Diterima">{money(p.diterima_bulan)}</td>
+              <td class="angka" data-label="Saldo">{p.rekening_bersaldo ? money(p.saldo) : <span class="muted">—</span>}</td>
             </tr>
           )) : <tr><td colspan="5" class="empty">Belum ada perusahaan.</td></tr>}</tbody>
         </>
@@ -55,28 +62,66 @@ const LABEL: Record<string, string> = {
             <tr data-org={p.id}>
               <td>{p.nonaktif_at
                 ? <b style="color:var(--ink)"><span class={p.singkatan ? 'ada-singkatan' : ''} title={p.name}><span class="nama-panjang">{p.name}</span><span class="nama-pendek">{p.singkatan}</span></span></b>
-                : <form class="form-masuk" method="post" action={`/admin/api/masuk/${p.id}`}><button class="link tombol-link" style="font-size:13px" data-masuk-perusahaan={p.id} title="Masuk ke aplikasi perusahaan ini"><span class={p.singkatan ? 'ada-singkatan' : ''} title={p.name}><span class="nama-panjang">{p.name}</span><span class="nama-pendek">{p.singkatan}</span></span></button></form>}</td>
+                : <form class="form-masuk" method="post" action={`/admin/api/masuk/${p.id}`}><button class="link tombol-link" style="font-size:var(--fs-14)" data-masuk-perusahaan={p.id} title="Masuk ke aplikasi perusahaan ini"><span class={p.singkatan ? 'ada-singkatan' : ''} title={p.name}><span class="nama-panjang">{p.name}</span><span class="nama-pendek">{p.singkatan}</span></span></button></form>}</td>
               <td>{p.nonaktif_at ? <span class="badge nonaktif">Nonaktif</span> : p.perlu_dilengkapi_at ? <span class="badge belum">Belum lengkap</span> : <span class="badge aktif">Aktif</span>}</td>
-              <td>{p.jumlah_pengguna}</td>
-              <td class="muted">{dateId(p.created_at)}</td>
+              <td data-label="Pengguna">{p.jumlah_pengguna}</td>
+              <td class="muted" data-label="Dibuat">{dateId(p.created_at)}</td>
             </tr>
           )) : <tr><td colspan="4" class="empty">Belum ada perusahaan.</td></tr>}</tbody>
         </>
       )}
     </table></div>
+    <button type="button" class="tampil-semua" data-tampil-semua hidden></button>
   </section>
 
-  <section class="card">
+  <section class="card" data-tabel-ringkas data-batas-hp="4">
     <div class="card-head"><div class="card-title">Aktivitas portal terbaru</div></div>
     <div class="table-wrap"><table class="table" style="min-width:520px">
       <tbody>{jejak.length ? jejak.map((j) => (
         <tr><td class="muted" style="white-space:nowrap;width:180px">{dateTimeId(j.created_at)}</td><td>{LABEL[j.action] || j.action}{j.payload && JSON.parse(j.payload).nama ? ` · ${JSON.parse(j.payload).nama}` : ''}{j.payload && JSON.parse(j.payload).email ? ` · ${JSON.parse(j.payload).email}` : ''}</td><td class="muted">{j.admin_name || '—'}</td></tr>
       )) : <tr><td class="empty">Belum ada aktivitas.</td></tr>}</tbody>
     </table></div>
+    <button type="button" class="tampil-semua" data-tampil-semua hidden></button>
   </section>
 </AdminLayout>
 <style>
   .kpi-lima{grid-template-columns:repeat(5,minmax(0,1fr))}
   @media(max-width:1200px){.kpi-lima{grid-template-columns:repeat(3,minmax(0,1fr))}}
-  @media(max-width:760px){.kpi-lima{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media(max-width:760px){
+    .kpi-lima{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px}
+    .kpi-lima :global(article){padding:11px 13px;border-radius:13px}
+    .kpi-lima :global(b){margin:5px 0 3px;font-size:var(--fs-16);white-space:normal;overflow-wrap:anywhere}
+    .kpi-lima :global(article:last-child){grid-column:1 / -1}
+  }
+
+  /* Ponsel: tabel jadi baris ringkas (nama + status satu baris, angka satu baris kecil berlabel),
+     tanpa geser samping; hanya N baris pertama, sisanya lewat tombol "Tampilkan semua". */
+  .tampil-semua{display:block;width:100%;padding:12px;border:0;border-top:1px solid var(--line);background:none;color:var(--brand);font-weight:600;font-size:var(--fs-14);cursor:pointer}
+  @media(max-width:760px){
+    [data-tabel-ringkas] :global(.table){min-width:0!important}
+    [data-tabel-ringkas] :global(thead){display:none}
+    [data-tabel-ringkas] :global(tbody tr){display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;padding:9px 16px;border-top:1px solid var(--line)}
+    [data-tabel-ringkas] :global(tbody td){padding:0!important;border:0!important;width:auto!important;font-size:var(--fs-12);text-align:left!important;white-space:normal}
+    [data-tabel-ringkas] :global(td[data-label]){white-space:nowrap}
+    [data-tabel-ringkas] :global(tbody td:first-child){flex:1 0 100%;display:flex;align-items:center;gap:8px;min-width:0;font-size:var(--fs-14);white-space:normal}
+    [data-tabel-ringkas] :global(tbody td:first-child > :first-child){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    [data-tabel-ringkas] :global(td[data-label]::before){content:attr(data-label) ' ';color:var(--muted);font-weight:600}
+    [data-tabel-ringkas] :global(.badge){padding:2px 7px;font-size:var(--fs-12);flex:none}
+    [data-tabel-ringkas] :global(td.empty){flex:1 0 100%;text-align:center!important}
+    [data-tabel-ringkas]:not(.semua) :global(tbody tr.lebih){display:none}
+  }
+  @media(min-width:761px){.tampil-semua{display:none!important}}
 </style>
+<script>
+  // Ponsel: sembunyikan baris setelah batas (data-batas-hp); tombol untuk menampilkan semuanya.
+  document.querySelectorAll<HTMLElement>('[data-tabel-ringkas]').forEach((kartu) => {
+    const batas = Number(kartu.dataset.batasHp || 0);
+    const baris = [...kartu.querySelectorAll('tbody tr')];
+    const tombol = kartu.querySelector<HTMLButtonElement>('[data-tampil-semua]');
+    if (!batas || !tombol || baris.length <= batas) return;
+    baris.slice(batas).forEach((tr) => tr.classList.add('lebih'));
+    const label = () => { tombol.textContent = kartu.classList.contains('semua') ? 'Tampilkan lebih sedikit' : `Tampilkan semua (${baris.length})`; };
+    label(); tombol.hidden = false;
+    tombol.addEventListener('click', () => { kartu.classList.toggle('semua'); label(); });
+  });
+</script>

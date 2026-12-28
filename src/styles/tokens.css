@@ -1,121 +1,270 @@
 /*
- * InvoiceKU — lapisan token desain.
+ * InvoiceKU — lapisan token desain (liquid glass).
+ * Sumber kebenaran: design-system/invoiceku/MASTER.md. Komponen memakai variabel di sini,
+ * bukan nilai langsung. Nilai kontras diuji pada latar terburuk (lihat MASTER.md §Kontras).
  *
- * Satu-satunya tempat nilai mentah (warna, ukuran huruf, jarak, radius, bayangan) ditulis.
- * Komponen dan halaman hanya memakai var(--…) dari file ini.
- *
- * Skala yang diizinkan:
- *   ukuran huruf  12 · 14 · 16 · 20 · 28
- *   bobot         400 teks · 500 label/penekanan · 600 judul
- *   jarak         4 · 8 · 12 · 16 · 24 · 32 · 48
- *   radius        6 kontrol · 8 kartu/modal · penuh untuk avatar & pil status
- *
- * Mode gelap mengikuti kelas html.gelap yang sudah dipakai aplikasi.
+ * Aturan inti: kaca HANYA untuk kerangka & lapisan melayang (sidebar, topbar, nav, modal,
+ * dropdown, kartu ringkasan, latar login). Permukaan data (tabel, input, nominal, cetak)
+ * selalu padat: var(--surface).
  */
 
 :root {
-  /* Tipografi */
-  --font-sans: 'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* ---------- Tipografi ---------- */
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --fs-12: 12px;
+  --fs-14: 14px;
+  --fs-16: 16px;
+  --fs-20: 20px;
+  --fs-28: 28px;
+  --fw-teks: 400;
+  --fw-label: 500;
+  --fw-judul: 600;
+  --lh-isi: 1.5;
+  --lh-judul: 1.25;
+  --ls-kapital: .06em;
 
-  --text-xs: 12px;   /* label, keterangan, header tabel */
-  --text-sm: 14px;   /* teks isi */
-  --text-md: 16px;   /* judul bagian */
-  --text-lg: 20px;   /* angka ringkasan */
-  --text-xl: 28px;   /* judul halaman */
+  /* ---------- Jarak (kelipatan tetap) ---------- */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
 
-  --weight-regular: 400;
-  --weight-medium: 500;
-  --weight-semibold: 600;
+  /* ---------- Radius ---------- */
+  --r-panel: 16px;   /* panel besar & modal */
+  --r-kartu: 12px;   /* kartu */
+  --r-kontrol: 8px;  /* tombol & input */
+  --r-pil: 999px;
 
-  --leading-body: 1.5;
-  --leading-heading: 1.25;
-  --tracking-caps: 0.04em;
-  --tracking-heading: -0.01em;
+  /* ---------- Ukuran kontrol ---------- */
+  --h-input: 40px;
+  --h-baris: 44px;
+  --h-tombol: 40px;
 
-  /* Jarak */
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 24px;
-  --space-6: 32px;
-  --space-7: 48px;
+  
+/* ---------- Gerak ---------- */
+  --dur-cepat: 150ms;
+  --dur: 200ms;
+  --ease: cubic-bezier(.2, .7, .2, 1);
 
-  /* Ukuran kontrol */
-  --control-h: 40px;      /* input, tombol */
-  --control-h-sm: 32px;   /* chip penyaring, tombol ikon di bilah atas */
-  --row-h: 44px;          /* baris tabel */
+  /* ---------- Netral (abu dingin) — mode terang ---------- */
+  --bg: #f5f6f9;
+  --surface: #ffffff;      /* permukaan data padat */
+  --surface-2: #f8f9fb;    /* kepala tabel, kaki */
+  --surface-3: #f0f2f6;    /* isian sekunder, tab */
+  --line: #e3e6ee;
+  --line-kuat: #cfd4df;
+  --ink: #0f1422;
+  --ink-2: #3d4657;
+  --muted: #5b6475;
 
-  /* Bentuk */
-  --radius-control: 6px;
-  --radius-card: 8px;
-  --radius-full: 999px;
-  --border-width: 1px;
-  --focus-width: 2px;
+  /* ---------- Aksen tunggal: indigo InvoiceKU ---------- */
+  --accent: #4a3fe0;
+  --accent-hover: #3d33c9;
+  --accent-teks: #4a3fe0;        /* tautan & menu aktif */
+  --accent-soft: #edecfc;        /* latar pil/menu aktif */
+  --on-accent: #ffffff;
+  --ring: #4a3fe0;
+  --ring-halo: rgba(74, 63, 224, .14);
 
-  /* Netral — satu tangga abu dari latar sampai teks utama */
-  --color-bg: #f7f8fa;
-  --color-surface: #ffffff;
-  --color-surface-subtle: #f2f4f7;
-  --color-border: #e4e7ec;
-  --color-border-strong: #d0d5dd;
-  --color-text-tertiary: #8a93a3;
-  --color-text-secondary: #5b6475;
-  --color-text: #141a26;
+  /* ---------- Status (teredam) ---------- */
+  --ok: #0a6f4b;       --ok-soft: #e7f3ef;
+  --warn: #8a5507;     --warn-soft: #f6eee2;
+  --bad: #a8293e;      --bad-soft: #faebee;
+  --info: var(--accent-teks); --info-soft: var(--accent-soft);
 
-  /* Aksen tunggal — indigo merek (#5548e8) yang sudah dipakai di logo, tombol, dan tautan */
-  --color-accent: #5548e8;
-  --color-accent-hover: #4438d0;
-  --color-accent-subtle: #f0efff;
-  --color-on-accent: #ffffff;
+  /* ---------- Latar yang dibiaskan ---------- */
+  --glow-1: rgba(74, 63, 224, .10);   /* aksen */
+  --glow-2: rgba(42, 155, 184, .08);  /* pendamping (cahaya saja, bukan warna UI) */
+  --glow-3: rgba(74, 63, 224, .05);
 
-  /* Status — teredam, ditampilkan sebagai teks berwarna di atas latar sangat tipis */
-  --color-success: #2f7a5b;
-  --color-success-bg: #edf6f1;
-  --color-warning: #94661c;
-  --color-warning-bg: #f8f1e4;
-  --color-danger: #b0414c;
-  --color-danger-bg: #f9eced;
-  --color-neutral: var(--color-text-secondary);
-  --color-neutral-bg: var(--color-surface-subtle);
+  /* ---------- Resep kaca ---------- */
+  --glass-blur: blur(20px) saturate(1.4);
+  /* Kaca "terbuka": di belakangnya hanya latar (sidebar). */
+  --glass-bg: rgba(255, 255, 255, .62);
+  /* Kaca "kerangka": konten bergulir lewat di belakangnya (topbar, nav bawah, lembar menu);
+     dipadatkan dengan rona dasar supaya lolos 4.5:1 terhadap latar terburuk. */
+  --glass-tint: rgba(245, 246, 249, .80);
+  --glass-sheen: rgba(255, 255, 255, .62);
+  --glass-edge: rgba(15, 20, 34, .08);
+  --glass-edge-top: rgba(255, 255, 255, .90);
+  --glass-shadow: 0 8px 32px rgba(15, 20, 34, .06);
+  --glass-fallback: #fbfbfd;     /* bila backdrop-filter tidak didukung */
+  --scrim: rgba(5, 7, 12, .45);
 
-  /* Grafik — seri memakai aksen & sukses; tangga umur piutang = satu rona aksen */
-  --chart-1: var(--color-accent);
-  --chart-2: var(--color-success);
-  --chart-grid: var(--color-border);
-  --chart-axis: var(--color-text-tertiary);
-  --chart-seq-1: color-mix(in srgb, var(--color-accent) 25%, var(--color-surface));
-  --chart-seq-2: color-mix(in srgb, var(--color-accent) 50%, var(--color-surface));
-  --chart-seq-3: color-mix(in srgb, var(--color-accent) 75%, var(--color-surface));
-  --chart-seq-4: var(--color-accent);
+  /* ---------- Bayangan ---------- */
+  --shadow-diam: none;           /* elemen diam tanpa bayangan */
+  --shadow-melayang: 0 16px 48px rgba(15, 20, 34, .14);
 
-  /* Bayangan — HANYA untuk elemen melayang (modal, dropdown, tooltip, popover, lembar menu) */
-  --shadow-float: 0 8px 32px rgb(16 24 40 / 0.10), 0 0 0 1px rgb(16 24 40 / 0.04);
-  --backdrop: rgb(16 24 40 / 0.40);
+  /* ---------- Alias lama (dipakai halaman yang belum disisir) ---------- */
+  --canvas: var(--bg);
+  --brand: var(--accent-teks);
+  --brand-dark: var(--accent-hover);
+  --brand-soft: var(--accent-soft);
+  --green: var(--ok);   --green-soft: var(--ok-soft);
+  --orange: var(--warn); --orange-soft: var(--warn-soft);
+  --red: var(--bad);    --red-soft: var(--bad-soft);
+  --shadow: 0 0 0 1px var(--line);
+  --top: var(--glass-fallback);
 }
 
 html.gelap {
-  --color-bg: #0f121a;
-  --color-surface: #161a24;
-  --color-surface-subtle: #1d2230;
-  --color-border: #272d3b;
-  --color-border-strong: #363e50;
-  --color-text-tertiary: #7b8496;
-  --color-text-secondary: #a3abbb;
-  --color-text: #e7eaf0;
+  color-scheme: dark;
+  --bg: #0b0e17;
+  --surface: #121725;
+  --surface-2: #161c2c;
+  --surface-3: #1b2234;
+  --line: #252d40;
+  --line-kuat: #343d54;
+  --ink: #e9ecf4;
+  --ink-2: #b7bfd0;
+  --muted: #9aa3b7;
 
-  --color-accent: #8b83ff;
-  --color-accent-hover: #a29cff;
-  --color-accent-subtle: #23224a;
-  --color-on-accent: #12103a;
+  --accent: #6a60f5;
+  --accent-hover: #7a71ff;
+  --accent-teks: #a39eff;
+  --accent-soft: #22244a;
+  --ring: #8b84ff;
+  --ring-halo: rgba(139, 132, 255, .18);
 
-  --color-success: #79c4a2;
-  --color-success-bg: #15281f;
-  --color-warning: #d6b06a;
-  --color-warning-bg: #2a2215;
-  --color-danger: #e5878f;
-  --color-danger-bg: #2e181c;
+  --ok: #6fd3a9;   --ok-soft: #182f34;
+  --warn: #e8bb72; --warn-soft: #2f2b2a;
+  --bad: #f4919f;  --bad-soft: #312331;
 
-  --shadow-float: 0 8px 32px rgb(0 0 0 / 0.45), 0 0 0 1px rgb(255 255 255 / 0.04);
-  --backdrop: rgb(0 0 0 / 0.55);
+  --glow-1: rgba(91, 80, 240, .22);
+  --glow-2: rgba(42, 155, 184, .14);
+  --glow-3: rgba(124, 92, 255, .10);
+
+  --glass-bg: rgba(255, 255, 255, .07);
+  --glass-tint: rgba(11, 14, 23, .88);
+  --glass-sheen: rgba(255, 255, 255, .06);
+  --glass-edge: rgba(255, 255, 255, .12);
+  --glass-edge-top: rgba(255, 255, 255, .18);
+  --glass-shadow: 0 8px 32px rgba(0, 0, 0, .28);
+  --glass-fallback: #161a26;
+  --scrim: rgba(5, 7, 12, .60);
+
+  --shadow-melayang: 0 16px 48px rgba(0, 0, 0, .45);
+}
+
+/* ---------- Permukaan /admin: aksen tunggal teal (penanda Super Admin, sengaja beda) ---------- */
+html.permukaan-admin {
+  --accent: #0f766e;
+  --accent-hover: #0d655e;
+  --accent-teks: #0f766e;
+  --accent-soft: #e3f2f0;
+  --ring: #0f766e;
+  --ring-halo: rgba(15, 118, 110, .14);
+  --glow-1: rgba(15, 118, 110, .10);
+  --glow-3: rgba(15, 118, 110, .05);
+}
+html.permukaan-admin.gelap {
+  --accent: #0d7a71;
+  --accent-hover: #0f8a80;
+  --accent-teks: #5ee0d0;
+  --accent-soft: #12302f;
+  --ring: #5ee0d0;
+  --ring-halo: rgba(94, 224, 208, .16);
+  --glow-1: rgba(13, 122, 113, .22);
+  --glow-3: rgba(13, 122, 113, .10);
+}
+
+/* ---------- Dasar ---------- */
+html { background: var(--bg); }
+body {
+  font-family: var(--font-sans);
+  font-size: var(--fs-14);
+  font-weight: var(--fw-teks);
+  line-height: var(--lh-isi);
+  color: var(--ink);
+  background: transparent;
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3, h4 { line-height: var(--lh-judul); font-weight: var(--fw-judul); }
+b, strong { font-weight: var(--fw-judul); }
+
+/* Angka selalu sejajar: nominal, tanggal, nomor invoice, rekening. */
+.num, .table td, .table th, .badge, .sum, .money, time { font-variant-numeric: tabular-nums; }
+
+/* Ikon di dalam teks (sejajar baris). */
+.ikon-sebaris { display: inline-block !important; vertical-align: -2px; }
+
+/* ---------- Latar berlapis (cahaya radial lembut, statis) ---------- */
+.latar-bias {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(42vmax 34vmax at 12% 8%, var(--glow-1), transparent 70%),
+    radial-gradient(36vmax 30vmax at 92% 22%, var(--glow-2), transparent 70%),
+    radial-gradient(40vmax 32vmax at 68% 104%, var(--glow-3), transparent 70%),
+    var(--bg);
+}
+
+/* ---------- Resep kaca ---------- */
+/* Terbuka: hanya latar di belakangnya. */
+.kaca {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-edge);
+  box-shadow: inset 0 1px 0 var(--glass-edge-top), var(--glass-shadow);
+}
+/* Kerangka: konten lewat di belakangnya, dipadatkan. */
+.kaca-padat {
+  background: linear-gradient(var(--glass-sheen), var(--glass-sheen)), var(--glass-tint);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-edge);
+  box-shadow: inset 0 1px 0 var(--glass-edge-top), var(--glass-shadow);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .kaca, .kaca-padat { background: var(--glass-fallback); }
+}
+
+/* ---------- Gerak ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---------- Cetak: putih bersih, tanpa efek ---------- */
+@media print {
+  html, body { background: #fff !important; color: #000 !important; }
+  .latar-bias { display: none !important; }
+  *, *::before, *::after {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+  .kaca, .kaca-padat { background: #fff !important; border-color: #ddd !important; }
+}
+
+/* ---------- Kompatibilitas: nama token tampilan InvoiceKU sebelumnya ----------
+   Halaman khas salinan ini (mis. verifikasi pembayaran) masih memakai nama lama; semuanya
+   diarahkan ke token liquid glass di atas, jadi ikut tema terang/gelap. */
+:root {
+  --space-1: var(--s-1); --space-2: var(--s-2); --space-3: var(--s-3); --space-4: var(--s-4);
+  --space-5: var(--s-5); --space-6: var(--s-6); --space-7: var(--s-7);
+  --text-xs: var(--fs-12); --text-sm: var(--fs-14); --text-md: var(--fs-16); --text-lg: var(--fs-20);
+  --weight-regular: var(--fw-teks); --weight-medium: var(--fw-label); --weight-semibold: var(--fw-judul);
+  --leading-body: var(--lh-isi); --leading-heading: var(--lh-judul); --tracking-caps: var(--ls-kapital);
+  --border-width: 1px; --focus-width: 2px; --radius-control: var(--r-kontrol);
+  --control-h: var(--h-input); --control-h-sm: 32px; --row-h: var(--h-baris);
+  --color-bg: var(--bg); --color-surface: var(--surface); --color-surface-subtle: var(--surface-2);
+  --color-text: var(--ink); --color-text-secondary: var(--ink-2); --color-text-tertiary: var(--muted);
+  --color-border: var(--line); --color-border-strong: var(--line-kuat);
+  --color-accent: var(--accent-teks); --color-accent-hover: var(--accent-hover); --color-accent-subtle: var(--accent-soft); --color-on-accent: #fff;
+  --color-success: var(--ok); --color-success-bg: var(--ok-soft);
+  --color-warning: var(--warn); --color-warning-bg: var(--warn-soft);
+  --color-danger: var(--bad); --color-danger-bg: var(--bad-soft);
+  --backdrop: var(--scrim);
 }

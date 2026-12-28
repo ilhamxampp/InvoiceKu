@@ -1,0 +1,332 @@
+---
+/**
+ * Panel dokumentasi /api/v1, dirender LANGSUNG di /admin/api-key (v53). Sama untuk super admin
+ * dan Pengelola API: tidak ada tautan ke rute lain, tidak ada nilai kunci sungguhan (kunci selalu
+ * ditulis sebagai placeholder).
+ *
+ * Isinya disusun dari kode endpoint, bukan ditulis ulang: konstanta batas, daftar format, urutan
+ * kolom teks, nilai status/role, dan contoh keluaran diambil dari src/lib/apiV1.ts — contoh hasil
+ * bahkan dibuat dengan fungsi pemetaan & pemformat yang sama yang dipakai endpoint sungguhan.
+ */
+import {
+  AWALAN_KUNCI, BATAS_PER_MENIT, LIMIT_BAWAAN, LIMIT_MAKS, PANJANG_TEKS_MAKS, FORMAT_KELUARAN,
+  STATUS_ABSENSI, STATUS_LOGIN, ROLE_NOC, KOLOM_TEKS, barisAbsensi, barisLogin, jawab,
+} from '../lib/apiV1';
+import { PERAN } from '../lib/akses';
+import { JABATAN } from '../lib/karyawan';
+
+interface Props {
+  /** Alamat dasar lengkap, mis. https://invoiceku.test/api/v1 */
+  dasar: string;
+  /** Perusahaan yang boleh dipakai kunci akun ini (sudah disaring cakupan). */
+  perusahaan: { id: string; name: string }[];
+  /** Cakupan akun masih kosong: dokumentasi tetap tampil, tetapi kunci belum bisa dibuat. */
+  cakupanKosong: boolean;
+}
+const { dasar, perusahaan, cakupanKosong } = Astro.props;
+
+const KUNCI_CONTOH = `${AWALAN_KUNCI}${'x'.repeat(40)}`; // placeholder, bukan kunci
+const PANJANG_KUNCI = AWALAN_KUNCI.length + 40; // 30 byte acak → 40 karakter base64url
+const EKSPOR = `export INVOICEKU_KEY='TEMPEL_API_KEY_ANDA_DI_SINI'`;
+const H = `-H "Authorization: Bearer $INVOICEKU_KEY"`;
+const curl = (path: string, q = '') => `curl -s ${H} "${dasar}${path}${q ? `?${q}` : ''}"`;
+
+const jabatanFilter = [...new Set(JABATAN.map((j) => j.toLowerCase()))];
+const roleLogin = [...new Set([...PERAN, 'karyawan', ...jabatanFilter])];
+const namaPerusahaan = perusahaan.map((p) => p.name);
+
+/* ---------- endpoint ---------- */
+type Jenis = 'absensi' | 'login';
+const ENDPOINT: { path: string; jenis: Jenis; isi: string; catatan?: string }[] = [
+  { path: '/absensi', jenis: 'absensi', isi: 'Daftar catatan absensi karyawan perusahaan kunci (jam masuk & pulang, kantor, lokasi), diurutkan tanggal terbaru dulu.' },
+  { path: '/absensi/hari-ini', jenis: 'absensi', isi: 'Sama dengan /absensi, tetapi hanya absensi bertanggal hari ini menurut zona masing-masing absen (WIB/WITA/WIT).', catatan: 'Saringan tanggal hari ini selalu berlaku; dari/sampai tetap diterima tetapi hanya mempersempit.' },
+  { path: '/login-log', jenis: 'login', isi: 'Percobaan login berhasil maupun gagal di invoiceku.test, staff.invoiceku.test, dan dashboard admin yang tercatat atas perusahaan kunci, terbaru dulu.' },
+  { path: '/login-log/noc', jenis: 'login', isi: `Sama dengan /login-log, tetapi hanya akun yang peran invoiceku.test atau jabatannya ${ROLE_NOC.join(' / ')}.`, catatan: `Saringan ${ROLE_NOC.join('/')} selalu berlaku; parameter role hanya mempersempit lagi.` },
+];
+
+type Param = { nama: string; wajib: string; tipe: string; bawaan: string; batas: string; nilai: string; contoh: string };
+const TGL = 'dd/mm/yyyy — mis. 05/12/2026 (hari & bulan boleh 1 digit: 5/12/2026). Juga diterima yyyy-mm-dd (2026-12-05).';
+function parameter(jenis: Jenis): Param[] {
+  const abs = jenis === 'absensi';
+  return [
+    { nama: 'dari', wajib: 'opsional', tipe: 'tanggal', bawaan: 'tanpa batas bawah', batas: 'tanggal kalender yang ada; tidak boleh setelah sampai',
+      nilai: `${TGL} Inklusif. ${abs ? 'Dibandingkan dengan tanggal absen.' : 'Dibandingkan dengan tanggal login menurut zona kantor/perusahaan akun itu.'}`, contoh: 'dari=01/12/2026' },
+    { nama: 'sampai', wajib: 'opsional', tipe: 'tanggal', bawaan: 'tanpa batas atas', batas: 'tanggal kalender yang ada; tidak boleh sebelum dari',
+      nilai: `${TGL} Inklusif.`, contoh: 'sampai=20/12/2026' },
+    { nama: 'karyawan', wajib: 'opsional', tipe: 'teks', bawaan: '—', batas: `dipangkas ke ${PANJANG_TEKS_MAKS} karakter`,
+      nilai: abs ? 'id karyawan (persis) atau sebagian nama, tidak peka huruf besar/kecil.' : 'id pengguna (persis), sebagian nama, atau sebagian email; tidak peka huruf besar/kecil.',
+      contoh: abs ? 'karyawan=budi' : 'karyawan=budi@' },
+    { nama: 'perusahaan', wajib: 'opsional', tipe: 'teks', bawaan: '—', batas: `dipangkas ke ${PANJANG_TEKS_MAKS} karakter; tetap dibatasi perusahaan kunci`,
+      nilai: 'id atau sebagian nama perusahaan dari daftar "Perusahaan dalam cakupan" di bagian 2. Kunci hanya melihat perusahaannya sendiri; nama perusahaan lain menghasilkan 0 baris.',
+      contoh: 'perusahaan=meshnet' },
+    { nama: 'kantor', wajib: 'opsional', tipe: 'teks', bawaan: '—', batas: `dipangkas ke ${PANJANG_TEKS_MAKS} karakter`,
+      nilai: abs ? 'sebagian nama kantor tempat absen masuk (atau kantor penempatan bila kosong).' : 'sebagian nama kantor penempatan akun saat login.',
+      contoh: 'kantor=melak' },
+    { nama: 'role', wajib: 'opsional', tipe: 'teks (pilihan)', bawaan: '—', batas: 'harus sama persis (tidak peka huruf besar/kecil)',
+      nilai: abs ? `jabatan karyawan: ${jabatanFilter.join(', ')}.` : `peran invoiceku.test atau jabatan: ${roleLogin.join(', ')}.`,
+      contoh: abs ? 'role=teknisi' : 'role=noc' },
+    { nama: 'status', wajib: 'opsional', tipe: 'teks (pilihan)', bawaan: 'semua', batas: 'nilai lain → 400',
+      nilai: abs ? `${STATUS_ABSENSI[0]} (sudah masuk & pulang), ${STATUS_ABSENSI[1]} (sudah masuk, belum pulang).` : `${STATUS_LOGIN.join(', ')}.`,
+      contoh: abs ? 'status=masuk' : 'status=gagal' },
+    { nama: 'limit', wajib: 'opsional', tipe: 'bilangan bulat', bawaan: String(LIMIT_BAWAAN), batas: `1–${LIMIT_MAKS}; lebih dari ${LIMIT_MAKS} dipangkas jadi ${LIMIT_MAKS}; < 1 atau bukan bilangan bulat → 400`,
+      nilai: 'jumlah baris per permintaan.', contoh: 'limit=500' },
+    { nama: 'cursor', wajib: 'opsional', tipe: 'teks', bawaan: '— (halaman pertama)', batas: 'hanya nilai dari next_cursor / X-Next-Cursor; lainnya → 400',
+      nilai: 'penanda halaman berikutnya (lihat Paginasi).', contoh: 'cursor=eyJ0IjoiMjAyNi0xMi0xOSIsImlkIjoiYWJzXzEyMyJ9' },
+    { nama: 'format', wajib: 'opsional', tipe: 'teks (pilihan)', bawaan: 'json', batas: 'nilai lain → 400',
+      nilai: `${FORMAT_KELUARAN.join(', ')} (tidak peka huruf besar/kecil).`, contoh: 'format=text' },
+  ];
+}
+
+/* ---------- contoh keluaran: dibuat oleh pemetaan & pemformat endpoint sungguhan ---------- */
+const absMentah = [
+  { id: 'abs_contoh2', tanggal: '2026-12-20', masuk_at: '2026-12-19T23:58:00.000Z', pulang_at: null, zona: 'Asia/Makassar', masuk_lokasi: 'kantor', masuk_kantor: 'Kantor Melak',
+    masuk_lat: -0.2311, masuk_lng: 115.8312, masuk_akurasi_rendah: 0, sumber: null, karyawan_id: 'kry_contoh1', nama_lengkap: 'Budi Santoso', jabatan: 'Teknisi', perusahaan: 'PT Contoh Nusantara', kantor_penempatan: 'Kantor Melak' },
+  { id: 'abs_contoh1', tanggal: '2026-12-19', masuk_at: '2026-12-19T00:05:00.000Z', pulang_at: '2026-12-19T09:02:00.000Z', zona: 'Asia/Makassar', masuk_lokasi: 'lapangan', masuk_kantor: null,
+    masuk_lat: -0.2402, masuk_lng: 115.8199, masuk_akurasi_rendah: 1, sumber: null, karyawan_id: 'kry_contoh2', nama_lengkap: 'Sari Dewi', jabatan: 'NOC', perusahaan: 'PT Contoh Nusantara', kantor_penempatan: 'Kantor Melak' },
+];
+const loginMentah = [
+  { id: 'lgn_contoh2', waktu: '2026-12-20T00:14:00.000Z', user_id: 'usr_contoh1', nama: 'Budi Santoso', email: 'budi@contoh.id', role: 'teknisi', jabatan: 'Teknisi', perusahaan: 'PT Contoh Nusantara', kantor: 'Kantor Melak', zona: 'Asia/Makassar', hasil: 'berhasil', alasan: null, ip: '203.0.113.7', user_agent: 'Mozilla/5.0 (Linux; Android 14)', subdomain: 'staff.invoiceku.test' },
+  { id: 'lgn_contoh1', waktu: '2026-12-20T00:12:00.000Z', user_id: 'usr_contoh1', nama: 'Budi Santoso', email: 'budi@contoh.id', role: 'teknisi', jabatan: 'Teknisi', perusahaan: 'PT Contoh Nusantara', kantor: 'Kantor Melak', zona: 'Asia/Makassar', hasil: 'gagal', alasan: 'email atau kata sandi salah', ip: '203.0.113.7', user_agent: 'Mozilla/5.0 (Linux; Android 14)', subdomain: 'staff.invoiceku.test' },
+];
+const cursorContoh = Buffer.from(JSON.stringify({ t: '2026-12-19', id: 'abs_contoh1' }), 'utf8').toString('base64url');
+const contoh: Record<Jenis, Record<string, string>> = { absensi: {}, login: {} };
+for (const [jenis, data] of [['absensi', absMentah.map(barisAbsensi)], ['login', loginMentah.map(barisLogin)]] as const) {
+  for (const f of FORMAT_KELUARAN) contoh[jenis][f] = (await jawab(f, [...data], f === 'json' ? cursorContoh : null).text()).replace(/\r\n/g, '\n').trimEnd();
+  contoh[jenis].json = JSON.stringify(JSON.parse(contoh[jenis].json!), null, 2);
+}
+const kolomJson: Record<Jenis, string[]> = {
+  absensi: Object.keys(barisAbsensi(absMentah[0])),
+  login: Object.keys(barisLogin(loginMentah[0])),
+};
+const contohTeks = contoh.absensi.text!.split('\n')[0]!;
+
+/* ---------- arti kolom ---------- */
+const ARTI_TEKS: Record<string, [string, string]> = {
+  waktu: ['jam masuk + zona, mis. 07:58 WITA (- bila belum masuk)', 'jam login + zona'],
+  tanggal: ['tanggal absen dd/mm/yyyy', 'tanggal login dd/mm/yyyy (zona akun)'],
+  nama: ['nama lengkap karyawan', 'nama akun (atau email bila nama kosong)'],
+  role: ['jabatan; karyawan bila jabatan kosong', 'peran invoiceku.test, atau jabatan bila peran kosong'],
+  perusahaan: ['nama perusahaan', 'nama perusahaan akun'],
+  kantor: ['kantor tempat absen masuk, atau kantor penempatan', 'kantor penempatan akun'],
+  status: [`${STATUS_ABSENSI.join(' / ')} / belum`, STATUS_LOGIN.join(' / ')],
+  lokasi: ['nama kantor / Lapangan / Tanpa lokasi', 'asal login: invoiceku.test, staff.invoiceku.test, atau invoiceku.test/admin'],
+  ip: ['selalu -', 'alamat IP'],
+};
+const ARTI_JSON: Record<string, string> = {
+  id: 'id baris (absensi / log login)', karyawan_id: 'id karyawan', masuk: 'jam masuk + zona', pulang: 'jam pulang + zona (- bila belum pulang)',
+  zona: 'singkatan zona: WIB / WITA / WIT', lat: 'lintang titik absen masuk (null bila tidak ada)', lng: 'bujur titik absen masuk (null bila tidak ada)',
+  akurasi_rendah: '1 bila akurasi GPS saat masuk rendah, selain itu 0', user_id: 'id pengguna (null bila akun tidak dikenali)', email: 'email akun / yang diketik saat login',
+  jabatan: 'jabatan karyawan (null bila bukan karyawan)', alasan: 'alasan login gagal (null bila berhasil)', user_agent: 'peramban/aplikasi yang dipakai login',
+};
+const artiJson = (jenis: Jenis, k: string) => (KOLOM_TEKS as readonly string[]).includes(k) ? `${ARTI_TEKS[k]![jenis === 'absensi' ? 0 : 1]} (sama dengan kolom teks)` : ARTI_JSON[k] ?? '—';
+
+/* ---------- kode kesalahan (pesan persis dari kode) ---------- */
+const GALAT: [string, string, string][] = [
+  ['400', `Parameter salah. Pesan menyebut parameternya, mis. "Parameter dari harus tanggal dd/mm/yyyy", "Parameter dari tidak boleh setelah sampai", "Parameter limit harus bilangan bulat 1–${LIMIT_MAKS}", "Parameter cursor tidak valid", "Parameter status absensi: lengkap atau masuk", "Parameter status login: berhasil atau gagal", "Parameter format: json, ndjson, text, atau csv".`, 'Perbaiki parameter sesuai tabel di atas.'],
+  ['401', '"Sertakan header Authorization: Bearer <API key>" (header tidak ada / bukan Bearer), "API key tidak dikenal" (salah ketik / kunci tidak ada), "API key sudah dicabut". Disertai header WWW-Authenticate: Bearer.', 'Periksa header dan nilai kunci; kunci dicabut atau hilang → buat kunci baru di halaman ini.'],
+  ['403', '"API hanya bisa diakses lewat HTTPS" (JSON). Juga: metode POST/PUT/PATCH/DELETE tanpa header Origin dan tanpa body JSON (mis. curl -X POST atau -X DELETE) dijawab perlindungan CSRF dengan teks biasa "Cross-site POST form submissions are forbidden" — bukan JSON.', 'Pakai alamat https:// seperti alamat dasar di atas, dan hanya metode GET.'],
+  ['404', 'Path tidak dikenal (mis. salah ketik /api/v1/absen). Jawabannya halaman HTML, bukan JSON.', 'Periksa path: hanya empat endpoint di atas yang ada.'],
+  ['405', '"API ini hanya-baca: gunakan GET" — metode selain GET yang lolos pemeriksaan CSRF (mis. PUT dengan body JSON). Header Allow: GET.', 'Pakai GET (bawaan curl tanpa -X / -d).'],
+  ['429', `"Batas ${BATAS_PER_MENIT} permintaan per menit terlampaui, coba lagi sebentar". Header Retry-After: 60.`, 'Tunggu sampai menit berikutnya; ambil lebih banyak baris per permintaan (limit) daripada memanggil berulang.'],
+  ['500', '"Terjadi galat di server".', 'Coba lagi; bila berulang, laporkan ke super admin platform beserta waktu pemanggilannya.'],
+];
+
+const PAGINASI = [
+  `# Ambil SEMUA halaman log login (format teks) ke satu berkas`,
+  `URL="${dasar}/login-log?format=text&limit=${LIMIT_MAKS}"`,
+  `CUR=""`,
+  `: > login.tsv`,
+  `while :; do`,
+  `  curl -s ${H} -D header.txt "$URL\${CUR:+&cursor=$CUR}" >> login.tsv`,
+  `  CUR=$(tr -d '\\r' < header.txt | awk -F': ' 'tolower($1)=="x-next-cursor"{print $2}')`,
+  `  [ -z "$CUR" ] && break`,
+  `  sleep 1`,
+  `done`,
+].join('\n');
+const PAGINASI_SEDERHANA = [
+  `# 1) halaman pertama: lihat header X-Next-Cursor`,
+  `curl -s -D - -o halaman1.tsv ${H} "${dasar}/absensi?format=text&limit=${LIMIT_MAKS}&dari=01/12/2026" | grep -i '^x-next-cursor'`,
+  `# 2) halaman berikutnya: parameter SAMA + cursor`,
+  `curl -s ${H} "${dasar}/absensi?format=text&limit=${LIMIT_MAKS}&dari=01/12/2026&cursor=NILAI_X_NEXT_CURSOR"`,
+].join('\n');
+
+const CONTOH_CURL: Record<string, Record<string, string>> = {
+  '/absensi': {
+    json: curl('/absensi', 'dari=01/12/2026&sampai=20/12/2026'),
+    ndjson: curl('/absensi', 'format=ndjson&role=teknisi&limit=500'),
+    text: curl('/absensi', 'format=text&status=masuk'),
+    csv: `${curl('/absensi', 'format=csv&dari=01/12/2026&sampai=20/12/2026&limit=1000')} -o absensi.csv`,
+  },
+  '/absensi/hari-ini': {
+    json: curl('/absensi/hari-ini'),
+    ndjson: curl('/absensi/hari-ini', 'format=ndjson'),
+    text: curl('/absensi/hari-ini', 'format=text&kantor=melak'),
+    csv: `${curl('/absensi/hari-ini', 'format=csv')} -o absensi-hari-ini.csv`,
+  },
+  '/login-log': {
+    json: curl('/login-log', 'dari=20/12/2026&sampai=20/12/2026'),
+    ndjson: curl('/login-log', 'format=ndjson&status=gagal'),
+    text: curl('/login-log', 'format=text&limit=1000'),
+    csv: `${curl('/login-log', 'format=csv&dari=01/12/2026')} -o login.csv`,
+  },
+  '/login-log/noc': {
+    json: curl('/login-log/noc', 'limit=50'),
+    ndjson: curl('/login-log/noc', 'format=ndjson&role=teknisi'),
+    text: curl('/login-log/noc', 'format=text&dari=20/12/2026'),
+    csv: `${curl('/login-log/noc', 'format=csv&status=gagal')} -o login-noc.csv`,
+  },
+};
+const GREP = [
+  `# Login GAGAL saja, tampilkan kolom tanggal, waktu, nama, ip (kolom teks: 2, 1, 3, 9)`,
+  `${curl('/login-log', 'format=text&limit=1000')} | grep -P '\\tgagal\\t' | awk -F'\\t' '{print $2, $1, $3, $9}'`,
+  ``,
+  `# Siapa yang absen di kantor Melak hari ini`,
+  `${curl('/absensi/hari-ini', 'format=text')} | grep -i melak | cut -f1,3`,
+  ``,
+  `# Jumlah percobaan login gagal per IP`,
+  `${curl('/login-log', 'format=text&status=gagal&limit=1000')} | cut -f9 | sort | uniq -c | sort -rn`,
+].join('\n');
+const KETERANGAN_FORMAT: Record<string, string> = {
+  json: 'Satu objek: { "jumlah", "next_cursor", "data": [ … ] }. Content-Type application/json. Diminta dengan format=json atau tanpa parameter format.',
+  ndjson: 'Satu objek JSON per baris (tanpa pembungkus jumlah/next_cursor — cursor hanya di header X-Next-Cursor). Content-Type application/x-ndjson. Diminta dengan format=ndjson.',
+  text: `Satu baris per data, ${KOLOM_TEKS.length} kolom dipisah TAB, tanpa baris judul, baris diakhiri LF. Content-Type text/plain. Diminta dengan format=text.`,
+  csv: `Baris pertama judul kolom; kolom = ${KOLOM_TEKS.length} kolom teks lalu kolom tambahan JSON; pemisah koma, baris diakhiri CRLF, sel berisi koma/kutip/baris baru diapit tanda kutip. Content-Type text/csv. Diminta dengan format=csv.`,
+};
+---
+<section class="kartu dok-api" data-dok-api>
+  <h2>Dokumentasi API</h2>
+  <p class="muted kecil">API hanya-baca untuk skrip NOC: absensi dan log login. Semua yang perlu diketahui ada di panel ini.</p>
+
+  {cakupanKosong && <p class="dok-peringatan" data-dok-cakupan-kosong><b>Cakupan perusahaan akun Anda belum ditetapkan.</b> Dokumentasi tetap bisa dibaca, tetapi API key belum bisa dibuat sampai Super admin platform menetapkan cakupannya.</p>}
+
+  <h3>1. Alamat dasar</h3>
+  <div class="dok-salin"><code data-dok-dasar>{dasar}</code><button type="button" class="tombol kedua kecil" data-salin>Salin</button></div>
+  <p class="muted kecil">Hanya HTTPS. Hanya metode GET. Kunci hanya berlaku untuk alamat di bawah alamat dasar ini.</p>
+
+  <h3>2. Autentikasi</h3>
+  <ul class="dok-daftar">
+    <li>Nama header persis: <code>Authorization</code></li>
+    <li>Format nilai: <code>Bearer &lt;API key&gt;</code> — kata <code>Bearer</code>, satu spasi, lalu kunci. API key diawali <code>{AWALAN_KUNCI}</code> dan panjangnya {PANJANG_KUNCI} karakter.</li>
+    <li>Nilai kunci hanya tampil sekali saat dibuat; InvoiceKU hanya menyimpan hash-nya. Kunci hilang → cabut, lalu buat yang baru.</li>
+  </ul>
+  <div class="dok-salin"><code>Authorization: Bearer {KUNCI_CONTOH}</code><button type="button" class="tombol kedua kecil" data-salin>Salin</button></div>
+  <p class="kecil" data-dok-cakupan><b>Perusahaan dalam cakupan</b> (kunci dibuat untuk salah satunya, dan hanya melihat data perusahaan itu): {namaPerusahaan.length ? namaPerusahaan.join(', ') : 'belum ada — cakupan kosong'}.</p>
+  <p class="muted kecil">Simpan kunci di variabel lingkungan, bukan di dalam skrip. Semua contoh di bawah memakai <code>$INVOICEKU_KEY</code>:</p>
+  <div class="dok-kode"><pre><code>{EKSPOR}</code></pre><button type="button" class="tombol kedua kecil" data-salin>Salin</button></div>
+
+  <h3>3. Endpoint</h3>
+  <div class="table-wrap"><table class="table dok-tabel">
+    <thead><tr><th>Metode & path</th><th>Isi</th></tr></thead>
+    <tbody>{ENDPOINT.map((e) => <tr><td><code>GET {e.path}</code></td><td>{e.isi}</td></tr>)}</tbody>
+  </table></div>
+
+  {ENDPOINT.map((e) => (
+    <details class="dok-ep" data-dok-endpoint={e.path} open>
+      <summary><code>GET {e.path}</code></summary>
+      <p>{e.isi}{e.catatan && <> {e.catatan}</>}</p>
+      <div class="dok-salin"><code>{dasar}{e.path}</code><button type="button" class="tombol kedua kecil" data-salin>Salin</button></div>
+      <h4>Parameter query (semua opsional)</h4>
+      <div class="table-wrap"><table class="table dok-tabel dok-param">
+        <thead><tr><th>Parameter</th><th>Wajib</th><th>Tipe</th><th>Bawaan</th><th>Batas</th><th>Nilai sah / keterangan</th><th>Contoh</th></tr></thead>
+        <tbody>{parameter(e.jenis).map((p) => <tr><td><code>{p.nama}</code></td><td>{p.wajib}</td><td>{p.tipe}</td><td>{p.bawaan}</td><td>{p.batas}</td><td>{p.nilai}</td><td><code>{p.contoh}</code></td></tr>)}</tbody>
+      </table></div>
+      <h4>Contoh curl</h4>
+      {FORMAT_KELUARAN.map((f) => <div class="dok-kode"><span class="dok-label">{f}</span><pre><code>{CONTOH_CURL[e.path]![f]}</code></pre><button type="button" class="tombol kedua kecil" data-salin>Salin</button></div>)}
+    </details>
+  ))}
+
+  <h3>4. Format keluaran</h3>
+  <p class="muted kecil">Dipilih dengan parameter <code>format</code>. Setiap jawaban 200 membawa header <code>X-Jumlah-Baris</code> (jumlah baris) dan, bila masih ada halaman berikutnya, <code>X-Next-Cursor</code>. Contoh di bawah dihasilkan oleh pemformat yang sama dengan API (data contoh, bukan data sungguhan).</p>
+  {FORMAT_KELUARAN.map((f) => (
+    <div class="dok-format" data-dok-format={f}>
+      <h4><code>format={f}</code></h4>
+      <p class="kecil">{KETERANGAN_FORMAT[f]}</p>
+      <div class="dok-kode"><span class="dok-label">absensi</span><pre><code>{contoh.absensi[f]}</code></pre></div>
+      <div class="dok-kode"><span class="dok-label">login-log</span><pre><code>{contoh.login[f]}</code></pre></div>
+    </div>
+  ))}
+
+  <h3>5. Format teks: urutan kolom</h3>
+  <p class="kecil">Pemisah antar kolom: <b>TAB</b> (<code>\t</code>). Tanpa baris judul. Urutan tetap dan tidak berubah antar rilis. Nilai kosong ditulis <code>-</code>; TAB/baris baru di dalam nilai diganti spasi.</p>
+  <div class="table-wrap"><table class="table dok-tabel" data-dok-kolom-teks>
+    <thead><tr><th>#</th><th>Kolom</th><th>Absensi</th><th>Log login</th></tr></thead>
+    <tbody>{KOLOM_TEKS.map((k, i) => <tr><td>{i + 1}</td><td><code>{k}</code></td><td>{ARTI_TEKS[k]![0]}</td><td>{ARTI_TEKS[k]![1]}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kecil">Contoh satu baris utuh (absensi; TAB ditampilkan sebagai <code>→</code> di baris kedua):</p>
+  <div class="dok-kode"><pre><code data-dok-baris-teks>{contohTeks}</code></pre><button type="button" class="tombol kedua kecil" data-salin>Salin</button></div>
+  <div class="dok-kode"><pre><code>{contohTeks.replace(/\t/g, ' → ')}</code></pre></div>
+
+  <h3>6. Kolom JSON</h3>
+  <p class="kecil">Pembungkus <code>format=json</code>: <code>jumlah</code> (jumlah baris di halaman ini), <code>next_cursor</code> (penanda halaman berikutnya, <code>null</code> bila sudah habis), <code>data</code> (daftar baris). Kolom tiap baris (juga di ndjson & csv, urutan sama):</p>
+  {(['absensi', 'login'] as const).map((j) => (
+    <div class="table-wrap"><table class="table dok-tabel" data-dok-kolom-json={j}>
+      <thead><tr><th>Kolom ({j === 'absensi' ? '/absensi, /absensi/hari-ini' : '/login-log, /login-log/noc'})</th><th>Arti</th></tr></thead>
+      <tbody>{kolomJson[j].map((k) => <tr><td><code>{k}</code></td><td>{artiJson(j, k)}</td></tr>)}</tbody>
+    </table></div>
+  ))}
+
+  <h3>7. Paginasi</h3>
+  <ul class="dok-daftar">
+    <li>Parameter: <code>limit</code> (bawaan {LIMIT_BAWAAN}, maksimum {LIMIT_MAKS} per permintaan) dan <code>cursor</code>.</li>
+    <li>Bila masih ada data, jawaban membawa <code>next_cursor</code> (JSON) dan header <code>X-Next-Cursor</code> (semua format). Halaman terakhir: <code>next_cursor</code> = <code>null</code> dan header itu tidak ada.</li>
+    <li>Halaman berikutnya: kirim ulang permintaan dengan parameter yang <b>sama persis</b> ditambah <code>cursor=&lt;nilai&gt;</code>. Bila parameter saringan diubah, hasilnya tidak lagi menyambung.</li>
+    <li>Urutan: absensi menurut tanggal terbaru dulu; log login menurut waktu terbaru dulu.</li>
+  </ul>
+  <div class="dok-kode"><pre><code>{PAGINASI_SEDERHANA}</code></pre><button type="button" class="tombol kedua kecil" data-salin>Salin</button></div>
+  <div class="dok-kode"><pre><code>{PAGINASI}</code></pre><button type="button" class="tombol kedua kecil" data-salin>Salin</button></div>
+
+  <h3>8. Batas laju</h3>
+  <ul class="dok-daftar">
+    <li><b>{BATAS_PER_MENIT} permintaan per menit per kunci</b>, dihitung per menit jam (hitungan mulai dari nol di awal setiap menit).</li>
+    <li>Semua permintaan dengan kunci sah ikut dihitung, termasuk yang dijawab 400. Permintaan yang ditolak 401 atau 403 tidak dihitung.</li>
+    <li>Terlampaui → <b>429</b> dengan header <code>Retry-After: 60</code>.</li>
+  </ul>
+
+  <h3>9. Kode kesalahan</h3>
+  <p class="kecil">Badan jawaban kesalahan dari API berupa JSON <code>{'{"galat": "pesan"}'}</code>, apa pun nilai <code>format</code> — kecuali 403 CSRF (teks biasa) dan 404 (HTML) yang dijawab sebelum sampai ke API.</p>
+  <div class="table-wrap"><table class="table dok-tabel" data-dok-galat>
+    <thead><tr><th>Kode</th><th>Arti (pesan dari server)</th><th>Cara mengatasi</th></tr></thead>
+    <tbody>{GALAT.map(([k, a, c]) => <tr><td><b>{k}</b></td><td>{a}</td><td>{c}</td></tr>)}</tbody>
+  </table></div>
+
+  <h3>10. Contoh gabungan dengan grep</h3>
+  <div class="dok-kode" data-dok-grep><pre><code>{GREP}</code></pre><button type="button" class="tombol kedua kecil" data-salin>Salin</button></div>
+  <p class="muted kecil">Setiap pemanggilan tercatat (waktu, nama kunci, endpoint, jumlah baris, status) di tabel "Pemanggilan API terakhir" di halaman ini. Nilai kunci tidak pernah dicatat.</p>
+</section>
+<script is:inline>
+  (function () {
+    document.querySelectorAll('[data-dok-api] [data-salin]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var sumber = b.parentElement.querySelector('pre code, code');
+        var t = sumber ? sumber.textContent : '';
+        var ok = function () { b.textContent = 'Tersalin ✓'; setTimeout(function () { b.textContent = 'Salin'; }, 1500); };
+        if (navigator.clipboard) navigator.clipboard.writeText(t).then(ok, function () {}); else ok();
+      });
+    });
+  })();
+</script>
+<style>
+  .dok-api h3{font-size:var(--fs-16);margin:22px 0 8px;padding-top:14px;border-top:1px solid var(--line)}
+  .dok-api h3:first-of-type{border-top:0;padding-top:0}
+  .dok-api h4{font-size:var(--fs-14);margin:14px 0 6px}
+  .dok-api p{line-height:1.55}
+  .dok-peringatan{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:var(--orange-soft);border:1px solid var(--orange);color:var(--ink)}
+  .dok-salin{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+  .dok-salin code{flex:1;min-width:0;padding:8px 10px;border-radius:8px;background:var(--surface-2);border:1px solid var(--line);color:var(--ink);overflow-wrap:anywhere}
+  .dok-kode{position:relative;margin:8px 0}
+  .dok-kode pre{margin:0;padding:12px 14px;border-radius:10px;background:var(--surface-3);border:1px solid var(--line);overflow:auto;max-height:420px}
+  .dok-kode pre code{font-size:var(--fs-12);line-height:1.55;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
+  .dok-kode:has(.dok-label) pre{padding-top:26px}
+  .dok-kode>button{position:absolute;top:6px;right:6px}
+  .dok-kode:has(>button) pre{padding-right:84px}
+  .dok-param{min-width:880px}
+  .dok-label{position:absolute;top:6px;left:12px;font-size:var(--fs-12);font-weight:600;text-transform:uppercase;letter-spacing:.6px;color:var(--muted)}
+  .dok-daftar{margin:6px 0;padding-left:20px;line-height:1.6;color:var(--ink-2)}
+  .dok-tabel{min-width:0;font-size:var(--fs-12)}
+  .dok-tabel td{padding:9px 12px}.dok-tabel th{padding:9px 12px}
+  .dok-tabel td code{overflow-wrap:anywhere}
+  .dok-ep{margin:12px 0;border:1px solid var(--line);border-radius:12px;padding:0 14px 6px;background:var(--surface)}
+  .dok-ep summary{cursor:pointer;padding:12px 0;font-weight:600}
+  .dok-ep summary code{font-size:var(--fs-14)}
+  .dok-format{margin-top:8px}
+</style>

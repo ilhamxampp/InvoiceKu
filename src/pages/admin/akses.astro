@@ -42,7 +42,7 @@ const ya = (v: number) => (v ? '✓' : '–');
     {ubahPenyetuju && (
       <form method="post" action="/admin/api/akses" class="grid-akses" data-form-pintar data-form-penyetuju>
         <input type="hidden" name="action" value="penyetuju.simpan">
-        <label class="field">Email akun invoiceku.test<input type="email" name="email" required placeholder="nama@contoh.test"></label>
+        <label class="field">Email akun invoiceku.test<input type="email" name="email" required placeholder="nama@contoh.com"></label>
         <label class="field">Perusahaan<select name="org" required><option value="*">Semua perusahaan</option>{perusahaan.map((p) => <option value={p.id}>{p.name}</option>)}</select></label>
         <label class="field">Aturan<select name="mode"><option value="izinkan">Boleh menyetujui</option><option value="kecualikan">Kecualikan (dari "Semua")</option></select></label>
         <div class="aksi"><button class="tombol">Simpan</button></div>
@@ -82,8 +82,8 @@ const ya = (v: number) => (v ? '✓' : '–');
 <style>
   .kartu{margin-bottom:18px}
   .grid-akses{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-items:end;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
-  .centang{border:0;margin:0;padding:0;display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:13px}
-  .centang legend{font-size:12px;font-weight:var(--weight-medium);color:var(--muted);margin-bottom:6px}
+  .centang{border:0;margin:0;padding:0;display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:var(--fs-14)}
+  .centang legend{font-size:var(--fs-12);font-weight:600;color:var(--muted);margin-bottom:6px}
   .centang label{display:flex;gap:6px;align-items:center}
   .tengah{text-align:center}
   .lencana{margin-top:4px}

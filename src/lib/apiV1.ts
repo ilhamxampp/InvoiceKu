@@ -6,6 +6,7 @@ import { uid, now } from './db';
 import { protokolAsli, ipKlien } from './proxy';
 import { hariIni, isoDariIsian, zonaSah, LABEL_ZONA, formatTanggal, formatJam } from './waktu';
 import type { SuperAdmin } from './platform';
+import { batasCakupan } from './peranPlatform';
 
 /**
  * API read-only /api/v1 untuk NOC (v47): absensi & log login, keluaran json / ndjson / text / csv.
@@ -23,7 +24,15 @@ import type { SuperAdmin } from './platform';
  */
 
 export const AWALAN_KUNCI = 'invoiceku_';
-const BATAS_PER_MENIT = 60;
+export const BATAS_PER_MENIT = 60;
+/* Batas parameter — dipakai endpoint DAN panel dokumentasi di /admin/api-key (satu sumber). */
+export const LIMIT_BAWAAN = 100;
+export const LIMIT_MAKS = 1000;
+export const PANJANG_TEKS_MAKS = 80;
+export const FORMAT_KELUARAN = ['json', 'ndjson', 'text', 'csv'] as const;
+export const STATUS_ABSENSI = ['lengkap', 'masuk'] as const;
+export const STATUS_LOGIN = ['berhasil', 'gagal'] as const;
+export const ROLE_NOC = ['noc', 'teknisi'] as const;
 export const KOLOM_TEKS = ['waktu', 'tanggal', 'nama', 'role', 'perusahaan', 'kantor', 'status', 'lokasi', 'ip'] as const;
 
 const hashKunci = (kunci: string) => createHash('sha256').update(kunci, 'utf8').digest('hex');
@@ -41,6 +50,34 @@ export const daftarKunci = () => db.prepare(
 ).all() as ApiKey[];
 
 /**
+ * Daftar kunci yang boleh DILIHAT aktor: semua (perilaku lama) untuk super admin biasa/utama;
+ * untuk akun ber-cakupan (v52, Pengelola API) hanya kunci perusahaan dalam cakupannya —
+ * kunci lintas perusahaan dan kunci perusahaan lain tidak ikut terkirim sama sekali.
+ */
+export function daftarKunciUntuk(aktor: SuperAdmin) {
+  const batas = batasCakupan(aktor);
+  const semua = daftarKunci();
+  return batas ? semua.filter((k) => k.organization_id && batas.includes(k.organization_id)) : semua;
+}
+
+/** Pemanggilan API terakhir yang boleh dilihat aktor (akun ber-cakupan: hanya kunci dalam cakupannya). */
+export function logApiUntuk(aktor: SuperAdmin, limit = 30) {
+  const batas = batasCakupan(aktor);
+  if (!batas) return logApiTerbaru(limit);
+  if (!batas.length) return [];
+  return db.prepare(`SELECT l.* FROM api_log l JOIN api_key k ON k.id=l.key_id
+    WHERE k.organization_id IN (${batas.map(() => '?').join(',')}) ORDER BY l.waktu DESC LIMIT ?`).all(...batas, limit) as ReturnType<typeof logApiTerbaru>;
+}
+
+/** Penjaga cakupan untuk akun ber-cakupan. Tidak berpengaruh bagi super admin biasa/utama. */
+function wajibDalamCakupan(aktor: SuperAdmin, org: string | null, aksi: 'membuat' | 'mencabut') {
+  const batas = batasCakupan(aktor);
+  if (!batas) return;
+  if (!batas.length) throw new Error(`Cakupan perusahaan akun Anda masih kosong — belum bisa ${aksi} API key. Hubungi super admin utama.`);
+  if (!org || !batas.includes(org)) throw new Error(`Perusahaan itu di luar cakupan akun Anda — tidak bisa ${aksi} API key-nya`);
+}
+
+/**
  * Membuat kunci baru. Lintas perusahaan (`orgId` kosong) hanya untuk super admin utama.
  * Mengembalikan nilai asli SATU KALI — pemanggil menampilkannya lalu membuangnya.
  */
@@ -48,6 +85,7 @@ export function buatKunci(aktor: SuperAdmin, input: { nama: unknown; orgId: unkn
   const nama = String(input.nama ?? '').trim().replace(/\s+/g, ' ').slice(0, 60);
   if (nama.length < 3) throw new Error('Nama kunci minimal 3 karakter, mis. "Skrip NOC Kantor Pusat"');
   const org = String(input.orgId ?? '').trim() || null;
+  wajibDalamCakupan(aktor, org, 'membuat');
   if (!org && !aktor.utama) throw new Error('Kunci lintas perusahaan hanya bisa dibuat super admin utama — pilih satu perusahaan');
   if (org && !db.prepare('SELECT 1 FROM organizations WHERE id=?').get(org)) throw new Error('Perusahaan tidak ditemukan');
   const kunci = `${AWALAN_KUNCI}${randomBytes(30).toString('base64url')}`;
@@ -60,6 +98,9 @@ export function buatKunci(aktor: SuperAdmin, input: { nama: unknown; orgId: unkn
 export function cabutKunci(aktor: SuperAdmin, id: string) {
   const k = db.prepare('SELECT * FROM api_key WHERE id=?').get(id) as any;
   if (!k) throw new Error('Kunci tidak ditemukan');
+  // Akun ber-cakupan: kunci di luar cakupan diperlakukan seolah tidak ada (tidak membocorkan keberadaannya).
+  const batas = batasCakupan(aktor);
+  if (batas && (!k.organization_id || !batas.includes(k.organization_id))) throw new Error('Kunci tidak ditemukan');
   if (k.dicabut_at) throw new Error('Kunci ini sudah dicabut');
   if (!k.organization_id && !aktor.utama) throw new Error('Kunci lintas perusahaan hanya bisa dicabut super admin utama');
   db.prepare('UPDATE api_key SET dicabut_at=?, dicabut_oleh=? WHERE id=?').run(now(), aktor.id, id);
@@ -128,17 +169,17 @@ function bacaSaring(url: URL): Saring {
     if (!iso) throw new GalatApi(400, `Parameter ${n} harus tanggal dd/mm/yyyy`);
     return iso;
   };
-  const teks = (n: string) => (q.get(n) || '').trim().slice(0, 80) || null;
+  const teks = (n: string) => (q.get(n) || '').trim().slice(0, PANJANG_TEKS_MAKS) || null;
   const limitTeks = q.get('limit');
-  const limit = limitTeks == null || limitTeks === '' ? 100 : Number(limitTeks);
-  if (!Number.isInteger(limit) || limit < 1) throw new GalatApi(400, 'Parameter limit harus bilangan bulat 1–1000');
+  const limit = limitTeks == null || limitTeks === '' ? LIMIT_BAWAAN : Number(limitTeks);
+  if (!Number.isInteger(limit) || limit < 1) throw new GalatApi(400, `Parameter limit harus bilangan bulat 1–${LIMIT_MAKS}`);
   let cursor: Record<string, string> | null = null;
   if (q.get('cursor')) {
     try { cursor = JSON.parse(Buffer.from(q.get('cursor')!, 'base64url').toString('utf8')); } catch { throw new GalatApi(400, 'Parameter cursor tidak valid'); }
     if (!cursor || typeof cursor !== 'object') throw new GalatApi(400, 'Parameter cursor tidak valid');
   }
   const s = { dari: tgl('dari'), sampai: tgl('sampai'), karyawan: teks('karyawan'), perusahaan: teks('perusahaan'), kantor: teks('kantor'),
-    role: teks('role')?.toLowerCase() ?? null, status: teks('status')?.toLowerCase() ?? null, limit: Math.min(1000, limit), cursor };
+    role: teks('role')?.toLowerCase() ?? null, status: teks('status')?.toLowerCase() ?? null, limit: Math.min(LIMIT_MAKS, limit), cursor };
   if (s.dari && s.sampai && s.dari > s.sampai) throw new GalatApi(400, 'Parameter dari tidak boleh setelah sampai');
   return s;
 }
@@ -166,9 +207,9 @@ export function ambilAbsensi(scope: string | null, s: Saring, hariIniSaja: boole
   if (s.perusahaan) { w.push('(o.id=? OR o.name LIKE ? COLLATE NOCASE)'); a.push(s.perusahaan, `%${s.perusahaan}%`); }
   if (s.kantor) { w.push('(coalesce(a.masuk_kantor, kl.nama) LIKE ? COLLATE NOCASE)'); a.push(`%${s.kantor}%`); }
   if (s.role) { w.push("lower(coalesce(k.jabatan,''))=?"); a.push(s.role); }
-  if (s.status === 'lengkap') w.push('a.masuk_at IS NOT NULL AND a.pulang_at IS NOT NULL');
-  else if (s.status === 'masuk') w.push('a.masuk_at IS NOT NULL AND a.pulang_at IS NULL');
-  else if (s.status) throw new GalatApi(400, 'Parameter status absensi: lengkap atau masuk');
+  if (s.status === STATUS_ABSENSI[0]) w.push('a.masuk_at IS NOT NULL AND a.pulang_at IS NOT NULL');
+  else if (s.status === STATUS_ABSENSI[1]) w.push('a.masuk_at IS NOT NULL AND a.pulang_at IS NULL');
+  else if (s.status) throw new GalatApi(400, `Parameter status absensi: ${STATUS_ABSENSI.join(' atau ')}`);
   if (s.cursor) { w.push('(a.tanggal<? OR (a.tanggal=? AND a.id<?))'); a.push(s.cursor.t, s.cursor.t, s.cursor.id); }
   const rows = db.prepare(`SELECT a.id, a.tanggal, a.masuk_at, a.pulang_at, a.zona, a.masuk_lokasi, a.masuk_kantor, a.masuk_lat, a.masuk_lng,
       a.masuk_akurasi_rendah, a.sumber, k.id karyawan_id, k.nama_lengkap, k.jabatan, o.name perusahaan, kl.nama kantor_penempatan
@@ -176,7 +217,14 @@ export function ambilAbsensi(scope: string | null, s: Saring, hariIniSaja: boole
     LEFT JOIN kantor_lokasi kl ON kl.id=k.kantor_id
     ${w.length ? `WHERE ${w.join(' AND ')}` : ''} ORDER BY a.tanggal DESC, a.id DESC LIMIT ?`).all(...a, s.limit + 1) as any[];
   const lebih = rows.length > s.limit;
-  const data: Baris[] = rows.slice(0, s.limit).map((r) => ({
+  const data: Baris[] = rows.slice(0, s.limit).map(barisAbsensi);
+  const akhir = rows[s.limit - 1];
+  return { data, next: lebih && akhir ? keCursor({ t: akhir.tanggal, id: akhir.id }) : null };
+}
+
+/** Baris mentah absensi → baris API. Diekspor supaya contoh di panel dokumentasi memakai pemetaan yang sama. */
+export function barisAbsensi(r: any): Baris {
+  return {
     waktu: jam(r.masuk_at, r.zona),
     tanggal: formatTanggal(r.tanggal),
     nama: r.nama_lengkap,
@@ -188,9 +236,7 @@ export function ambilAbsensi(scope: string | null, s: Saring, hariIniSaja: boole
     ip: '-',
     id: r.id, karyawan_id: r.karyawan_id, masuk: jam(r.masuk_at, r.zona), pulang: jam(r.pulang_at, r.zona), zona: label(r.zona),
     lat: r.masuk_lat ?? null, lng: r.masuk_lng ?? null, akurasi_rendah: r.masuk_akurasi_rendah ? 1 : 0,
-  }));
-  const akhir = rows[s.limit - 1];
-  return { data, next: lebih && akhir ? keCursor({ t: akhir.tanggal, id: akhir.id }) : null };
+  } as Baris;
 }
 
 /** Tanggal lokal (zona log) dari cap waktu UTC. */
@@ -208,9 +254,9 @@ export function ambilLoginLog(scope: string | null, s: Saring, nocSaja: boolean)
   if (s.perusahaan) { w.push('(l.organization_id=? OR l.perusahaan LIKE ? COLLATE NOCASE)'); a.push(s.perusahaan, `%${s.perusahaan}%`); }
   if (s.kantor) { w.push('l.kantor LIKE ? COLLATE NOCASE'); a.push(`%${s.kantor}%`); }
   if (s.role) { w.push("(lower(coalesce(l.role,''))=? OR lower(coalesce(l.jabatan,''))=?)"); a.push(s.role, s.role); }
-  if (nocSaja) w.push("(lower(coalesce(l.role,'')) IN ('noc','teknisi') OR lower(coalesce(l.jabatan,'')) IN ('noc','teknisi'))");
-  if (s.status === 'berhasil' || s.status === 'gagal') { w.push('l.hasil=?'); a.push(s.status); }
-  else if (s.status) throw new GalatApi(400, 'Parameter status login: berhasil atau gagal');
+  if (nocSaja) { const d = ROLE_NOC.map((v) => `'${v}'`).join(','); w.push(`(lower(coalesce(l.role,'')) IN (${d}) OR lower(coalesce(l.jabatan,'')) IN (${d}))`); }
+  if ((STATUS_LOGIN as readonly string[]).includes(s.status ?? '')) { w.push('l.hasil=?'); a.push(s.status); }
+  else if (s.status) throw new GalatApi(400, `Parameter status login: ${STATUS_LOGIN.join(' atau ')}`);
   if (s.cursor) { w.push('(l.waktu<? OR (l.waktu=? AND l.id<?))'); a.push(s.cursor.w, s.cursor.w, s.cursor.id); }
   const sql = `SELECT * FROM login_log l ${w.length ? `WHERE ${w.join(' AND ')}` : ''} ORDER BY l.waktu DESC, l.id DESC LIMIT ? OFFSET ?`;
   const cocokTanggal = (r: any) => {
@@ -225,7 +271,14 @@ export function ambilLoginLog(scope: string | null, s: Saring, nocSaja: boolean)
     if (potong.length < 500) break;
   }
   const lebih = hasil.length > s.limit;
-  const data: Baris[] = hasil.slice(0, s.limit).map((r) => ({
+  const data: Baris[] = hasil.slice(0, s.limit).map(barisLogin);
+  const akhir = hasil[s.limit - 1];
+  return { data, next: lebih && akhir ? keCursor({ w: akhir.waktu, id: akhir.id }) : null };
+}
+
+/** Baris mentah login_log → baris API (diekspor untuk contoh di panel dokumentasi). */
+export function barisLogin(r: any): Baris {
+  return {
     waktu: jam(r.waktu, r.zona),
     tanggal: formatTanggal(r.waktu, zonaSah(r.zona)),
     nama: r.nama || r.email || '-',
@@ -236,9 +289,7 @@ export function ambilLoginLog(scope: string | null, s: Saring, nocSaja: boolean)
     lokasi: r.subdomain || '-',
     ip: r.ip || '-',
     id: r.id, user_id: r.user_id, email: r.email, jabatan: r.jabatan, alasan: r.alasan, zona: label(r.zona), user_agent: r.user_agent,
-  }));
-  const akhir = hasil[s.limit - 1];
-  return { data, next: lebih && akhir ? keCursor({ w: akhir.waktu, id: akhir.id }) : null };
+  } as Baris;
 }
 
 /* ---------- format keluaran ---------- */
@@ -246,7 +297,7 @@ export function ambilLoginLog(scope: string | null, s: Saring, nocSaja: boolean)
 const bersih = (v: unknown) => String(v ?? '-').replace(/[\t\r\n]+/g, ' ');
 const csvSel = (v: unknown) => { const t = String(v ?? ''); return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
 
-function jawab(format: string, data: Baris[], next: string | null) {
+export function jawab(format: string, data: Baris[], next: string | null) {
   const kepala: Record<string, string> = { 'Cache-Control': 'no-store', 'X-Jumlah-Baris': String(data.length) };
   if (next) kepala['X-Next-Cursor'] = next;
   if (format === 'ndjson') return new Response(data.map((d) => JSON.stringify(d)).join('\n') + (data.length ? '\n' : ''), { headers: { ...kepala, 'Content-Type': 'application/x-ndjson; charset=utf-8' } });
@@ -291,7 +342,7 @@ export function endpointV1(ambil: (scope: string | null, s: Saring) => { data: B
       return new Response(JSON.stringify({ galat: `Batas ${BATAS_PER_MENIT} permintaan per menit terlampaui, coba lagi sebentar` }), { status: 429, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': '60' } });
     }
     const format = (url.searchParams.get('format') || 'json').toLowerCase();
-    if (!['json', 'ndjson', 'text', 'csv'].includes(format)) { catatPanggilan(k, url, 0, 400, request); return galat(400, 'Parameter format: json, ndjson, text, atau csv'); }
+    if (!(FORMAT_KELUARAN as readonly string[]).includes(format)) { catatPanggilan(k, url, 0, 400, request); return galat(400, 'Parameter format: json, ndjson, text, atau csv'); }
     try {
       const s = bacaSaring(url);
       const { data, next } = ambil(k.organization_id, s);

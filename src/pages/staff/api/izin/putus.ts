@@ -3,13 +3,14 @@ import { formatTanggal } from '../../../../lib/waktu';
 import { sukses, jalurLokal } from '../../../../lib/portal';
 import { currentSessionId } from '../../../../lib/auth';
 import { jawabForm } from '../../../../lib/formPintar';
+import { tambahParam } from '../../../../lib/http';
 import { LABEL_JENIS_IZIN, orgIzin } from '../../../../lib/staff';
 import { pemutusDariSesi, putusCuti } from '../../../../lib/persetujuanCuti';
 import { kabarTemplate, teksCatatan } from '../../../../lib/akunStaff';
 
 const tolak403 = (pesan: string) => new Response(pesan, { status: 403, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
 const galat = (path: string, pesan: string) =>
-  new Response(null, { status: 303, headers: { Location: `${path}${path.includes('?') ? '&' : '?'}error=${encodeURIComponent(pesan)}` } });
+  new Response(null, { status: 303, headers: { Location: tambahParam(path, 'error', pesan) } });
 
 /**
  * Menyetujui / menolak pengajuan cuti di staff.invoiceku.test. Pemutus: pengguna yang dipetakan di

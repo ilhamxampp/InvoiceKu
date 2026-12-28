@@ -11,6 +11,7 @@ import { hapusBerkasDokumen } from './dokumenKaryawan';
 import { kirimInfoLogin, normalizePhone } from './notify';
 import { PERAN_PILIHAN } from './akses';
 import { tambahKaryawan, JABATAN } from './karyawan';
+import { peranTerbatas, akunTerbatas, daftarPeranTerbatas, catatPlatform } from './peranPlatform';
 
 /**
  * Portal super admin (/admin) — lapisan PLATFORM di atas seluruh perusahaan.
@@ -41,6 +42,10 @@ export type SuperAdmin = {
   phone?: string | null;
   /** Akun invoiceku.test milik Owner (dipakai saat masuk ke perusahaan sebagai dirinya sendiri). */
   user_id: string | null;
+  /** v52: nama pengguna untuk login tanpa email (akun peran terbatas, mis. Pengelola API). */
+  nama_pengguna?: string | null;
+  /** v52: 1 = hanya halaman ganti kata sandi yang terbuka sampai kata sandi diganti. */
+  wajib_ganti_sandi?: number;
 };
 
 /**
@@ -58,7 +63,15 @@ export type SuperAdmin = {
  * memakai akun Admin master-nya, atau akun sendiri sebagai Admin master bila belum ada.
  */
 export const LABEL_PERAN_PLATFORM: Record<string, string> = { owner: 'Owner', admin: 'Super admin' };
+/** Label peran apa pun, termasuk peran terbatas yang didefinisikan di tabel platform_peran (v52). */
+export const labelPeranPlatform = (a: { utama?: number; peran: string }) =>
+  a.utama ? 'Super admin utama' : LABEL_PERAN_PLATFORM[a.peran] || peranTerbatas(a.peran)?.label || 'Super admin';
 export const adalahOwner = (a: SuperAdmin | null | undefined) => Boolean(a && !a.utama && a.peran === 'owner');
+/**
+ * Kartu ringkasan uang (saldo, omset, invoice bulan ini) di /admin: super admin utama, Owner, dan
+ * Super admin (keputusan pengguna 2026-12-22). Peran terbatas (mis. Pengelola API) TIDAK.
+ */
+export const bolehLihatRingkasanUang = (a: SuperAdmin | null | undefined) => Boolean(a && (a.utama || a.peran === 'owner' || a.peran === 'admin'));
 /** Boleh menambah super admin & mengubah peran: HANYA super admin utama. */
 export const bolehKelolaAdmin = (a: SuperAdmin | null | undefined) => Boolean(a?.utama);
 /** Boleh mengubah/menghapus data (perusahaan, karyawan, divisi, tugas): utama & super admin, bukan Owner. */
@@ -109,11 +122,11 @@ export function auditPlatform(adminId: string | null, action: string, target?: s
 export const jumlahSuperAdmin = () => (db.prepare('SELECT count(*) c FROM platform_admins').get() as { c: number }).c;
 
 export const listSuperAdmin = () => (db.prepare(
-  'SELECT id,name,email,utama,active,created_at,last_login_at,peran,user_id,phone FROM platform_admins ORDER BY created_at'
+  'SELECT id,name,email,utama,active,created_at,last_login_at,peran,user_id,phone,nama_pengguna,wajib_ganti_sandi FROM platform_admins ORDER BY created_at'
 ).all() as SuperAdmin[]).map((a) => tandaiUtama(a)).sort((a, b) => b.utama - a.utama);
 
 const getSuperAdmin = (id: string) => tandaiUtama(db.prepare(
-  'SELECT id,name,email,utama,active,created_at,last_login_at,peran,user_id,phone FROM platform_admins WHERE id=?'
+  'SELECT id,name,email,utama,active,created_at,last_login_at,peran,user_id,phone,nama_pengguna,wajib_ganti_sandi FROM platform_admins WHERE id=?'
 ).get(id) as SuperAdmin | undefined);
 
 /**
@@ -178,6 +191,8 @@ export function setPeranSuperAdmin(aktor: SuperAdmin, id: string, peranBaru: unk
   const target = getSuperAdmin(id);
   if (!target) throw new Error('Super admin tidak ditemukan');
   if (target.utama) throw new Error('Peran super admin utama tidak bisa diubah');
+  // Akun peran terbatas (v52) tidak bisa dinaikkan menjadi Owner/Super admin — buat akun baru bila perlu.
+  if (akunTerbatas(target)) throw new Error(`Peran akun ${labelPeranPlatform(target)} tidak bisa diubah`);
   const peran = peranSah(peranBaru);
   if (peran === target.peran) return target;
   writeTx(() => {
@@ -220,17 +235,24 @@ export function setSuperAdminAktif(aktor: SuperAdmin, id: string, aktif: boolean
   if (!target) throw new Error('Super admin tidak ditemukan');
   if (target.utama) throw new Error('Super admin utama tidak bisa dinonaktifkan');
   if (target.id === aktor.id) throw new Error('Akun sendiri tidak bisa dinonaktifkan');
+  let dicabut = 0;
   writeTx(() => {
     db.prepare('UPDATE platform_admins SET active=? WHERE id=?').run(aktif ? 1 : 0, id);
     if (!aktif) db.prepare('DELETE FROM platform_sessions WHERE admin_id=?').run(id);
+    // Akun peran terbatas (mis. Pengelola API) dinonaktifkan: seluruh kunci API buatannya ikut dicabut.
+    if (!aktif && akunTerbatas(target)) dicabut = cabutKunciBuatan(id, aktor.id, `sistem:nonaktif:${aktor.id}`);
   });
-  auditPlatform(aktor.id, aktif ? 'admin.aktifkan' : 'admin.nonaktifkan', id, { email: target.email });
+  auditPlatform(aktor.id, aktif ? 'admin.aktifkan' : 'admin.nonaktifkan', id, dicabut ? { email: target.email, kunci_dicabut: dicabut } : { email: target.email });
   return getSuperAdmin(id)!;
 }
 
 /** Memeriksa kredensial. Mengembalikan admin aktif, atau null (tanpa membedakan alasannya). */
 export function cekLoginSuperAdmin(email: string, password: string): SuperAdmin | null {
-  const baris = db.prepare('SELECT * FROM platform_admins WHERE lower(email)=lower(?)').get(String(email).trim()) as any;
+  // Email, atau nama pengguna (v52) untuk akun tanpa email. Nama pengguna tidak pernah berisi '@'.
+  const masukan = String(email).trim();
+  const baris = db.prepare(masukan.includes('@')
+    ? 'SELECT * FROM platform_admins WHERE lower(email)=lower(?)'
+    : 'SELECT * FROM platform_admins WHERE lower(nama_pengguna)=lower(?)').get(masukan) as any;
   // bcrypt tetap dijalankan walau email tidak ada, supaya waktu jawab tidak membocorkan email terdaftar.
   const cocok = bcrypt.compareSync(String(password), baris?.password_hash || hashPengganti());
   if (!baris || !cocok || !baris.active) return null;
@@ -254,7 +276,7 @@ export function buatSesiSuperAdmin(adminId: string) {
 export function superAdminDariToken(token: string | null | undefined): SuperAdmin | null {
   if (!token) return null;
   const baris = db.prepare(
-    `SELECT a.id,a.name,a.email,a.utama,a.active,a.created_at,a.last_login_at,a.peran,a.user_id
+    `SELECT a.id,a.name,a.email,a.utama,a.active,a.created_at,a.last_login_at,a.peran,a.user_id,a.nama_pengguna,a.wajib_ganti_sandi
      FROM platform_sessions s JOIN platform_admins a ON a.id=s.admin_id
      WHERE s.id=? AND s.expires_at>? AND a.active=1`
   ).get(hashToken(token), now()) as SuperAdmin | undefined;
@@ -799,3 +821,100 @@ export function hapusPerusahaanPermanen(aktor: SuperAdmin, orgId: string, konfir
   auditPlatform(aktor.id, 'perusahaan.hapus', orgId, { nama: org.name, ...ringkas, salinan: salinan.split(/[\/]/).pop() });
   return { nama: org.name as string, ...ringkas };
 }
+
+/* ---------- peran terbatas (v52): Pengelola API ---------- */
+
+/** Cabut semua kunci API aktif buatan akun ini (opsional: hanya yang di luar `sisakan`). Mengembalikan jumlahnya. */
+function cabutKunciBuatan(adminId: string, aktorId: string, oleh: string, sisakan?: string[]) {
+  const aktif = db.prepare(`SELECT k.id, k.nama, k.organization_id, COALESCE(o.name, 'Semua perusahaan') perusahaan FROM api_key k
+    LEFT JOIN organizations o ON o.id=k.organization_id WHERE k.dibuat_oleh=? AND k.dicabut_at IS NULL`).all(adminId) as { id: string; nama: string; organization_id: string | null; perusahaan: string }[];
+  const kena = aktif.filter((k) => !sisakan || !k.organization_id || !sisakan.includes(k.organization_id));
+  const cabut = db.prepare('UPDATE api_key SET dicabut_at=?, dicabut_oleh=? WHERE id=?');
+  for (const k of kena) {
+    cabut.run(now(), oleh, k.id);
+    catatPlatform(aktorId, 'api_key.cabut', k.organization_id, { nama: k.nama, cakupan: k.perusahaan, otomatis: true, alasan: sisakan ? 'di luar cakupan baru akun pembuatnya' : 'akun pembuatnya dinonaktifkan' });
+  }
+  return kena.length;
+}
+
+const POLA_NAMA_PENGGUNA = /^[a-z0-9][a-z0-9._-]{2,31}$/;
+export const MIN_SANDI_TERBATAS = 10;
+
+/** Aturan kata sandi akun peran terbatas: min. 10 karakter, ada huruf dan angka. */
+function cekSandiTerbatas(sandi: string, kolom = 'password') {
+  if (sandi.length < MIN_SANDI_TERBATAS) throw new GalatKolom(kolom, `Kata sandi minimal ${MIN_SANDI_TERBATAS} karakter`);
+  if (!/[A-Za-z]/.test(sandi) || !/\d/.test(sandi)) throw new GalatKolom(kolom, 'Kata sandi harus memuat huruf dan angka');
+}
+
+/**
+ * Akun peran terbatas (mis. Pengelola API) — HANYA super admin utama. Login memakai nama pengguna;
+ * email opsional (bila kosong, kolom email diisi nama pengguna — tanpa '@', jadi tidak bisa
+ * bertabrakan dengan email sungguhan). Selalu wajib ganti kata sandi saat login pertama.
+ * Cakupan perusahaan dimulai KOSONG; ditetapkan terpisah lewat setCakupanAkun.
+ */
+export function tambahAkunTerbatas(aktor: SuperAdmin, input: { name: unknown; namaPengguna: unknown; email?: unknown; password: unknown; peran: unknown }) {
+  if (!bolehKelolaAdmin(aktor)) throw new Error('Hanya super admin utama yang bisa menambah akun');
+  const peran = peranTerbatas(String(input.peran ?? ''));
+  if (!peran) throw new GalatKolom('peran', 'Pilih peran dari daftar');
+  const name = String(input.name ?? '').trim().slice(0, 120);
+  if (name.length < 2) throw new GalatKolom('name', 'Nama minimal 2 karakter');
+  const namaPengguna = String(input.namaPengguna ?? '').trim().toLowerCase();
+  if (!POLA_NAMA_PENGGUNA.test(namaPengguna)) throw new GalatKolom('nama_pengguna', 'Nama pengguna 3–32 karakter: huruf kecil, angka, titik, garis bawah, atau tanda hubung');
+  const emailIsi = String(input.email ?? '').trim().toLowerCase();
+  if (emailIsi && !POLA_EMAIL.test(emailIsi)) throw new GalatKolom('email', 'Email tidak valid');
+  const password = String(input.password ?? '');
+  cekSandiTerbatas(password);
+  const email = emailIsi || namaPengguna;
+  if (db.prepare('SELECT 1 FROM platform_admins WHERE lower(nama_pengguna)=? OR lower(email)=?').get(namaPengguna, namaPengguna)) throw new GalatKolom('nama_pengguna', `Nama pengguna ${namaPengguna} sudah dipakai`);
+  if (db.prepare('SELECT 1 FROM platform_admins WHERE lower(email)=?').get(email)) throw new GalatKolom('email', `Email ${email} sudah terdaftar`);
+  const id = uid('sa');
+  db.prepare(`INSERT INTO platform_admins (id,name,email,password_hash,utama,active,peran,created_by,created_at,nama_pengguna,wajib_ganti_sandi)
+    VALUES (?,?,?,?,0,1,?,?,?,?,1)`).run(id, name, email, bcrypt.hashSync(password, 10), peran.kode, aktor.id, now(), namaPengguna);
+  auditPlatform(aktor.id, 'admin.tambah', id, { nama_pengguna: namaPengguna, peran: peran.label });
+  return getSuperAdmin(id)!;
+}
+
+/**
+ * Menetapkan cakupan perusahaan akun ber-cakupan — HANYA super admin utama, tidak untuk akun sendiri.
+ * Dipersempit: kunci API buatan akun itu yang berada di luar cakupan baru langsung dicabut.
+ */
+export function setCakupanAkun(aktor: SuperAdmin, id: string, orgIds: unknown[]) {
+  if (!bolehKelolaAdmin(aktor)) throw new Error('Hanya super admin utama yang bisa mengubah cakupan');
+  if (id === aktor.id) throw new Error('Cakupan akun sendiri tidak bisa diubah');
+  const target = getSuperAdmin(id);
+  if (!target) throw new Error('Akun tidak ditemukan');
+  if (!akunTerbatas(target)?.pakaiCakupan) throw new Error('Akun ini tidak memakai cakupan perusahaan');
+  const sah = new Set((db.prepare('SELECT id FROM organizations').pluck().all() as string[]));
+  const baru = [...new Set(orgIds.map((v) => String(v ?? '').trim()).filter(Boolean))];
+  for (const o of baru) if (!sah.has(o)) throw new Error('Perusahaan tidak ditemukan');
+  let dicabut = 0;
+  const lama = db.prepare('SELECT organization_id FROM platform_admin_cakupan WHERE admin_id=?').pluck().all(id) as string[];
+  writeTx(() => {
+    db.prepare('DELETE FROM platform_admin_cakupan WHERE admin_id=?').run(id);
+    const isi = db.prepare('INSERT INTO platform_admin_cakupan (admin_id,organization_id,ditetapkan_oleh,created_at) VALUES (?,?,?,?)');
+    for (const o of baru) isi.run(id, o, aktor.id, now());
+    dicabut = cabutKunciBuatan(id, aktor.id, `sistem:cakupan:${aktor.id}`, baru);
+  });
+  auditPlatform(aktor.id, 'admin.cakupan', id, { akun: target.nama_pengguna || target.email, dari: lama, ke: baru, kunci_dicabut: dicabut });
+  return { target, jumlah: baru.length, dicabut };
+}
+
+/** Mengganti kata sandi sendiri (semua akun platform). Menghapus tanda wajib ganti & sesi lain. */
+export function gantiSandiSendiri(aktor: SuperAdmin, input: { lama: unknown; baru: unknown; ulang: unknown }, sesiTokenSekarang: string | null) {
+  const baris = db.prepare('SELECT password_hash FROM platform_admins WHERE id=? AND active=1').get(aktor.id) as any;
+  if (!baris) throw new Error('Akun tidak ditemukan');
+  const lama = String(input.lama ?? ''), baru = String(input.baru ?? ''), ulang = String(input.ulang ?? '');
+  if (!bcrypt.compareSync(lama, baris.password_hash)) throw new GalatKolom('lama', 'Kata sandi saat ini salah');
+  if (akunTerbatas(aktor)) cekSandiTerbatas(baru, 'baru');
+  else if (baru.length < 8) throw new GalatKolom('baru', 'Kata sandi minimal 8 karakter');
+  if (baru !== ulang) throw new GalatKolom('ulang', 'Ulangi kata sandi baru dengan sama persis');
+  if (bcrypt.compareSync(baru, baris.password_hash)) throw new GalatKolom('baru', 'Kata sandi baru tidak boleh sama dengan yang lama');
+  writeTx(() => {
+    db.prepare('UPDATE platform_admins SET password_hash=?, wajib_ganti_sandi=0, sandi_diganti_at=? WHERE id=?').run(bcrypt.hashSync(baru, 10), now(), aktor.id);
+    db.prepare('DELETE FROM platform_sessions WHERE admin_id=? AND id<>?').run(aktor.id, sesiTokenSekarang ? hashToken(sesiTokenSekarang) : '');
+  });
+  auditPlatform(aktor.id, 'sandi.ganti', aktor.id, {});
+}
+
+/** Pilihan peran terbatas untuk halaman Super admin (dari tabel platform_peran). */
+export const pilihanPeranTerbatas = () => daftarPeranTerbatas().map((p) => ({ kode: p.kode, label: p.label, keterangan: p.keterangan }));

@@ -108,14 +108,14 @@ const foto = k.foto_berkas ? `/api/foto?v=${encodeURIComponent(k.updated_at || '
 </PortalLayout>
 <style>
   .profil-kiri{display:grid;justify-items:center;text-align:center;gap:4px}
-  .foto-besar{width:96px;height:96px;border-radius:50%;background:var(--brand);color:var(--color-on-accent);display:grid;place-items:center;font-size:var(--text-xl);font-weight:var(--weight-semibold);overflow:hidden;margin-bottom:8px}
+  .foto-besar{width:96px;height:96px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:600;font-size:var(--fs-28);font-family:var(--font-sans);overflow:hidden;margin-bottom:8px}
   .foto-besar img{width:100%;height:100%;object-fit:cover}
-  .nama{font-size:var(--text-md);font-weight:var(--weight-semibold)}
-  .info{width:100%;display:grid;grid-template-columns:1fr auto;gap:8px 10px;margin:16px 0 10px;padding-top:14px;border-top:1px solid var(--line);text-align:left;font-size:13px}
-  .info dt{color:var(--muted)}.info dd{margin:0;font-weight:var(--weight-semibold);color:var(--ink)}
+  .nama{font-weight:600;font-size:var(--fs-16);font-family:var(--font-sans)}
+  .info{width:100%;display:grid;grid-template-columns:1fr auto;gap:8px 10px;margin:16px 0 10px;padding-top:14px;border-top:1px solid var(--line);text-align:left;font-size:var(--fs-14)}
+  .info dt{color:var(--muted)}.info dd{margin:0;font-weight:600;color:var(--ink)}
   .unggah{display:grid;gap:4px;justify-items:center}
-  .dua-kolom{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0}.dua-kolom dt{font-size:10px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);font-weight:var(--weight-semibold)}.dua-kolom dd{margin:3px 0 0;font-weight:var(--weight-semibold);color:var(--ink)}
+  .dua-kolom{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0}.dua-kolom dt{font-size:var(--fs-12);letter-spacing:.6px;text-transform:uppercase;color:var(--muted);font-weight:600}.dua-kolom dd{margin:3px 0 0;font-weight:600;color:var(--ink)}
   .aman{border-top:1px solid var(--line);padding:12px 0}.aman:first-of-type{border-top:0;padding-top:0}
   .aman summary{display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer;list-style:none}.aman summary::-webkit-details-marker{display:none}
-  .aman summary div{display:grid}.aman summary small{font-size:12px}
+  .aman summary div{display:grid}.aman summary small{font-size:var(--fs-12)}
 </style>

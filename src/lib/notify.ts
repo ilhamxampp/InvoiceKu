@@ -1,7 +1,7 @@
 import './env';
 import { getOrganization, listQueuedJobs, markJob } from './db';
 import { money, dateId } from './format';
-import { integrasiTerbuka } from './integrasi';
+import { adaPerangkatWa, urutanPerangkat, alasanTanpaPerangkat, catatKirimWa, perangkatTerbuka } from './integrasi';
 import { ambilTemplateWa, isiTemplateWa } from './waTemplate';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -39,8 +39,11 @@ export const appUrl = () => (process.env.APP_URL || 'http://localhost:4321').rep
  */
 export type WaProvider = 'fonnte' | 'http-gateway' | 'mock';
 
-/** Token Fonnte milik perusahaan, bila diatur di Integrasi; kosong berarti pakai .env. */
-const tokenPerusahaan = (org?: string | null) => (org ? integrasiTerbuka(org).fonnteToken : '');
+/**
+ * Perusahaan punya WhatsApp sendiri bila setidaknya satu perangkat Fonnte-nya bertoken (v51: dua
+ * perangkat, lihat integrasi.ts). Kosong berarti pakai .env server (bila diizinkan).
+ */
+const tokenPerusahaan = (org?: string | null) => adaPerangkatWa(org);
 
 /**
  * Perusahaan hasil pendaftaran mandiri WAJIB memakai WhatsApp-nya sendiri: tanpa token Fonnte
@@ -202,12 +205,39 @@ async function sendGatewayLama(to: string, body: string) {
   return `WhatsApp terkirim ke ${to}`;
 }
 
-/** Dengan `org`, dikirim dari device Fonnte milik perusahaan itu bila tokennya diatur. */
+/**
+ * Kirim lewat perangkat Fonnte perusahaan sesuai strateginya (Utama + Cadangan / Bergantian).
+ * Perangkat yang gagal dilewati ke perangkat berikutnya; setiap percobaan dicatat di wa_kirim_log
+ * (perangkat mana, berhasil/gagal). Hasil berhasil menyebut perangkat yang akhirnya mengirim.
+ */
+async function sendLewatPerangkat(org: string, target: string, body: string) {
+  const daftar = urutanPerangkat(org);
+  if (!daftar.length) {
+    const alasan = alasanTanpaPerangkat(org);
+    catatKirimWa(org, null, target, 'gagal', alasan);
+    throw new Error(alasan);
+  }
+  const galat: string[] = [];
+  for (const p of daftar) {
+    const label = `Perangkat ${p.urutan}${p.nama ? ` (${p.nama})` : ''}`;
+    try {
+      const hasil = await sendFonnte(target, body, p.token);
+      catatKirimWa(org, p, target, 'terkirim', galat.length ? `cadangan setelah: ${galat.join(' · ')}` : null);
+      return `${hasil} · ${label}${galat.length ? ` — setelah ${galat.join(' · ')}` : ''}`;
+    } catch (error) {
+      const pesan = error instanceof Error ? error.message : String(error);
+      catatKirimWa(org, p, target, 'gagal', pesan);
+      galat.push(`${label} gagal: ${pesan}`);
+    }
+  }
+  throw new Error(galat.join(' · '));
+}
+
+/** Dengan `org`, dikirim dari perangkat Fonnte milik perusahaan itu bila sudah dipasang. */
 async function sendWhatsApp(to: string, body: string, org?: string | null) {
   const target = normalizePhone(to);
   if (!target) throw new Error(`Nomor WhatsApp "${to}" tidak valid`);
-  const milikPerusahaan = tokenPerusahaan(org);
-  if (milikPerusahaan) return sendFonnte(target, body, milikPerusahaan);
+  if (org && tokenPerusahaan(org)) return sendLewatPerangkat(org, target, body);
   if (!bolehWaServer(org)) throw new Error(WA_BELUM_TERSAMBUNG);
   return waProvider() === 'fonnte' ? sendFonnte(target, body, process.env.FONNTE_TOKEN!) : sendGatewayLama(target, body);
 }
@@ -339,17 +369,27 @@ export async function kabarUangMasuk(input: {
  * tersimpan untuk perusahaan, lalu .env. Mengikuti NOTIFY_MODE: di mode simulasi tidak ada
  * yang dikirim, supaya tes di server uji tidak pernah mengirim WhatsApp sungguhan.
  */
-export async function kirimTesWa(input: { nomor: string; bisnis: string; token?: string; orgId?: string | null }): Promise<{ ok: boolean; pesan: string }> {
+export async function kirimTesWa(input: { nomor: string; bisnis: string; token?: string; orgId?: string | null; perangkat?: 1 | 2 | null }): Promise<{ ok: boolean; pesan: string }> {
   const target = normalizePhone(input.nomor);
   if (!target) return { ok: false, pesan: `Nomor "${input.nomor}" tidak valid` };
-  const token = (input.token || '').trim() || tokenPerusahaan(input.orgId) || (bolehWaServer(input.orgId) && waProvider() === 'fonnte' ? process.env.FONNTE_TOKEN || '' : '');
-  if (!token) return { ok: false, pesan: 'Token Fonnte belum diisi' };
-  if (process.env.NOTIFY_MODE !== 'live') return { ok: true, pesan: `SIMULASI (tidak dikirim) → ${target}` };
-  const pesan = [`Tes WhatsApp dari InvoiceKU untuk ${input.bisnis}.`, 'Kalau pesan ini sampai, WhatsApp perusahaan sudah tersambung.'].join('\n');
+  // Tes per perangkat (v51): token yang diketik di kartu itu, atau token tersimpan perangkat itu SAJA —
+  // tidak jatuh ke perangkat lain, supaya hasil tes benar-benar menunjukkan perangkat yang dites.
+  const p = input.perangkat && input.orgId ? perangkatTerbuka(input.orgId).find((x) => x.urutan === input.perangkat) ?? null : null;
+  const label = input.perangkat ? `Perangkat ${input.perangkat}${p?.nama ? ` (${p.nama})` : ''}` : '';
+  const token = (input.token || '').trim()
+    || (input.perangkat ? p?.token || '' : '')
+    || (!input.perangkat ? (input.orgId ? perangkatTerbuka(input.orgId).find((x) => x.token)?.token || '' : '') || (bolehWaServer(input.orgId) && waProvider() === 'fonnte' ? process.env.FONNTE_TOKEN || '' : '') : '');
+  if (!token) return { ok: false, pesan: `${label ? `${label}: ` : ''}Token Fonnte belum diisi` };
+  if (process.env.NOTIFY_MODE !== 'live') return { ok: true, pesan: `SIMULASI (tidak dikirim) → ${target}${label ? ` · ${label}` : ''}` };
+  const pesan = [`Tes WhatsApp dari InvoiceKU untuk ${input.bisnis}${label ? ` (${label})` : ''}.`, 'Kalau pesan ini sampai, WhatsApp perusahaan sudah tersambung.'].join('\n');
   try {
-    return { ok: true, pesan: await sendFonnte(target, pesan, token) };
+    const hasil = await sendFonnte(target, pesan, token);
+    if (input.orgId && input.perangkat) catatKirimWa(input.orgId, { urutan: input.perangkat, nama: p?.nama ?? null }, target, 'terkirim', 'pesan tes');
+    return { ok: true, pesan: `${hasil}${label ? ` · ${label}` : ''}` };
   } catch (error) {
-    return { ok: false, pesan: error instanceof Error ? error.message : String(error) };
+    const alasan = error instanceof Error ? error.message : String(error);
+    if (input.orgId && input.perangkat) catatKirimWa(input.orgId, { urutan: input.perangkat, nama: p?.nama ?? null }, target, 'gagal', `pesan tes: ${alasan}`);
+    return { ok: false, pesan: `${label ? `${label}: ` : ''}${alasan}` };
   }
 }
 

@@ -79,22 +79,22 @@ const statusTeks = hari?.masuk_at ? (hari.pulang_at ? 'Sudah absen lengkap' : 'S
   .ka-kepala{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.ka-kepala h2{margin:0}
   .ka-dua{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
   .ka-kotak{padding:14px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);display:grid;gap:6px;justify-items:start}
-  .ka-kotak b{font-size:var(--text-xl);font-weight:var(--weight-semibold);font-variant-numeric:tabular-nums}
-  .lokasi{font-size:11px;font-weight:var(--weight-semibold);padding:2px 8px;border-radius:99px;background:var(--brand-soft);color:var(--brand)}.lokasi.lapangan,.lokasi.tunggu{background:var(--orange-soft);color:var(--orange)}
-  .ka-form{margin:0}.besar{width:100%;min-height:56px;font-size:16px;border-radius:14px}.besar.pulang{background:var(--green)}
+  .ka-kotak b{font-weight:600;font-size:var(--fs-28);font-family:var(--font-sans);font-variant-numeric:tabular-nums}
+  .lokasi{font-size:var(--fs-12);font-weight:600;padding:2px 8px;border-radius:99px;background:var(--brand-soft);color:var(--brand)}.lokasi.lapangan,.lokasi.tunggu{background:var(--orange-soft);color:var(--orange)}
+  .ka-form{margin:0}.besar{width:100%;min-height:56px;font-size:var(--fs-16);border-radius:14px}.besar.pulang{background:var(--green)}
   .besar:disabled{opacity:.55;cursor:not-allowed}
-  .ka-pesan{margin:10px 0 0;padding:10px 12px;border-radius:10px;font-size:12px;font-weight:var(--weight-medium);line-height:1.5;background:var(--red-soft);color:var(--red)}
+  .ka-pesan{margin:10px 0 0;padding:10px 12px;border-radius:10px;font-size:var(--fs-12);font-weight:600;line-height:1.5;background:var(--red-soft);color:var(--red)}
   .ka-pesan.info{background:var(--brand-soft);color:var(--brand)}
   .ka-pesan ol{margin:6px 0 0;padding-left:18px;font-weight:600}
   .ka-aksi-gagal{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.ka-aksi-gagal .tombol{flex:1;min-width:140px}
-  .ka-info{margin-top:10px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);font-size:12px;line-height:1.6;color:var(--ink-2)}
-  .ka-info b{color:var(--ink)}.ka-info .peringatan{margin-top:6px;padding:6px 8px;border-radius:8px;background:var(--orange-soft);color:var(--orange);font-weight:var(--weight-medium)}
-  .ka-info .aman{color:var(--green);font-weight:var(--weight-semibold)}
+  .ka-info{margin-top:10px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);font-size:var(--fs-12);line-height:1.6;color:var(--ink-2)}
+  .ka-info b{color:var(--ink)}.ka-info .peringatan{margin-top:6px;padding:6px 8px;border-radius:8px;background:var(--orange-soft);color:var(--orange);font-weight:600}
+  .ka-info .aman{color:var(--green);font-weight:600}
   .ka-tanpa-lokasi{margin-top:10px;padding:12px;border-radius:12px;border:1px dashed var(--orange);background:var(--surface)}
   .ka-tanpa-lokasi textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--surface);color:var(--ink);font:inherit}
   .ka-tanpa-lokasi .tombol{width:100%}.wajib{color:var(--red)}
-  .ka-selesai{margin:0;padding:14px;border-radius:12px;background:var(--green-soft);color:var(--green);font-weight:var(--weight-semibold);text-align:center}
-  .ka-menunggu{margin:0;padding:14px;border-radius:12px;background:var(--orange-soft);color:var(--orange);font-weight:var(--weight-semibold);text-align:center}
+  .ka-selesai{margin:0;padding:14px;border-radius:12px;background:var(--green-soft);color:var(--green);font-weight:600;text-align:center}
+  .ka-menunggu{margin:0;padding:14px;border-radius:12px;background:var(--orange-soft);color:var(--orange);font-weight:600;text-align:center}
   .ka-lain{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.ka-lain .tombol{display:grid;place-items:center;text-align:center}
 </style>
 <script is:inline>

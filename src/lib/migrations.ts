@@ -2100,6 +2100,179 @@ UPDATE user_organizations SET role='admin' WHERE role='staff';`);
       database.exec('CREATE INDEX IF NOT EXISTS idx_payments_status ON payments(organization_id, status)');
     },
   },
+  {
+    version: 52,
+    name: 'bonus-absen-dua-perangkat-wa',
+    /**
+     * - organizations.bonus_absen_nominal (Rp per absen, bawaan 0 = nonaktif) + bonus_absen_log
+     *   (siapa mengubah, lama → baru). Hanya Super admin perusahaan & Pemilik yang boleh mengubah.
+     * - bonus_absen: satu transaksi bonus per karyawan per tanggal absen (UNIQUE karyawan_id+tanggal,
+     *   sehingga refresh / kiriman ganda tidak membuat baris kedua). Nominal dibekukan saat tercatat;
+     *   bulan = periode gaji yang dituju; status tercatat → dibayar (ikut gaji) / dibatalkan.
+     *   Bonus ini dibayarkan BERSAMA gaji bulanan (baris terpisah dari gaji pokok & tunjangan).
+     * - wa_perangkat: dua perangkat Fonnte per perusahaan (urutan 1 & 2: nama, nomor, token
+     *   terenkripsi, aktif). Token lama organizations.fonnte_token_enc disalin ke Perangkat 1 (apa
+     *   adanya, kunci enkripsi sama); kolom lama dibiarkan untuk rollback, tidak dibaca lagi.
+     * - organizations.wa_strategi ('cadangan' = Perangkat 1 utama, Perangkat 2 cadangan;
+     *   'bergantian' = pembagian beban) + wa_giliran (penunjuk giliran).
+     * - wa_kirim_log: setiap percobaan kirim WhatsApp perusahaan — perangkat mana, berhasil/gagal.
+     *   Tanpa token dan tanpa isi pesan.
+     * Aman dijalankan berulang. Rollback: scripts/rollback-v52.mjs.
+     */
+    up: (database) => {
+      if (!hasColumn(database, 'organizations', 'bonus_absen_nominal')) database.exec('ALTER TABLE organizations ADD COLUMN bonus_absen_nominal INTEGER NOT NULL DEFAULT 0');
+      if (!hasColumn(database, 'organizations', 'wa_strategi')) database.exec("ALTER TABLE organizations ADD COLUMN wa_strategi TEXT NOT NULL DEFAULT 'cadangan' CHECK (wa_strategi IN ('cadangan','bergantian'))");
+      if (!hasColumn(database, 'organizations', 'wa_giliran')) database.exec('ALTER TABLE organizations ADD COLUMN wa_giliran INTEGER NOT NULL DEFAULT 0');
+      database.exec(`
+        CREATE TABLE IF NOT EXISTS bonus_absen (
+          id TEXT PRIMARY KEY,
+          organization_id TEXT NOT NULL REFERENCES organizations(id),
+          karyawan_id TEXT NOT NULL REFERENCES karyawan(id),
+          absensi_id TEXT,
+          tanggal TEXT NOT NULL,
+          waktu TEXT NOT NULL,
+          nominal INTEGER NOT NULL CHECK (nominal >= 0),
+          sumber TEXT NOT NULL DEFAULT 'absensi' CHECK (sumber IN ('absensi')),
+          bulan TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'tercatat' CHECK (status IN ('tercatat','dibayar','dibatalkan')),
+          gaji_id TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT,
+          UNIQUE (karyawan_id, tanggal)
+        );
+        CREATE INDEX IF NOT EXISTS idx_bonus_absen_periode ON bonus_absen(karyawan_id, bulan, status);
+        CREATE INDEX IF NOT EXISTS idx_bonus_absen_org ON bonus_absen(organization_id, bulan);
+        CREATE TABLE IF NOT EXISTS bonus_absen_log (
+          id TEXT PRIMARY KEY,
+          organization_id TEXT NOT NULL,
+          oleh TEXT, oleh_nama TEXT,
+          nilai_lama INTEGER NOT NULL, nilai_baru INTEGER NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_bonus_absen_log ON bonus_absen_log(organization_id, created_at);
+        CREATE TABLE IF NOT EXISTS wa_perangkat (
+          id TEXT PRIMARY KEY,
+          organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+          urutan INTEGER NOT NULL CHECK (urutan IN (1,2)),
+          nama TEXT,
+          nomor TEXT,
+          token_enc TEXT,
+          aktif INTEGER NOT NULL DEFAULT 1,
+          diubah_at TEXT,
+          diubah_oleh TEXT,
+          UNIQUE (organization_id, urutan)
+        );
+        CREATE TABLE IF NOT EXISTS wa_kirim_log (
+          id TEXT PRIMARY KEY,
+          organization_id TEXT,
+          perangkat INTEGER,
+          perangkat_nama TEXT,
+          tujuan TEXT,
+          status TEXT NOT NULL CHECK (status IN ('terkirim','gagal')),
+          keterangan TEXT,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_wa_kirim_log ON wa_kirim_log(organization_id, created_at);
+      `);
+      // Token Fonnte yang sudah dipakai perusahaan menjadi Perangkat 1 (sekali; baris yang ada tidak ditimpa).
+      const stempel = new Date().toISOString();
+      const idBaru = (awalan: string) => `${awalan}_${crypto.randomUUID().replaceAll('-', '').slice(0, 20)}`;
+      const ada = database.prepare("SELECT id FROM organizations WHERE fonnte_token_enc IS NOT NULL AND fonnte_token_enc<>''").all() as { id: string }[];
+      const isi = database.prepare("INSERT OR IGNORE INTO wa_perangkat (id,organization_id,urutan,nama,nomor,token_enc,aktif,diubah_at,diubah_oleh) SELECT ?, id, 1, 'Perangkat 1', NULL, fonnte_token_enc, 1, ?, 'migrasi:v51' FROM organizations WHERE id=?");
+      let disalin = 0;
+      for (const o of ada) disalin += isi.run(idBaru('wap'), stempel, o.id).changes;
+      console.log(`[invoiceku] token Fonnte lama disalin ke Perangkat 1: ${disalin} perusahaan`);
+    },
+  },
+  {
+    version: 53,
+    name: 'peran-pengelola-api',
+    /**
+     * Peran platform TERBATAS (pertama: "Pengelola API"), disimpan sebagai DATA:
+     * - platform_peran: definisi peran. `terbatas`=1 berarti akun hanya boleh membuka rute di
+     *   `rute_izin` (JSON); selain itu 403 dari middleware. `menu` (JSON) = satu-satunya butir
+     *   sidebar, `beranda` = tujuan setelah login, `pakai_cakupan`=1 berarti kunci API yang ia
+     *   buat/lihat/cabut dibatasi cakupan perusahaannya. Tidak mewarisi izin peran lain.
+     * - platform_admin_cakupan: perusahaan yang boleh dilayani akun ber-cakupan. Hanya super
+     *   admin utama yang menetapkan. Kosong = tidak bisa membuat kunci apa pun.
+     * - platform_admins.nama_pengguna (opsional, unik, untuk login tanpa email),
+     *   wajib_ganti_sandi (1 = hanya halaman ganti kata sandi sampai diganti), sandi_diganti_at.
+     * Hanya MENAMBAH; akun & peran lama tidak berubah. Aman dijalankan berulang.
+     * Rollback: scripts/rollback-v53.mjs.
+     */
+    up: (database) => {
+      if (!hasColumn(database, 'platform_admins', 'nama_pengguna')) database.exec('ALTER TABLE platform_admins ADD COLUMN nama_pengguna TEXT');
+      if (!hasColumn(database, 'platform_admins', 'wajib_ganti_sandi')) database.exec('ALTER TABLE platform_admins ADD COLUMN wajib_ganti_sandi INTEGER NOT NULL DEFAULT 0');
+      if (!hasColumn(database, 'platform_admins', 'sandi_diganti_at')) database.exec('ALTER TABLE platform_admins ADD COLUMN sandi_diganti_at TEXT');
+      database.exec(`
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_platform_admins_nama_pengguna ON platform_admins(lower(nama_pengguna)) WHERE nama_pengguna IS NOT NULL;
+        CREATE TABLE IF NOT EXISTS platform_peran (
+          kode TEXT PRIMARY KEY,
+          label TEXT NOT NULL,
+          keterangan TEXT,
+          terbatas INTEGER NOT NULL DEFAULT 1,
+          rute_izin TEXT NOT NULL DEFAULT '[]',
+          menu TEXT NOT NULL DEFAULT '[]',
+          beranda TEXT NOT NULL,
+          pakai_cakupan INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS platform_admin_cakupan (
+          admin_id TEXT NOT NULL REFERENCES platform_admins(id) ON DELETE CASCADE,
+          organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+          ditetapkan_oleh TEXT,
+          created_at TEXT NOT NULL,
+          PRIMARY KEY (admin_id, organization_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_api_key_dibuat_oleh ON api_key(dibuat_oleh);
+      `);
+      database.prepare(`INSERT OR IGNORE INTO platform_peran (kode,label,keterangan,terbatas,rute_izin,menu,beranda,pakai_cakupan,created_at)
+        VALUES (?,?,?,1,?,?,?,1,?)`).run(
+        'pengelola_api', 'Pengelola API',
+        'Hanya halaman API key: melihat, membuat, dan mencabut kunci dalam cakupan perusahaannya, serta mengganti kata sandi sendiri.',
+        JSON.stringify(['/admin/api-key', '/admin/api/api-key', '/admin/ganti-sandi', '/admin/api/ganti-sandi', '/admin/api/logout']),
+        JSON.stringify([{ key: 'api-key', ikon: '⚿', label: 'API key', href: '/admin/api-key' }]),
+        '/admin/api-key', new Date().toISOString(),
+      );
+    },
+  },
+  {
+    version: 54,
+    name: 'log-ubah-rekening',
+    /**
+     * Ubah rekening tujuan transfer (nama bank, nomor, atas nama) di /pengaturan. Setiap
+     * percobaan dicatat di rekening_log: siapa, kapan, perusahaan, kolom yang berubah, nilai
+     * sebelum & sesudah (JSON), diterapkan ke invoice lama atau hanya invoice baru, jumlah
+     * invoice terdampak, keterangan, dan status (berhasil / gagal + pesan galat). Baris
+     * 'gagal' ditulis DI LUAR transaksi perubahan, jadi tetap ada walau perubahannya dibatalkan.
+     * Hanya MENAMBAH tabel; tidak mengubah data lama. Aman dijalankan berulang.
+     * Rollback: scripts/rollback-v54.mjs.
+     */
+    up: (database) => {
+      database.exec(`
+        CREATE TABLE IF NOT EXISTS rekening_log (
+          id TEXT PRIMARY KEY,
+          organization_id TEXT NOT NULL,
+          bank_account_id TEXT NOT NULL,
+          bank_account_baru_id TEXT,
+          aktor_id TEXT,
+          aktor_nama TEXT NOT NULL,
+          aktor_peran TEXT,
+          sumber TEXT NOT NULL DEFAULT 'pengaturan',
+          kolom TEXT NOT NULL DEFAULT '[]',
+          sebelum TEXT NOT NULL DEFAULT '{}',
+          sesudah TEXT NOT NULL DEFAULT '{}',
+          terapkan TEXT,
+          jumlah_invoice INTEGER NOT NULL DEFAULT 0,
+          keterangan TEXT,
+          status TEXT NOT NULL,
+          galat TEXT,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_rekening_log_org ON rekening_log(organization_id, created_at);
+      `);
+    },
+  },
 ];
 
 export const LATEST_VERSION = migrations.reduce((max, m) => Math.max(max, m.version), 0);

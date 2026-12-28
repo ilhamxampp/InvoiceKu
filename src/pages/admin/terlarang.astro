@@ -1,0 +1,20 @@
+---
+/**
+ * Halaman 403 untuk akun peran terbatas (mis. Pengelola API) yang membuka rute di luar izinnya.
+ * Dirender lewat middleware (next('/admin/terlarang')) dengan kerangka minimal AdminLayout —
+ * tanpa navigasi lengkap. Percobaannya sudah dicatat middleware.
+ */
+import AdminLayout from '../../layouts/AdminLayout.astro';
+
+const admin = (Astro.locals as any).superAdmin;
+if (!admin) return Astro.redirect('/admin/login');
+Astro.response.status = 403;
+Astro.response.headers.set('Cache-Control', 'no-store');
+const rute = (Astro.locals as any).ruteDitolak || Astro.url.pathname;
+---
+<AdminLayout title="Akses ditolak" admin={admin} current="terlarang">
+  <section class="kartu" data-halaman-403>
+    <h2>403 · Akses ditolak</h2>
+    <p class="muted" style="margin:0">Akun Anda tidak memiliki akses ke <code>{rute}</code>. Percobaan ini tercatat.</p>
+  </section>
+</AdminLayout>

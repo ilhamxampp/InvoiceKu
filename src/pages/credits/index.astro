@@ -70,9 +70,12 @@ import TabHalaman from '../../components/TabHalaman.astro';
   </div>
 </AppLayout>
 <style>
-  .ringkas{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--space-4)}
-  .ringkas article{padding:var(--space-4);background:var(--color-surface);border:var(--border-width) solid var(--color-border);border-radius:var(--radius-card)}
-  .ringkas span,.ringkas small{display:block;font-size:var(--text-xs);color:var(--color-text-secondary)}
-  .ringkas b{display:block;margin:var(--space-2) 0 var(--space-1);font-size:var(--text-lg);font-weight:var(--weight-semibold);line-height:var(--leading-heading);font-variant-numeric:tabular-nums}
+  .ringkas{display:grid;grid-template-columns:repeat(3,1fr);gap:15px}
+  .ringkas article{padding:18px;background:var(--surface);border-radius:15px;box-shadow:var(--shadow);border-top:3px solid var(--green)}
+  .ringkas article:nth-child(2){border-top-color:var(--brand)}
+  .ringkas article:nth-child(3){border-top-color:var(--orange)}
+  .ringkas span,.ringkas small{display:block;color:var(--muted);font-size:var(--fs-12)}
+  .ringkas b{display:block;margin:14px 0 6px;font-weight:600;font-size:var(--fs-20);font-family:var(--font-sans);letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+  .ringkas small{font-size:var(--fs-12)}
   @media(max-width:900px){.ringkas{grid-template-columns:1fr}}
 </style>

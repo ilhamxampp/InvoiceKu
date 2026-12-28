@@ -8,6 +8,7 @@ import { aturNotifAbsenPerusahaan } from '../../../lib/akunStaff';
 import { setRekeningCicilan } from '../../../lib/cicilan';
 import { simpanKuotaCuti, ringkasKuota } from '../../../lib/divisi';
 import { simpanBonusHarian } from '../../../lib/bonusAktivitas';
+import { simpanNominalBonusAbsen } from '../../../lib/bonusAbsen';
 import { money } from '../../../lib/format';
 
 /**
@@ -20,6 +21,7 @@ import { money } from '../../../lib/format';
  *   rekening-cicilan  rekening penerima transfer cicilan pinjaman karyawan — admin master dan pemilik
  *   kuota-cuti   kuota cuti karyawan tingkat perusahaan — super admin perusahaan dan pemilik (lainnya 403)
  *   bonus-aktivitas  nominal bonus aktivitas harian — HANYA super admin perusahaan (lainnya 403)
+ *   bonus-absen  nominal bonus per absen (dibayar bersama gaji) — super admin perusahaan & Pemilik (lainnya 403)
  *
  * Perubahan hanya boleh menyasar perusahaan yang SEDANG AKTIF pada sesi. Role pengguna
  * dihitung untuk perusahaan aktif itu; menerima id lain dari URL berarti memakai role di
@@ -102,6 +104,14 @@ export const POST: APIRoute = formHandler('/pengaturan', async ({ user, form, pa
     if (!boleh(user, 'bonus.aktivitas')) return new Response('Hanya Super admin perusahaan yang boleh mengatur bonus aktivitas harian', { status: 403, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
     const r = simpanBonusHarian({ id: user.id, name: (user as any).name }, id, form.get('bonusHarian'));
     return ok('/pengaturan#bonus-aktivitas', r.berubah ? `Bonus aktivitas harian diubah dari ${money(r.lama)} menjadi ${money(r.baru)} — berlaku mulai hari berikutnya yang tercatat` : 'Nominal bonus tidak berubah');
+  }
+
+  if (action === 'bonus-absen') {
+    if (!boleh(user, 'bonus.absen')) return new Response('Hanya Super admin perusahaan dan Pemilik yang boleh mengatur bonus absen', { status: 403, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+    const r = simpanNominalBonusAbsen({ id: user.id, nama: (user as any).name ?? null }, id, form.get('bonusAbsen'));
+    return ok('/pengaturan#bonus-absen', r.berubah
+      ? (r.baru ? `Bonus absen diubah dari ${money(r.lama)} menjadi ${money(r.baru)} per absen — berlaku untuk absen berikutnya` : 'Bonus absen dinonaktifkan (Rp 0) — absen berikutnya tidak lagi mencatat bonus')
+      : 'Nominal bonus absen tidak berubah');
   }
 
   throw new Error('Aksi tidak dikenal');

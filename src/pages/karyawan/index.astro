@@ -37,9 +37,9 @@ const aktif = listKaryawan(user.organization_id).filter((k) => !k.nonaktif_at);
         return (
           <tr data-karyawan={k.id}>
             <td class="no" data-no-urut>{i + 1}</td>
-            <td><b><Sorot teks={k.nama_lengkap} cari={cari} /></b>{k.nama_panggilan && <span class="muted"> (<Sorot teks={k.nama_panggilan} cari={cari} />)</span>}{k.kode && <div class="muted" style="font-size:11px"><Sorot teks={k.kode} cari={cari} /></div>}{k.nonaktif_at && <span class="badge cancelled" style="margin-left:6px">Nonaktif</span>}</td>
+            <td><b><Sorot teks={k.nama_lengkap} cari={cari} /></b>{k.nama_panggilan && <span class="muted"> (<Sorot teks={k.nama_panggilan} cari={cari} />)</span>}{k.kode && <div class="muted" style="font-size:var(--fs-12)"><Sorot teks={k.kode} cari={cari} /></div>}{k.nonaktif_at && <span class="badge cancelled" style="margin-left:6px">Nonaktif</span>}</td>
             <td>{k.jabatan ? <Sorot teks={k.jabatan} cari={cari} /> : <span class="muted">—</span>}</td>
-            <td><Sorot teks={k.email} cari={cari} /><div class="muted" style="font-size:11px"><Sorot teks={k.no_hp || ''} cari={cari} /></div></td>
+            <td><Sorot teks={k.email} cari={cari} /><div class="muted" style="font-size:var(--fs-12)"><Sorot teks={k.no_hp || ''} cari={cari} /></div></td>
             <td class="angka">{money(k.gaji)}</td>
             <td>{k.peran_invoiceku ? <span class="badge paid">Ya · {LABEL_PERAN[k.peran_invoiceku] || k.peran_invoiceku}</span> : <span class="badge draft">Tidak</span>}</td>
             <td>{h?.masuk_at ? `${jamWib(h.masuk_at, h.zona ?? null)}${h.pulang_at ? `–${jamWib(h.pulang_at, h.zona ?? null)}` : ''} ${LABEL_ZONA[zonaSah(h.zona)]}` : <span class="muted">—</span>}{h?.masuk_at && <div data-lokasi-absen><LokasiAbsen lokasi={h?.masuk_lokasi} kantor={h?.masuk_kantor} lat={h?.masuk_lat} lng={h?.masuk_lng} kecil /></div>}</td>
@@ -52,4 +52,4 @@ const aktif = listKaryawan(user.organization_id).filter((k) => !k.nonaktif_at);
     </table></div>
   </div>
 </AppLayout>
-<style>.saring-karyawan{display:flex;gap:8px;margin:4px 0 6px}.jumlah-cari{margin:0 0 8px;font-size:12.5px;min-height:1em}.no{width:44px;text-align:center;color:var(--muted);font-weight:var(--weight-semibold);font-variant-numeric:tabular-nums}.angka{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}</style>
+<style>.saring-karyawan{display:flex;gap:8px;margin:4px 0 6px}.jumlah-cari{margin:0 0 8px;font-size:var(--fs-12);min-height:1em}.no{width:44px;text-align:center;color:var(--muted);font-weight:600;font-variant-numeric:tabular-nums}.angka{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}</style>

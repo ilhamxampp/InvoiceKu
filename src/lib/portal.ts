@@ -1,4 +1,5 @@
 import './env';
+import { tambahParam } from './http';
 import type { APIRoute } from 'astro';
 import { hostAsli, originTerkonfigurasi, lewatHttps } from './proxy';
 import { currentSessionId, sessionCookie, clearSession, authenticate } from './auth';
@@ -8,6 +9,7 @@ import { loginDiblokir, catatLoginGagal, lupakanLoginGagal } from './adminAuth';
 import { getSessionUser, getOrganization, deleteSession, namaPendek } from './db';
 import { boleh } from './akses';
 import { catatLogin } from './logLogin';
+import { akunTerbatas } from './peranPlatform';
 import { jawabForm } from './formPintar';
 
 /**
@@ -75,7 +77,8 @@ const atributPantau = (request: Request) => `Path=/; HttpOnly; SameSite=Lax${lew
 /** Akun dashboard admin yang sedang memantau di portal ini, atau null. */
 export function superAdminPortal(request: Request): SuperAdmin | null {
   const a = superAdminDariToken(bacaCookie(request, COOKIE_PANTAU));
-  return a?.active ? a : null;
+  // Akun peran terbatas (mis. Pengelola API) tidak pernah memantau portal ini.
+  return a?.active && !akunTerbatas(a) && !a.wajib_ganti_sandi ? a : null;
 }
 
 /** Karyawan yang login di portal ini (null bila belum/tidak berhak). */
@@ -101,7 +104,7 @@ export function penggunaPortal(request: Request): PenggunaPortal | null {
 }
 
 const kembali = (path: string, pesan: string, jenis: 'error' | 'success' = 'error') =>
-  new Response(null, { status: 303, headers: { Location: `${path}${path.includes('?') ? '&' : '?'}${jenis}=${encodeURIComponent(pesan)}` } });
+  new Response(null, { status: 303, headers: { Location: tambahParam(path, jenis, pesan) } });
 
 /** Endpoint login portal (staff & absen memakai akun yang sama). */
 export const loginPortal: APIRoute = async ({ request }) => {
@@ -123,7 +126,9 @@ export const loginPortal: APIRoute = async ({ request }) => {
     deleteSession(hasil.session.id);
   }
   // 2) Bukan karyawan/superuser: mungkin akun dashboard admin yang masuk untuk memantau.
-  const sa = cekLoginSuperAdmin(email, password);
+  // Akun peran terbatas (mis. Pengelola API) hanya untuk halamannya di /admin — tidak di portal ini.
+  const saMentah = cekLoginSuperAdmin(email, password);
+  const sa = saMentah && !akunTerbatas(saMentah) ? saMentah : null;
   if (sa) {
     lupakanLoginGagal(request, email);
     catatLogin(request, { hasil: 'berhasil', email, userId: (sa as any).user_id ?? null, nama: sa.name, role: sa.peran === 'owner' ? 'owner platform' : 'super admin' });

@@ -14,7 +14,7 @@ import { GalatKolom } from './formPintar';
  */
 
 export type JenisWa =
-  | 'absen_masuk' | 'absen_pulang' | 'ulang_tahun'
+  | 'absen_masuk' | 'absen_pulang' | 'absen_bonus' | 'ulang_tahun'
   | 'cuti_disetujui' | 'cuti_ditolak' | 'pinjaman_disetujui' | 'pinjaman_ditolak' | 'cicilan_lunas' | 'cicilan_ditolak'
   | 'info_login_baru' | 'info_login_ulang' | 'invoice_berulang';
 
@@ -42,6 +42,13 @@ export const DEFINISI_WA: Definisi[] = [
     bawaan: 'Halo $nama, hari ini tanggal $date anda sudah absen. Posisi absen: $posisi.',
     variabel: [V_NAMA, ['$date', 'tanggal absen, dd/mm/yyyy'], ['$jam', 'jam absen beserta zona'], ['$posisi', 'nama kantor, atau "Lapangan" beserta tautan peta'], ['$jenis', 'Masuk / Pulang'], V_PERUSAHAAN],
     bisaDimatikan: true, contoh: { nama: 'Budi', date: '07/11/2026', jam: '17:05 WITA', posisi: 'Kantor Pusat', jenis: 'Pulang', perusahaan: 'CV Contoh' },
+  },
+  {
+    jenis: 'absen_bonus', grup: 'Absensi', label: 'Absen masuk + bonus absen',
+    kapan: 'Dikirim ke karyawan setelah absen masuk bila perusahaan memberi bonus absen (Pengaturan perusahaan → Bonus absen > Rp 0). Menggantikan "Balasan absen masuk" untuk absen itu. Gagal kirim tidak membatalkan absen.',
+    bawaan: 'Halo $nama, absen masuk Anda tercatat pada $date pukul $jam.\nBonus absen hari ini: $bonus.\nAkumulasi bonus absen $bulan: $akumulasi ($hari hari).\n\nBonus absen dibayarkan bersama gaji bulanan, tidak dicairkan terpisah.',
+    variabel: [V_NAMA, ['$date', 'tanggal absen, dd/mm/yyyy'], ['$jam', 'jam absen beserta zona, mis. 08:15 WITA'], ['$bonus', 'bonus absen yang baru masuk, mis. Rp 5.000'], ['$akumulasi', 'total bonus absen bulan berjalan'], ['$hari', 'jumlah hari absen yang sudah dapat bonus bulan ini'], ['$bulan', 'periode gaji, mis. Desember 2026'], ['$posisi', 'nama kantor, atau "Lapangan" beserta tautan peta'], V_PERUSAHAAN],
+    bisaDimatikan: true, contoh: { nama: 'Budi', date: '07/11/2026', jam: '08:15 WITA', bonus: 'Rp 5.000', akumulasi: 'Rp 90.000', hari: '18', bulan: 'November 2026', posisi: 'Kantor Samarinda', perusahaan: 'CV Contoh' },
   },
   {
     jenis: 'ulang_tahun', grup: 'Ulang tahun', label: 'Ucapan ulang tahun', kapan: 'Dikirim otomatis sekali pada tanggal lahir karyawan (data karyawan), mulai pukul 07.00 waktu perusahaan.',

@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
+import { tambahParam } from './http';
 import { lewatHttps, ipKlien } from './proxy';
 import { currentUser } from './auth';
 import { superAdminDariToken, hapusSesiSuperAdmin, type SuperAdmin } from './platform';
@@ -86,13 +87,13 @@ export function aksiAdmin(
       return await handler({ admin, form, request, params });
     }, (error) => {
       const pesan = error instanceof Error ? error.message : String(error);
-      return new Response(null, { status: 303, headers: { Location: `${balik}${balik.includes('?') ? '&' : '?'}error=${encodeURIComponent(pesan)}` } });
+      return new Response(null, { status: 303, headers: { Location: tambahParam(balik, 'error', pesan) } });
     });
   };
 }
 
 export const keHalaman = (path: string, pesan?: string) =>
-  new Response(null, { status: 303, headers: { Location: pesan ? `${path}${path.includes('?') ? '&' : '?'}success=${encodeURIComponent(pesan)}` : path } });
+  new Response(null, { status: 303, headers: { Location: pesan ? tambahParam(path, 'success', pesan) : path } });
 
 /**
  * Siapa boleh membuat super admin PERTAMA lewat /admin/setup (hanya selama belum ada satu

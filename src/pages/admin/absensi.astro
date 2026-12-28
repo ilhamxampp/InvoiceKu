@@ -24,17 +24,17 @@ const rekap = rekapBulanSemua(bulan, org);
   </form>
   <section class="card">
     <div class="table-wrap"><table class="table" style="min-width:860px" data-admin-rekap-absensi>
-      <thead><tr><th>Karyawan</th><th>Perusahaan</th><th class="angka">Hari hadir</th><th class="angka">Lengkap</th><th class="angka">Izin / cuti</th><th></th></tr></thead>
+      <thead><tr><th>Karyawan</th>{!org && <th>Perusahaan</th>}<th class="angka">Hari hadir</th><th class="angka">Lengkap</th><th class="angka">Izin / cuti</th><th></th></tr></thead>
       <tbody>{rekap.length ? rekap.map((r) => (
         <tr data-rekap={r.id}>
           <td><b style="color:var(--ink)">{r.nama_lengkap}</b>{r.nonaktif_at && <span class="badge nonaktif" style="margin-left:6px">Nonaktif</span>}<div class="muted kecil">{r.jabatan || ''}</div></td>
-          <td>{r.nama_perusahaan}</td>
+          {!org && <td>{r.nama_perusahaan}</td>}
           <td class="angka" data-kolom="hadir">{r.hadir}</td>
           <td class="angka">{r.lengkap}</td>
           <td class="angka" data-kolom="izin">{r.izin}</td>
           <td style="text-align:right"><a class="link" href={`/admin/karyawan/${r.id}/absensi?bulan=${bulan}`}>Rincian</a></td>
         </tr>
-      )) : <tr><td colspan="6" class="empty">Belum ada karyawan.</td></tr>}</tbody>
+      )) : <tr><td colspan={org ? 5 : 6} class="empty">Belum ada karyawan.</td></tr>}</tbody>
     </table></div>
   </section>
 </AdminLayout>

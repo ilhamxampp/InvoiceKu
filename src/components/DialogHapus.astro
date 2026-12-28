@@ -8,7 +8,7 @@
  * ditampilkan bila ada. Mengirim action=hapus ke /api/dokumen/<jenis>/<id>.
  */
 ---
-<dialog class="dlg-hapus" data-dialog-hapus aria-labelledby="judul-hapus">
+<dialog class="dlg-hapus kaca-padat" data-dialog-hapus aria-labelledby="judul-hapus">
   <form method="post" data-form-hapus>
     <input type="hidden" name="action" value="hapus">
     <h2 id="judul-hapus">Hapus <span data-h-jenis></span>?</h2>
@@ -30,7 +30,8 @@
     document.querySelectorAll('[data-hapus-dokumen]').forEach(function (b) {
       b.addEventListener('click', function () {
         var x = b.dataset;
-        f.action = '/api/dokumen/' + x.jenis + '/' + x.id;
+        // setAttribute, bukan f.action: <input name="action"> menutupi properti form.action.
+        f.setAttribute('action', '/api/dokumen/' + x.jenis + '/' + x.id);
         isi('jenis', x.label || 'dokumen'); isi('nomor', x.nomor); isi('pelanggan', x.pelanggan); isi('tanggal', x.tanggal); isi('total', x.total);
         var p = d.querySelector('[data-h-peringatan]'); p.textContent = x.peringatan || ''; p.hidden = !x.peringatan;
         d.querySelector('[data-h-hapus]').textContent = x.tombol || 'Hapus';
@@ -43,12 +44,14 @@
   })();
 </script>
 <style>
-  .dlg-hapus{width:min(480px,calc(100vw - 32px));padding:var(--space-5);border:var(--border-width) solid var(--color-border);border-radius:var(--radius-card);background:var(--color-surface);color:var(--color-text);box-shadow:var(--shadow-float)}
-  .dlg-hapus::backdrop{background:var(--backdrop)}
-  .dlg-hapus h2{margin:0 0 var(--space-4);font-size:var(--text-md);font-weight:var(--weight-semibold);line-height:var(--leading-heading)}
-  .dh-rinci{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-3) var(--space-4);margin:0 0 var(--space-4)}
-  .dh-rinci dt{font-size:var(--text-xs);font-weight:var(--weight-regular);text-transform:none;letter-spacing:0;color:var(--color-text-secondary)}
-  .dh-rinci dd{overflow-wrap:anywhere;margin:var(--space-1) 0 0;font-weight:var(--weight-medium);font-variant-numeric:tabular-nums;color:var(--color-text)}
-  .dh-peringatan{margin:0 0 var(--space-3);padding:var(--space-3);border-radius:var(--radius-control);background:var(--color-warning-bg);color:var(--color-warning);font-size:var(--text-sm);font-weight:var(--weight-regular)}
-  .dh-aksi{display:flex;justify-content:flex-end;gap:var(--space-2);margin-top:var(--space-5)}
+  /* Modal = lapisan melayang (kaca padat). Rincian nominal di dalamnya tetap blok padat. */
+  .dlg-hapus{width:min(460px,calc(100vw - 32px));border-radius:var(--r-panel,16px);padding:var(--s-5,24px);color:var(--ink);background:var(--surface)}
+  .dlg-hapus.kaca-padat{background:linear-gradient(var(--glass-sheen),var(--glass-sheen)),var(--glass-tint)}
+  .dlg-hapus::backdrop{background:var(--scrim,#0008)}
+  .dlg-hapus h2{margin:0 0 var(--s-4,16px);font-size:var(--fs-20,20px);font-weight:var(--fw-judul,600);line-height:var(--lh-judul,1.25)}
+  .dh-rinci{display:grid;grid-template-columns:1fr 1fr;gap:var(--s-3,12px);margin:0 0 var(--s-4,16px);padding:var(--s-4,16px);background:var(--surface);border:1px solid var(--line);border-radius:var(--r-kartu,12px);font-variant-numeric:tabular-nums}
+  .dh-rinci dt{font-size:var(--fs-12,12px);font-weight:var(--fw-label,500);text-transform:uppercase;letter-spacing:var(--ls-kapital,.06em);color:var(--muted)}
+  .dh-rinci dd{margin:var(--s-1,4px) 0 0;font-weight:var(--fw-label,500);color:var(--ink);overflow-wrap:anywhere}
+  .dh-peringatan{margin:0 0 var(--s-3,12px);padding:var(--s-3,12px);border-radius:var(--r-kontrol,8px);background:var(--orange-soft, #fff4e4);color:var(--orange, #c56b0b);font-weight:var(--fw-label,500);font-size:var(--fs-14,14px)}
+  .dh-aksi{display:flex;justify-content:flex-end;gap:var(--s-2,8px);margin-top:var(--s-5,24px)}
 </style>

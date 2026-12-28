@@ -11,14 +11,14 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 ---
 <AuthLayout title="Masuk Super Admin">
   <h1>Portal Super Admin</h1>
-  <p>Khusus pengelola platform InvoiceKU. Akun perusahaan masuk lewat <a href="/login" class="tautan-aksen">halaman login biasa</a>.</p>
+  <p>Khusus pengelola platform InvoiceKU. Akun perusahaan masuk lewat <a href="/login" style="color:var(--accent-teks);font-weight:600">halaman login biasa</a>.</p>
   {error && <div class="error">{error}</div>}
-  {success && <div class="sukses">{success}</div>}
-  {belumAda && <div class="peringatan">Belum ada akun super admin. Buat yang pertama di <a href="/admin/setup" class="tautan-tegas">/admin/setup</a>.</div>}
+  {success && <div class="error" style="background:var(--ok-soft);color:var(--ok);border-color:var(--line)">{success}</div>}
+  {belumAda && <div class="error" style="background:var(--warn-soft);color:var(--warn);border-color:var(--line)">Belum ada akun super admin. Buat yang pertama di <a href="/admin/setup" style="color:inherit;font-weight:600">/admin/setup</a>.</div>}
   <form method="post" action="/admin/api/login" data-login-admin>
-    <label class="field">Email<input name="email" type="email" required autocomplete="username"></label>
+    <label class="field">Email atau nama pengguna<input name="email" type="text" required autocomplete="username" autocapitalize="none" spellcheck="false"></label>
     <label class="field">Kata sandi<input name="password" type="password" required autocomplete="current-password"></label>
     <button class="primary">Masuk ke portal</button>
   </form>
-  <p class="tengah jarak-atas"><a href="/admin/lupa-sandi" class="tautan-aksen" data-lupa-sandi-link>Lupa kata sandi?</a></p>
+  <p style="margin:16px 0 0;text-align:center"><a href="/admin/lupa-sandi" style="color:var(--accent-teks);font-weight:600" data-lupa-sandi-link>Lupa kata sandi?</a></p>
 </AuthLayout>
